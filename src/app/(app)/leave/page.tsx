@@ -71,6 +71,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
     supabase.rpc('team_leave_clash', { p_start: today, p_end: addDays(today, 45), p_half: 'none' }),
     approverInfo(ctx),
   ])
+  if ([balRes, reqRes, cancelRes, clashRes].some((r) => r.error)) throw new Error('Leave data could not be loaded.')
   const balances = (balRes.data ?? []) as LeaveBalanceRow[]
   const requests = (reqRes.data ?? []) as unknown as Req[]
   const cancelRows = (cancelRes.data ?? []) as { leave_request_id: string; status: string; decision_note: string | null; created_at: string }[]
@@ -117,9 +118,9 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
         {balances.filter((b) => b.type !== 'unpaid').map((b) => (
           <div className="stat" key={b.type}>
             <div className="stat-top"><span className="l">{LEAVE_LABEL[b.type]} · {year}</span></div>
-            <div className="v">{b.remaining == null ? '—' : <>{n1(b.remaining)}<small> days left</small></>}</div>
-            <div className="s">{b.allocated == null ? 'No limit' : `${n1(b.used)} used · ${n1(b.pending)} pending · of ${n1(b.allocated)}`}</div>
-            {b.allocated ? <div style={{ marginTop: 8 }}><Bar value={(b.used + b.pending) / b.allocated} tone={(b.remaining ?? 0) <= 0 ? 'r' : undefined} label={`${LEAVE_LABEL[b.type]} used`} /></div> : null}
+            <div className="v">{b.allocated == null ? 'Unlimited' : b.remaining == null ? 'Unavailable' : <>{n1(b.remaining)}<small> days left</small></>}</div>
+            <div className="s">{b.allocated == null ? 'No limit' : b.used == null ? 'Historical balance needs review' : `${n1(b.used)} used · ${n1(b.pending)} pending · of ${n1(b.allocated)}`}</div>
+            {b.allocated && b.used !== null ? <div style={{ marginTop: 8 }}><Bar value={(b.used + b.pending) / b.allocated} tone={(b.remaining ?? 0) <= 0 ? 'r' : undefined} label={`${LEAVE_LABEL[b.type]} used`} /></div> : null}
           </div>
         ))}
       </div>

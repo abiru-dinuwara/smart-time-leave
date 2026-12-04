@@ -27,17 +27,19 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
     supabase.from('leave_requests').select('id, type, start_date, end_date').eq('user_id', profile.id).eq('status', 'changes'),
     supabase.from('leave_requests').select('id', { count: 'exact', head: true }).eq('user_id', profile.id).eq('status', 'draft'),
     supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(5),
-    tracks ? supabase.rpc('employee_working_minutes', { p_user: profile.id, p_date: today }) : Promise.resolve({ data: 0 }),
-    tracks ? supabase.rpc('employee_working_minutes_between', { p_user: profile.id, p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: 0 }),
+    tracks ? supabase.rpc('week_work_capacity', { p_user: profile.id, p_start: today, p_end: today }) : Promise.resolve({ data: [] }),
+    tracks ? supabase.rpc('week_work_capacity', { p_user: profile.id, p_start: weekStart, p_end: weekEnd }) : Promise.resolve({ data: [] }),
   ])
 
+  if ([todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, todayTargetRes, weekTargetRes]
+      .some((r) => 'error' in r && r.error)) throw new Error('Personal dashboard data could not be loaded.')
   const sheet = todaySheet.data as { status: EntryStatus; submitted_at: string | null; edit_until: string | null; reviewed_at: string | null } | null
   const week = (weekEnt.data ?? []) as Ent[]
   const todayMin = week.filter((e) => e.work_date === today).reduce((s, e) => s + entryMinutes(e), 0)
   const weekMin = week.reduce((s, e) => s + entryMinutes(e), 0)
   // Schedule-aware targets (migration 0006): 0 on a non-working day.
-  const target = Number(todayTargetRes.data ?? 0)
-  const weekTarget = Number(weekTargetRes.data ?? 0)
+  const target = Number(todayTargetRes.data?.[0]?.available ?? 0)
+  const weekTarget = Number(weekTargetRes.data?.[0]?.available ?? 0)
   const bal = (balance.data ?? []) as LeaveBalanceRow[]
   const annual = bal.find((b) => b.type === 'annual')
   const sick = bal.find((b) => b.type === 'sick')
@@ -50,7 +52,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const todayStatus = sheet?.status
   const actions: { text: string; href: string; tone: 'warn' | 'info' }[] = []
   if (approver.blocked) actions.push({ text: approver.sentence, href: '/leave', tone: 'warn' })
-  if (tracks && (!todayStatus || todayStatus === 'draft')) actions.push({ text: todayMin > 0 ? 'Submit today’s timesheet' : 'Log and submit today’s timesheet', href: '/timesheet', tone: 'warn' })
+  if (tracks && target > 0 && (!todayStatus || todayStatus === 'draft')) actions.push({ text: todayMin > 0 ? 'Submit today’s timesheet' : 'Log and submit today’s timesheet', href: '/timesheet', tone: 'warn' })
   for (const c of tsChanges) actions.push({ text: `Correct your timesheet for ${fmtDate(c.work_date)}`, href: `/timesheet?correct=${c.work_date}`, tone: 'warn' })
   for (const l of lvChanges) actions.push({ text: `Update your ${LEAVE_LABEL[l.type].toLowerCase()} request (${fmtRange(l.start_date, l.end_date)})`, href: `/leave?edit=${l.id}`, tone: 'warn' })
   if ((drafts.count ?? 0) > 0) actions.push({ text: `${drafts.count} leave draft${drafts.count === 1 ? '' : 's'} not yet submitted`, href: '/leave', tone: 'info' })
@@ -80,14 +82,14 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
           <Stat
             label="Hours today"
             value={fmtMinutes(todayMin)}
-            sub={<><span>{target > 0 ? `Target ${n1(target / 60)}h today · ` : 'Non-working day · '}{fmtMinutes(weekMin)} of {fmtMinutes(weekTarget)} this week</span><Bar value={target ? todayMin / target : 0} tone={target > 0 && todayMin >= target ? 'g' : undefined} label="Today's hours against target" /></>}
+            sub={<><span>{target > 0 ? `Target ${n1(target / 60)}h today · ` : 'No work required today · '}{fmtMinutes(weekMin)} of {fmtMinutes(weekTarget)} available this week</span><Bar value={target ? todayMin / target : 0} tone={target > 0 && todayMin >= target ? 'g' : undefined} label="Today's hours against target" /></>}
             icon="trend"
           />
         )}
         {annual && (
-          <Stat label="Annual leave left" value={<>{n1(annual.remaining ?? 0)}<small> days</small></>} sub={`${n1(annual.used)} used · ${n1(annual.pending)} pending · of ${n1(annual.allocated ?? 0)}`} icon="leave" href="/leave" />
+          <Stat label="Annual leave left" value={annual.allocated === null ? 'Unlimited' : annual.remaining === null ? 'Unavailable' : `${n1(annual.remaining)} days`} sub={annual.used === null ? 'Historical balance needs review' : `${n1(annual.used)} used · ${n1(annual.pending)} pending`} icon="leave" href="/leave" />
         )}
-        {sick && <Stat label="Sick leave left" value={<>{n1(sick.remaining ?? 0)}<small> days</small></>} sub={`of ${n1(sick.allocated ?? 0)} days`} icon="leave" href="/leave" />}
+        {sick && <Stat label="Sick leave left" value={sick.allocated === null ? 'Unlimited' : sick.remaining === null ? 'Unavailable' : `${n1(sick.remaining)} days`} sub={sick.allocated === null ? 'No annual cap' : `of ${n1(sick.allocated)} days`} icon="leave" href="/leave" />}
       </div>
 
       <div className="grid g2">

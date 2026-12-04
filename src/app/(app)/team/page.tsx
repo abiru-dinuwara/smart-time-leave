@@ -15,24 +15,30 @@ export default async function TeamPage() {
 
   let q = supabase.from('profiles').select('id, full_name, position, role, department, manager_id, tracks_time').eq('active', true).order('full_name')
   if (isManager) q = q.eq('manager_id', profile.id)
-  const { data } = await q
+  const { data, error } = await q
+  if (error) throw new Error('Team members could not be loaded.')
   // CEO and System Administrator have no personal timesheet or leave: never counted in availability.
   const people = ((data ?? []) as Pick<Profile, 'id' | 'full_name' | 'position' | 'role' | 'department' | 'manager_id' | 'tracks_time'>[])
     .filter((p) => hasPersonalWorkflow(p.role))
-    .filter((p) => p.tracks_time || !isManager)
   const ids = people.map((p) => p.id)
 
-  const [{ data: lv }, { data: avData }] = await Promise.all([
+  const [leaveRes, availabilityRes] = await Promise.all([
     ids.length
       ? supabase.from('leave_requests').select('user_id, type, start_date, end_date, status').in('user_id', ids).in('status', ['approved', 'pending']).gte('end_date', today).order('start_date')
       : Promise.resolve({ data: [] }),
     supabase.rpc('team_availability', { p_date: today }),
   ])
-  const leaves = (lv ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
-  const avail = new Map(((avData ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
+  if (('error' in leaveRes && leaveRes.error) || availabilityRes.error) throw new Error('Team availability could not be loaded.')
+  const leaves = (leaveRes.data ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
+  const avail = new Map(((availabilityRes.data ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
   const out = (id: string) => leaves.find((l) => l.user_id === id && l.status === 'approved' && l.start_date <= today && today <= l.end_date)
   const next = (id: string) => leaves.find((l) => l.user_id === id && l.start_date > today)
-  const names = new Map(people.map((p) => [p.id, p.full_name]))
+  const managerIds = [...new Set(people.flatMap((p) => p.manager_id ? [p.manager_id] : []))]
+  const managerRes = managerIds.length && !isManager
+    ? await supabase.from('profiles').select('id, full_name').in('id', managerIds)
+    : { data: [], error: null }
+  if (managerRes.error) throw new Error('Assigned approvers could not be loaded.')
+  const names = new Map((managerRes.data ?? []).map((p) => [p.id, p.full_name]))
   const manager = (p: Pick<Profile, 'manager_id'>) => (p.manager_id ? names.get(p.manager_id) ?? '—' : '—')
   const awayCount = people.filter((p) => avail.get(p.id)?.full_leave).length
   const partialCount = people.filter((p) => { const a = avail.get(p.id); return a && !a.full_leave && (a.am_leave || a.pm_leave) }).length
@@ -61,7 +67,7 @@ export default async function TeamPage() {
       </div>
       <div className="card flush">
         {people.length === 0 ? (
-          <Empty title="No one to show yet">{isManager ? 'People appear here once HR or the CHRO assigns them to you as their Manager.' : 'Add people from the People page.'}</Empty>
+          <Empty title="No one to show yet">{isManager ? 'People appear here once the System Administrator assigns you as their Manager.' : 'Add people from the People page.'}</Empty>
         ) : (
           <div className="tw">
             <table>

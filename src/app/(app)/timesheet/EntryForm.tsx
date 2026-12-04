@@ -35,6 +35,7 @@ export default function EntryForm({
   projects,
   dateLabel,
   sheetDate,
+  correcting,
   entry,
   others,
   cancelHref,
@@ -43,6 +44,7 @@ export default function EntryForm({
   dateLabel: string
   /** Only sent when correcting a day the manager sent back; otherwise the server uses today. */
   sheetDate?: string
+  correcting?: boolean
   entry?: EntryFormValues
   /** Other entries of the same day, for the instant overlap check. */
   others: { start_time: string; end_time: string }[]
@@ -52,6 +54,7 @@ export default function EntryForm({
   const [clientErrors, setClientErrors] = useState<FieldErrors>({})
   // once the browser has checked the form, keep its errors in sync with what is typed
   const [checked, setChecked] = useState(false)
+  const [net, setNet] = useState<number | null>(null)
   const errors: FieldErrors = checked ? clientErrors : state.errors
   const v = state.values ?? entry ?? { project_id: '', task: '', description: '', start_time: '', end_time: '', break_min: '0' }
   const uid = entry?.id ?? 'new'
@@ -62,10 +65,22 @@ export default function EntryForm({
     const found = check(e.currentTarget)
     setClientErrors(found)
     setChecked(true)
-    if (hasErrors(found)) e.preventDefault()
+    if (hasErrors(found)) {
+      e.preventDefault()
+      const control = e.currentTarget.elements.namedItem(Object.keys(found)[0])
+      if (control instanceof HTMLElement) control.focus()
+    }
   }
 
   function onChange(e: FormEvent<HTMLFormElement>) {
+    const input = readTimeEntry(new FormData(e.currentTarget))
+    const { errors: timeErrors, breakMin } = validateTimeEntry(input)
+    const minutes = (value: string) => {
+      const [hour, minute] = value.split(':').map(Number)
+      return hour * 60 + minute
+    }
+    setNet(timeErrors.start_time || timeErrors.end_time || timeErrors.break_min
+      ? null : minutes(input.end_time) - minutes(input.start_time) - breakMin)
     // re-check after every change when errors are visible, so fixed fields clear immediately
     if (checked || hasErrors(state.errors)) {
       setClientErrors(check(e.currentTarget))
@@ -76,6 +91,7 @@ export default function EntryForm({
   return (
     <form action={action} onSubmit={onSubmit} onChange={onChange} noValidate key={state.attempt}>
       {entry?.id && <input type="hidden" name="id" value={entry.id} />}
+      {correcting && <input type="hidden" name="correcting" value="true" />}
       {sheetDate && <input type="hidden" name="sheet_date" value={sheetDate} />}
       {state.message && !checked && <Notice kind="bad">{state.message}</Notice>}
       <div className="frow">
@@ -102,6 +118,7 @@ export default function EntryForm({
         <Field label="Break (minutes)" required hint="Enter 0 if you took no break" error={errors.break_min} htmlFor={`b-${uid}`}>
           <input id={`b-${uid}`} type="number" name="break_min" min={0} max={BREAK_MAX_MIN} step={1} defaultValue={v.break_min} required aria-invalid={Boolean(errors.break_min)} />
         </Field>
+        {net !== null && <p className="hint-line" aria-live="polite">Net work {Math.floor(net / 60)}h {net % 60}m</p>}
       </div>
       <Field label="Work description" required error={errors.description} htmlFor={`w-${uid}`}>
         <textarea id={`w-${uid}`} name="description" defaultValue={v.description} maxLength={DESCRIPTION_MAX} placeholder="What did you work on?" required aria-invalid={Boolean(errors.description)} />

@@ -241,7 +241,7 @@ export const LEAVE_EDIT_WINDOW_MIN = 30
 export interface LeaveBalanceRow {
   type: LeaveType
   allocated: number | null
-  used: number
+  used: number | null
   pending: number
   remaining: number | null
 }

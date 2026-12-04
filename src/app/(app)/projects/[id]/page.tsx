@@ -34,11 +34,12 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   const sp = await searchParams
   if (!UUID_RE.test(id)) notFound()
 
-  const { data: pData } = await supabase
+  const { data: pData, error: projectError } = await supabase
     .from('projects')
     .select('id, code, name, description, pm_id, start_date, deadline, planned_hours, prior_hours, status')
     .eq('id', id)
     .maybeSingle()
+  if (projectError) throw new Error('The project could not be loaded.')
   const project = pData as Project | null
   if (!project) notFound()
   const role = profile.role
@@ -73,6 +74,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
     canManage && project.status === 'active' ? cq : Promise.resolve({ data: [] }),
     canManage ? supabase.from('profiles').select('department').eq('active', true).not('department', 'is', null) : Promise.resolve({ data: [] }),
   ])
+  if ([memRes, hoursRes, pmRes, weekRes, candRes, deptRes].some((r) => 'error' in r && r.error)) throw new Error('Project details could not be loaded.')
   const members = (memRes.data ?? []) as unknown as Member[]
   const current = members.filter((m) => m.active)
   const currentIds = new Set(current.map((m) => m.employee_id))

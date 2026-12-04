@@ -80,7 +80,7 @@ PSQL_DB="$test_db" bash 82_concurrency_0010.sh
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -90,7 +90,18 @@ done
 "${P[@]}" -d postgres -c "create database $fresh10_db"
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
-for m in "$M"/0*.sql; do "${G[@]}" -f "$m"; done
+for m in "$M"/0*.sql; do
+  case "$(basename "$m")" in 0011_*) continue ;; esac
+  "${G[@]}" -f "$m"
+done
 "${G[@]}" -f 30_test_helpers.sql
 "${G[@]}" -f 81_fresh_install_0010_tests.sql
+# Apply the increment only after the historical suites.
+"${D[@]}" -f verify_0011_supabase.sql
+"${D[@]}" -f "$M/0011_qa_validation_integrity.sql"
+"${D[@]}" -f 90_update_0011_qa_tests.sql
+PSQL_DB="$test_db" bash 91_concurrency_0011.sh
+"${G[@]}" -f "$M/0011_qa_validation_integrity.sql"
+"${G[@]}" -f 92_fresh_install_0011_tests.sql
+"${G[@]}" -f verify_0011_supabase.sql
 echo "ALL DATABASE SUITES PASSED"

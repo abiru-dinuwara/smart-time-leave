@@ -4,7 +4,7 @@ import { fetchApprovalRecords } from '@/lib/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
 import { Badge, Card, Empty, Person, Stat } from '@/components/ui'
 import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type LeaveRequest } from '@/lib/types'
+import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type TeamAvailabilityRow, type LeaveRequest } from '@/lib/types'
 
 type Report = { id: string; full_name: string; position: string | null; tracks_time: boolean }
 
@@ -14,43 +14,59 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const weekStart = mondayOf(today)
   const weekEnd = addDays(weekStart, 6)
 
-  const { data: repData } = await supabase.from('profiles').select('id, full_name, position, tracks_time').eq('manager_id', profile.id).eq('active', true).order('full_name')
+  const { data: repData, error: repError } = await supabase.from('profiles').select('id, full_name, position, tracks_time').eq('manager_id', profile.id).eq('active', true).order('full_name')
+  if (repError) throw new Error('Assigned people could not be loaded.')
   const reports = (repData ?? []) as Report[]
   const ids = reports.map((r) => r.id)
 
-  const [leaveRes, entRes, todayRes, recent, targets] = await Promise.all([
+  const [leaveRes, entRes, todayRes, recent, targets, availabilityRes] = await Promise.all([
     ids.length
       ? supabase.from('leave_requests').select('user_id, type, start_date, end_date, status').in('user_id', ids).in('status', ['approved', 'pending']).gte('end_date', today).lte('start_date', addDays(today, 14)).order('start_date')
       : Promise.resolve({ data: [] }),
     ids.length ? supabase.from('time_entries').select('user_id, start_time, end_time, break_min, status').in('user_id', ids).gte('work_date', weekStart).lte('work_date', weekEnd) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from('daily_timesheets').select('user_id, status').in('user_id', ids).eq('work_date', today) : Promise.resolve({ data: [] }),
     fetchApprovalRecords(supabase, { sort: 'decided', dir: 'desc' }, { limit: 8 }),
-    ids.length ? Promise.all(ids.map((id) => supabase.rpc('employee_working_minutes_between', { p_user: id, p_from: weekStart, p_to: weekEnd }))) : Promise.resolve([]),
+    ids.length ? Promise.all(ids.map((id) => supabase.rpc('week_work_capacity', { p_user: id, p_start: weekStart, p_end: weekEnd }))) : Promise.resolve([]),
+    supabase.rpc('team_availability', { p_date: today }),
   ])
-  const targetsArr = targets as { data: number | null }[]
-  const weekTargetOf = new Map(ids.map((id, i) => [id, Number(targetsArr[i]?.data ?? 0)]))
+  if ([leaveRes, entRes, todayRes, availabilityRes, ...targets].some((r) => 'error' in r && r.error) || recent.error) {
+    throw new Error('Team dashboard data could not be loaded.')
+  }
+  const capacity = new Map(ids.map((id, i) => [id, targets[i]?.data?.[0] as { scheduled: number; available: number; leave_minutes: number } | undefined]))
+  const availability = new Map(((availabilityRes.data ?? []) as TeamAvailabilityRow[]).map((r) => [r.user_id, r]))
   const leaves = (leaveRes.data ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
   const ents = (entRes.data ?? []) as { user_id: string; start_time: string; end_time: string; break_min: number; status: EntryStatus }[]
   const todaySheets = new Map(((todayRes.data ?? []) as { user_id: string; status: EntryStatus }[]).map((s) => [s.user_id, s.status]))
   const decisions = recent.rows.filter((r) => r.decided_at && r.approver_id === profile.id).slice(0, 5)
 
   const awayToday = (id: string) => leaves.find((l) => l.user_id === id && l.status === 'approved' && l.start_date <= today && today <= l.end_date)
-  const away = reports.filter((r) => awayToday(r.id))
+  const away = reports.filter((r) => {
+    const a = availability.get(r.id)
+    return a && a.working_minutes > 0 && a.full_leave
+  })
+  const partial = reports.filter((r) => {
+    const a = availability.get(r.id)
+    return a && a.working_minutes > 0 && !a.full_leave && (a.am_leave || a.pm_leave)
+  })
   const upcoming = leaves.filter((l) => l.start_date > today)
   const name = new Map(reports.map((r) => [r.id, r.full_name]))
   const minsFor = (id: string) => ents.filter((e) => e.user_id === id).reduce((s, e) => s + entryMinutes(e), 0)
   const approvedFor = (id: string) => ents.filter((e) => e.user_id === id && e.status === 'approved').reduce((s, e) => s + entryMinutes(e), 0)
-  const submittedToday = reports.filter((r) => r.tracks_time && ['submitted', 'approved'].includes(todaySheets.get(r.id) ?? '')).length
   const trackers = reports.filter((r) => r.tracks_time)
+  const due = trackers.filter((r) => {
+    const a = availability.get(r.id)
+    return a && !a.full_leave && a.available_minutes > 0
+  })
+  const submittedToday = due.filter((r) => ['submitted', 'approved'].includes(todaySheets.get(r.id) ?? '')).length
 
   return (
     <>
       <h2 className="section-h">My team</h2>
       <div className="stats">
-        <Stat label="Assigned people" value={reports.length} sub={`${reports.length - away.length} available today`} icon="users" href="/team" />
+        <Stat label="Assigned people" value={reports.length} sub={`${away.length} away · ${partial.length} on half-day leave`} icon="users" href="/team" />
         <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your Employees, Team Leaders and PMs" icon="leave" href="/approvals" />
         <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="daily timesheets" icon="clock" href="/approvals?tab=timesheets" />
-        <Stat label="Submitted today" value={`${submittedToday}/${trackers.length}`} sub="team timesheets for today" icon="check" />
+        <Stat label="Submitted today" value={`${submittedToday}/${due.length}`} sub="team timesheets for today" icon="check" />
       </div>
 
       <div className="grid g2">
@@ -61,18 +77,21 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
             <div className="tw">
               <table className="compact">
                 <thead>
-                  <tr><th scope="col">Employee</th><th scope="col">Today</th><th scope="col" className="num">Logged</th><th scope="col" className="num">Target</th><th scope="col" className="num">Approved</th></tr>
+                  <tr><th scope="col">Employee</th><th scope="col">Today</th><th scope="col" className="num">Logged</th><th scope="col" className="num">Scheduled</th><th scope="col" className="num">Leave</th><th scope="col" className="num">Work required</th><th scope="col" className="num">Approved</th></tr>
                 </thead>
                 <tbody>
                   {trackers.map((r) => {
                     const st = todaySheets.get(r.id)
-                    const a = awayToday(r.id)
+                    const a = availability.get(r.id)
+                    const week = capacity.get(r.id)
                     return (
                       <tr key={r.id}>
                         <td><Person name={r.full_name} sub={r.position ?? undefined} /></td>
-                        <td>{a ? <Badge label="On leave" tone="blue" /> : st && st !== 'draft' ? <Badge label={ENTRY_STATUS_LABEL[st][0]} tone={ENTRY_STATUS_LABEL[st][1]} /> : <Badge label="Not submitted" tone="gray" />}</td>
+                        <td>{a?.full_leave ? <Badge label="Full-day leave" tone="blue" /> : a?.holiday ? <Badge label="Holiday" tone="blue" /> : a?.non_working ? <Badge label="Non-working day" tone="gray" /> : st && st !== 'draft' ? <Badge label={ENTRY_STATUS_LABEL[st][0]} tone={ENTRY_STATUS_LABEL[st][1]} /> : <Badge label="Not submitted" tone="gray" />}</td>
                         <td className="num">{fmtMinutes(minsFor(r.id))}</td>
-                        <td className="num muted">{fmtMinutes(weekTargetOf.get(r.id) ?? 0)}</td>
+                        <td className="num muted">{fmtMinutes(week?.scheduled ?? 0)}</td>
+                        <td className="num">{fmtMinutes(week?.leave_minutes ?? 0)}</td>
+                        <td className="num">{fmtMinutes(week?.available ?? 0)}</td>
                         <td className="num">{fmtMinutes(approvedFor(r.id))}</td>
                       </tr>
                     )
@@ -86,14 +105,14 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
         <Card title="Team availability" action={<Link className="btn s ghost" href="/team">Details</Link>}>
           <div className="lab">Away today ({away.length})</div>
           {away.length === 0 ? (
-            <p className="muted sm" style={{ margin: '4px 0 12px' }}>Everyone is available.</p>
+            <p className="muted sm" style={{ margin: '4px 0 12px' }}>No full-day absences.</p>
           ) : (
             <ul className="list" style={{ marginBottom: 12 }}>
               {away.map((r) => {
-                const l = awayToday(r.id)!
+                const l = awayToday(r.id)
                 return (
                   <li className="li" key={r.id}>
-                    <Person name={r.full_name} sub={`${LEAVE_LABEL[l.type]} · back after ${fmtDate(l.end_date)}`} />
+                    <Person name={r.full_name} sub={l ? `${LEAVE_LABEL[l.type]} · through ${fmtDate(l.end_date)}` : 'Full-day absence'} />
                   </li>
                 )
               })}

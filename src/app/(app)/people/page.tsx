@@ -34,14 +34,22 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
   if (roleFilter) query = query.eq('role', roleFilter)
   if (status) query = query.eq('active', status === 'active')
 
-  const [{ data }, approvers, issuesRes, impact, nameRes] = await Promise.all([
+  const [peopleRes, approvers, issuesRes, impact, nameRes, ownedRes] = await Promise.all([
     query,
     loadApproverOptions(supabase),
     supabase.rpc('approval_routing_issues'),
     isAdmin ? loadApproverImpact(supabase) : Promise.resolve(new Map<string, { reports: number; pending: number }>()),
     supabase.from('profiles').select('id, full_name, role'),
+    isAdmin ? supabase.from('projects').select('pm_id, code').not('pm_id', 'is', null).order('code') : Promise.resolve({ data: [], error: null }),
   ])
-  const people = (data ?? []) as Profile[]
+  if ([peopleRes, issuesRes, nameRes, ownedRes].some((r) => r.error)) throw new Error('People Management could not be loaded.')
+  const owned = new Map<string, string[]>()
+  for (const project of ownedRes.data ?? []) {
+    const list = owned.get(project.pm_id) ?? []
+    list.push(project.code)
+    owned.set(project.pm_id, list)
+  }
+  const people = (peopleRes.data ?? []) as Profile[]
   const names = new Map(((nameRes.data ?? []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((p) => [p.id, p]))
   const issues = (issuesRes.data ?? []) as RoutingIssue[]
   const noApprover = issues.filter((i) => i.issue === 'no_approver')
@@ -174,7 +182,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
                   </form>
                 ) : (
                   <div style={{ marginTop: 10 }}>
-                    <PersonForm mode="edit" person={p} approvers={approvers} impact={impact.get(p.id)} action={updatePerson} returnTo={returnTo} />
+                    <PersonForm mode="edit" person={p} approvers={approvers} impact={impact.get(p.id)} ownedProjects={owned.get(p.id)} action={updatePerson} returnTo={returnTo} />
                   </div>
                 )}
               </details>

@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent } from 'react'
 import { Field, Notice } from '@/components/ui'
+import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { APP_ROLES, ROLE_LONG_LABEL, ROUTE_LABEL, routeForRole, type AppRole, type Profile } from '@/lib/types'
 
@@ -22,6 +23,7 @@ export default function PersonForm({
   person,
   approvers,
   impact,
+  ownedProjects = [],
   action,
   returnTo,
 }: {
@@ -31,6 +33,7 @@ export default function PersonForm({
   approvers: ApproverOption[]
   /** For edits: people who report to this person and their waiting requests. */
   impact?: { reports: number; pending: number }
+  ownedProjects?: string[]
   action: (fd: FormData) => void | Promise<void>
   returnTo: string
 }) {
@@ -51,6 +54,8 @@ export default function PersonForm({
 
   const losesApproverDuty = Boolean(impact && impact.reports > 0 && person && (role !== person.role || !active))
   const exempt = route === null
+  const losesProjectDuty = person?.role === 'pm' && (role !== 'pm' || !active) && ownedProjects.length > 0
+  const entersPersonalWorkflow = Boolean(person && routeForRole(person.role) === null && route !== null)
 
   return (
     <form action={action}>
@@ -104,14 +109,21 @@ export default function PersonForm({
           </Field>
         )}
       </div>
-      {route && options.length === 0 && (
-        <Notice kind="warn">There is no active {ROUTE_LABEL[route]} yet. Create or assign one first, otherwise this person cannot submit requests.</Notice>
+      {route && active && !managerId && (
+        <Notice kind="warn">This account can be activated now. Assign an active {ROUTE_LABEL[route]} before this person can submit requests.</Notice>
       )}
       <div className="row" style={{ marginBottom: 12, gap: 20, flexWrap: 'wrap' }}>
         {exempt ? (
           <span className="muted sm">Time tracking is always off for the {ROLE_LONG_LABEL[role]}.</span>
         ) : (
-          <label className="row"><input type="checkbox" name="tracks_time" defaultChecked={person?.tracks_time ?? true} /> Tracks time</label>
+          <Field label="Time tracking" hint={entersPersonalWorkflow ? 'Choose a tracking setting for this role.' : undefined}>
+            <select key={entersPersonalWorkflow ? 'new-workflow' : 'existing-tracking'} name="tracks_time"
+              defaultValue={entersPersonalWorkflow ? '' : (person?.tracks_time ?? true) ? 'on' : 'off'} required>
+              <option value="" disabled>Choose…</option>
+              <option value="on">Enabled</option>
+              <option value="off">Disabled</option>
+            </select>
+          </Field>
         )}
         {mode === 'edit' && (
           <label className="row"><input type="checkbox" name="active" checked={active} onChange={(e: ChangeEvent<HTMLInputElement>) => setActive(e.target.checked)} /> Active (can sign in)</label>
@@ -127,7 +139,16 @@ export default function PersonForm({
       {mode === 'edit' && exempt && person && routeForRole(person.role) !== null && (
         <Notice kind="info">Changing to {ROLE_LONG_LABEL[role]} removes the personal timesheet and leave. It is refused while this person still has unresolved requests; past records are kept.</Notice>
       )}
-      <SubmitButton pendingLabel={mode === 'create' ? 'Creating…' : 'Saving…'}>{mode === 'create' ? 'Create account' : 'Save changes'}</SubmitButton>
+      {losesProjectDuty && <Notice kind="warn" title="Owned projects">
+        {ownedProjects.join(', ')}. These projects keep their existing owner and history.
+      </Notice>}
+      {losesApproverDuty || losesProjectDuty ? (
+        <ConfirmButton className="btn primary" title="Confirm account change"
+          message="Review the affected reporting assignments and projects before saving."
+          confirmLabel="Save account change">Save changes</ConfirmButton>
+      ) : (
+        <SubmitButton pendingLabel={mode === 'create' ? 'Creating…' : 'Saving…'}>{mode === 'create' ? 'Create account' : 'Save changes'}</SubmitButton>
+      )}
     </form>
   )
 }

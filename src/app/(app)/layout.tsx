@@ -1,10 +1,11 @@
 import { getApprovalCounts, requireContext } from '@/lib/auth'
 import { navFor } from '@/lib/nav'
 import { ROLE_LABEL } from '@/lib/types'
+import RefreshOnOrgDate from '@/components/RefreshOnOrgDate'
 import AppShell from '@/components/AppShell'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { supabase, profile, org } = await requireContext()
+  const { supabase, profile, org, today } = await requireContext()
 
   // Two small queries for the badges: unread notifications, and what I can decide right now
   // (approval_counts applies the same routing rules as the approve functions).
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       userEmail={profile.email}
       roleLabel={ROLE_LABEL[profile.role]}
     >
+      <RefreshOnOrgDate today={today} timezone={org.timezone} />
       {children}
     </AppShell>
   )

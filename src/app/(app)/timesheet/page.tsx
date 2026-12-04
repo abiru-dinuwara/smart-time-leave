@@ -25,6 +25,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const { supabase, profile, org, today } = ctx
   const sp = await searchParams
   const tabParam = one(sp.tab)
+  const weekParam = one(sp.week)
   const tab = tabParam === 'history' ? 'history' : tabParam === 'week' ? 'week' : 'today'
 
   if (!profile.tracks_time) {
@@ -62,7 +63,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
         <PageHead title="My Timesheet" sub="Your current working week: scheduled hours, what you logged, leave and any conflicts." />
         <Flash ok={one(sp.ok)} error={one(sp.error)} />
         {tabs}
-        <WeekView ctx={ctx} />
+        <WeekView ctx={ctx} selected={isIsoDate(weekParam) ? weekParam : today} />
       </>
     )
   }
@@ -75,6 +76,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     supabase.rpc('my_loggable_projects'),
     approverInfo(ctx),
   ])
+  if ([changesRes, staleRes, projectsRes].some((r) => r.error)) throw new Error('Timesheet options could not be loaded.')
   const corrections = (changesRes.data ?? []) as { work_date: string; review_note: string | null }[]
   const projects = (projectsRes.data ?? []) as Pick<Project, 'id' | 'code' | 'name'>[]
   /** When editing, keep the entry's own project selectable even if I was unassigned since (history stays editable). */
@@ -90,17 +92,21 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const selfPath = correcting ? `/timesheet?correct=${date}` : backdating ? `/timesheet?date=${date}` : '/timesheet'
   const editId = one(sp.edit)
 
-  const [sheetRes, entriesRes, reviewsRes, holRes, leaveRes, openRes, confRes, schedRes] = await Promise.all([
+  const [sheetRes, entriesRes, reviewsRes, holRes, leaveRes, openRes, confRes, schedRes, editableRes] = await Promise.all([
     supabase.from('daily_timesheets').select('id, user_id, work_date, status, submitted_at, last_submitted_at, edit_until, resubmissions, reviewed_by, reviewed_at, review_note, approval_route, created_at, reviewer:profiles!reviewed_by(full_name)').eq('user_id', profile.id).eq('work_date', date).maybeSingle(),
     supabase.from('time_entries').select('id, user_id, work_date, week_start, project_id, task, description, start_time, end_time, break_min, status, review_note, submitted_at, project:projects(code,name)').eq('user_id', profile.id).eq('work_date', date).order('start_time'),
     supabase.from('timesheet_reviews').select('id, action, note, created_at, actor_role, actor:profiles!actor_id(full_name)').eq('user_id', profile.id).eq('work_date', date).order('created_at', { ascending: false }),
     supabase.from('holidays').select('name').eq('holiday_date', date).maybeSingle(),
-    supabase.from('leave_requests').select('id').eq('user_id', profile.id).eq('status', 'approved').lte('start_date', date).gte('end_date', date).limit(1),
+    supabase.from('leave_time_records').select('leave_session').eq('user_id', profile.id).eq('status', 'active').eq('work_date', date),
     supabase.rpc('timesheet_date_open', { p_user: profile.id, p_date: date }),
     supabase.from('time_leave_conflicts').select('status').eq('user_id', profile.id).eq('work_date', date).eq('status', 'open'),
-    supabase.rpc('employee_working_minutes', { p_user: profile.id, p_date: date }),
+    supabase.rpc('week_work_capacity', { p_user: profile.id, p_start: date, p_end: date }),
+    supabase.rpc('timesheet_day_editable', { p_user: profile.id, p_date: date }),
   ])
 
+  if ([sheetRes, entriesRes, reviewsRes, holRes, leaveRes, openRes, confRes, schedRes, editableRes].some((r) => r.error)) {
+    throw new Error('The selected timesheet could not be loaded.')
+  }
   const sheet = sheetRes.data as unknown as Sheet | null
   const entries = (entriesRes.data ?? []) as unknown as Entry[]
   const reviews = (reviewsRes.data ?? []) as unknown as { id: string; action: string; note: string; created_at: string; actor_role: StoredRole | null; actor: { full_name: string } | null }[]
@@ -112,16 +118,12 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const status = sheet?.status ?? 'draft'
   const now = Date.now()
   const windowOpen = status === 'submitted' && !sheet?.reviewed_at && !!sheet?.edit_until && new Date(sheet.edit_until).getTime() > now
-  const editable = correcting
-    ? status === 'changes'
-    : backdating
-      ? (status === 'draft' || status === 'changes') && dateOpen
-      : status === 'draft' || status === 'changes' || windowOpen
+  const editable = Boolean(editableRes.data)
   const canSubmit = entries.length > 0 && !approver.blocked && ((status === 'draft' && (date === today || (backdating && dateOpen))) || status === 'changes')
   const approverName = approver.approverName ?? (approver.level ? `your ${approver.level}` : 'your approver')
   const total = entries.reduce((s, e) => s + entryMinutes(e), 0)
   // Daily target is the employee's scheduled working minutes for this exact date (0 on a non-working day).
-  const target = Number(schedRes.data ?? 0)
+  const target = Number(schedRes.data?.[0]?.available ?? 0)
   const toForm = (e: Entry) => ({
     id: e.id,
     project_id: e.project_id,
@@ -292,7 +294,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
                         <EntryForm
                           projects={projectsFor(e)}
                           dateLabel={dateLabel}
-                          sheetDate={date !== today ? date : undefined}
+                          sheetDate={date !== today ? date : undefined} correcting={correcting}
                           entry={toForm(e)}
                           others={entries.filter((o) => o.id !== e.id)}
                           cancelHref={selfPath}
@@ -312,6 +314,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
                             <Link className="btn s" href={`${selfPath}${selfPath.includes('?') ? '&' : '?'}edit=${e.id}`}>Edit</Link>
                             <form action={deleteEntry} className="inline" style={{ marginLeft: 6 }}>
                               <input type="hidden" name="id" value={e.id} />
+                          {correcting && <input type="hidden" name="correcting" value="true" />}
                               <ConfirmButton
                                 className="btn s danger"
                                 confirmClassName="btn danger-solid"
@@ -339,7 +342,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
               {projects.length === 0 ? (
                 <Notice kind="warn" title="You are not assigned to any active project">Ask a project manager to add you to their project team. Only projects you are assigned to can be used in your timesheet.</Notice>
               ) : (
-                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} others={entries} />
+                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} correcting={correcting} others={entries} />
               )}
             </details>
           </div>
@@ -360,6 +363,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           {(status === 'draft' || status === 'changes') && (
             <form action={submitDay}>
               {date !== today && <input type="hidden" name="date" value={date} />}
+              {correcting && <input type="hidden" name="correcting" value="true" />}
               <SubmitButton disabled={!canSubmit} pendingLabel="Submitting…">
                 {status === 'changes' ? 'Resubmit timesheet' : 'Submit daily timesheet'}
               </SubmitButton>

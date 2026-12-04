@@ -16,26 +16,34 @@ function returnPath(f: FormData, fallback = '/people') {
   return /^\/people(\/(roles|hierarchy))?(\?[\w=&%.+-]*)?$/.test(p) ? p : fallback
 }
 
+function limited(f: FormData, key: string, max: number, label: string, path: string) {
+  const value = text(f, key)
+  if (value.length > max) back(path, 'error', `${label} must be at most ${max} characters.`)
+  return value
+}
+
 /** Details + role + approver from the person form. Approver only when the role needs one. */
 function readAccount(f: FormData, path: string) {
-  const full_name = text(f, 'full_name').slice(0, 120)
+  const full_name = limited(f, 'full_name', 120, 'Name', path)
   if (!full_name) back(path, 'error', 'A name is required.')
   const roleRaw = text(f, 'role')
   if (!isAppRole(roleRaw)) back(path, 'error', 'Choose one of the eight roles.')
   const role = roleRaw as AppRole
   const route = routeForRole(role)
+  const tracking = text(f, 'tracks_time')
+  if (route && tracking !== 'on' && tracking !== 'off') back(path, 'error', 'Choose whether time tracking is enabled.')
   const managerRaw = text(f, 'manager_id')
   if (managerRaw && !UUID_RE.test(managerRaw)) back(path, 'error', 'Invalid approver.')
   return {
     full_name,
-    emp_no: text(f, 'emp_no').slice(0, 40) || null,
-    department: text(f, 'department').slice(0, 120) || null,
-    team: text(f, 'team').slice(0, 120) || null,
-    position: text(f, 'position').slice(0, 120) || null,
+    emp_no: limited(f, 'emp_no', 40, 'Employee number', path) || null,
+    department: limited(f, 'department', 120, 'Department', path) || null,
+    team: limited(f, 'team', 120, 'Team', path) || null,
+    position: limited(f, 'position', 120, 'Position', path) || null,
     role,
     // CEO and System Administrator have no approver and never track time
     manager_id: route ? managerRaw || null : null,
-    tracks_time: route ? f.get('tracks_time') === 'on' : false,
+    tracks_time: Boolean(route) && tracking === 'on',
   }
 }
 
@@ -53,7 +61,7 @@ export async function updatePerson(formData: FormData) {
 
   let patch: Record<string, unknown>
   if (id === profile.id) {
-    const full_name = text(formData, 'full_name').slice(0, 120)
+    const full_name = limited(formData, 'full_name', 120, 'Name', path)
     if (!full_name) back(path, 'error', 'A name is required.')
     patch = { full_name }
   } else {
@@ -91,8 +99,7 @@ export async function assignApprover(formData: FormData) {
  *     linked profile as an ordinary Employee — sign-up metadata never sets a role.
  *  3. Role, approver and details are then set with the ADMINISTRATOR'S OWN session,
  *     so RLS, the hierarchy validation and the audit trail all apply.
- *  4. If step 3 fails, the just-created Auth account is removed again, so no
- *     half-configured account is left behind.
+ *  4. An incomplete profile remains inactive and can be reviewed by the administrator.
  * The initial password goes straight to Supabase Auth; it is never stored or logged.
  */
 export async function createUser(formData: FormData) {
@@ -109,13 +116,15 @@ export async function createUser(formData: FormData) {
   if (password.length < 12 || password.length > 128) back(path, 'error', 'The initial password must be 12–128 characters.')
   const account = readAccount(formData, path)
 
-  const { data: existing } = await supabase.from('profiles').select('id').ilike('email', email).limit(1)
-  if (existing?.length) back(path, 'error', 'An account with this email already exists.')
+  const { data: existing, error: lookupError } = await supabase.rpc('admin_account_email_exists', { p_email: email })
+  if (lookupError) back(path, 'error', 'Email availability could not be checked. Try again.')
+  if (existing) back(path, 'error', 'An account with this email already exists.')
 
   const { data: created, error: createErr } = await authAdmin.createUser({
     email,
     password,
     email_confirm: true,
+    app_metadata: { stl_staged: true },
     user_metadata: { full_name: account.full_name },
   })
   if (createErr || !created?.user) {
@@ -126,14 +135,11 @@ export async function createUser(formData: FormData) {
   }
   const uid = created.user.id
 
-  const { data: rows, error: upErr } = await supabase.from('profiles').update(account).eq('id', uid).select('id')
-  if (upErr || !rows?.length) {
-    const { error: delErr } = await authAdmin.deleteUser(uid)
-    back(path, 'error', delErr
-      ? `The account was created but its role could not be set (${upErr?.message ?? 'not allowed'}). It exists as an Employee with no approver — find ${email} below and correct it.`
-      : `The account could not be set up (${upErr?.message ?? 'not allowed'}). It was removed again; nothing was kept.`)
+  const { error: finishError } = await supabase.rpc('admin_finish_account', { p_profile: uid, p_account: account })
+  if (finishError) {
+    revalidatePath('/people')
+    back(path, 'error', `Account setup could not be confirmed for ${email}. Review its status in People Management before retrying. A failed configuration leaves the profile inactive.`)
   }
-  await supabase.rpc('admin_record_account_created', { p_profile: uid, p_method: 'created with an initial password' })
   revalidatePath('/', 'layout')
   back(path, 'ok', `Account created for ${email}. Share the initial password securely.`)
 }

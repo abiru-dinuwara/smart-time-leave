@@ -19,7 +19,9 @@ export async function createProject(formData: FormData) {
   const prior = num(text(formData, 'prior_hours'))
 
   if (!/^[A-Z0-9_-]{2,10}$/.test(code)) back('/projects', 'error', 'The code must be 2–10 letters or numbers, e.g. WEB.')
-  if (!name) back('/projects', 'error', 'Enter a project name.')
+  if (!name || name.length > 120) back('/projects', 'error', 'Enter a project name of at most 120 characters.')
+  const description = text(formData, 'description')
+  if (description.length > 1000) back('/projects', 'error', 'Keep the project description to 1000 characters or fewer.')
   if ((start && !isIsoDate(start)) || (deadline && !isIsoDate(deadline))) back('/projects', 'error', 'Check the dates.')
   if (start && deadline && deadline < start) back('/projects', 'error', 'The deadline cannot be before the start date.')
   if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects', 'error', 'Hours must be zero or more.')
@@ -31,8 +33,8 @@ export async function createProject(formData: FormData) {
     .from('projects')
     .insert({
       code,
-      name: name.slice(0, 120),
-      description: text(formData, 'description').slice(0, 1000),
+      name,
+      description,
       pm_id,
       start_date: start || null,
       deadline: deadline || null,
@@ -51,7 +53,8 @@ export async function setProjectStatus(formData: FormData) {
   const id = text(formData, 'id')
   const ret = text(formData, 'return') === 'detail' ? `/projects/${id}` : '/projects'
   if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
-  const status = text(formData, 'status') === 'archived' ? 'archived' : 'active'
+  const status = text(formData, 'status')
+  if (status !== 'active' && status !== 'archived') back(ret, 'error', 'Choose a valid project status.')
   const { data, error } = await supabase.from('projects').update({ status }).eq('id', id).select('id')
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it.')

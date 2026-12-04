@@ -23,20 +23,11 @@ export async function decideLeave(formData: FormData) {
   const id = text(formData, 'id')
   const decision = text(formData, 'decision') as (typeof DECISIONS)[number]
   if (!DECISIONS.includes(decision) || !UUID_RE.test(id)) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note').slice(0, 500)
+  const note = text(formData, 'note')
+  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows why.')
-  // The details this approver saw. If the requester edited the request inside its 30-minute
-  // window after the page loaded, the database refuses the decision (update 0010).
-  const expType = text(formData, 'exp_type')
-  const p_expected = expType
-    ? {
-        type: expType,
-        start_date: text(formData, 'exp_start'),
-        end_date: text(formData, 'exp_end'),
-        half: text(formData, 'exp_half') || 'none',
-        reason_md5: text(formData, 'exp_reason'),
-      }
-    : null
+  const p_expected = text(formData, 'revision')
+  if (!UUID_RE.test(p_expected)) back(path, 'error', 'Refresh the approval page and review the latest request.')
   const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note, p_expected })
   if (error) back(path, 'error', error.message)
   revalidatePath('/', 'layout')
@@ -51,9 +42,12 @@ export async function decideTimesheet(formData: FormData) {
   const user = text(formData, 'user')
   const date = text(formData, 'date')
   if (!DECISIONS.includes(decision) || !isIsoDate(date) || !UUID_RE.test(user)) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note').slice(0, 500)
+  const note = text(formData, 'note')
+  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows what to fix.')
-  const { error } = await supabase.rpc('decide_timesheet_day', { p_user: user, p_date: date, p_decision: decision, p_note: note })
+  const p_expected = text(formData, 'revision')
+  if (!UUID_RE.test(p_expected)) back(path, 'error', 'Refresh the approval page and review the latest timesheet.')
+  const { error } = await supabase.rpc('decide_timesheet_day', { p_user: user, p_date: date, p_decision: decision, p_note: note, p_expected })
   if (error) back(path, 'error', error.message)
   revalidatePath('/', 'layout')
   back(path, 'ok', `Timesheet ${LABEL[decision]}. The requester has been notified.`)
@@ -71,7 +65,8 @@ export async function decideCancellation(formData: FormData) {
   const id = text(formData, 'id')
   const decision = text(formData, 'decision')
   if (!UUID_RE.test(id) || (decision !== 'approved' && decision !== 'rejected')) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note').slice(0, 500)
+  const note = text(formData, 'note')
+  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
   if (decision === 'rejected' && !note) back(path, 'error', 'Please add a note so the employee knows why the cancellation was refused.')
   const { error } = await supabase.rpc('decide_leave_cancellation', { p_id: id, p_decision: decision, p_note: note })
   if (error) back(path, 'error', friendly(error.message))
@@ -90,7 +85,8 @@ export async function resolveConflict(formData: FormData) {
   const id = text(formData, 'id')
   const action = text(formData, 'action')
   if (!UUID_RE.test(id) || !['accepted', 'timesheet_corrected', 'other'].includes(action)) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note').slice(0, 500)
+  const note = text(formData, 'note')
+  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
   if (!note) back(path, 'error', 'Please add a note explaining how the conflict was resolved.')
   const { error } = await supabase.rpc('resolve_time_leave_conflict', { p_id: id, p_action: action, p_note: note })
   if (error) back(path, 'error', friendly(error.message))

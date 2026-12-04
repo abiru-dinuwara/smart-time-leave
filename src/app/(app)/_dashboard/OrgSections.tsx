@@ -11,6 +11,8 @@ import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/type
 export interface OrgOverview {
   active_employees: number
   away_today: number
+  partial_today: number
+  available_minutes_today: number
   by_department: { department: string; headcount: number; away_today: number }[]
   by_role: Partial<Record<AppRole, number>>
   leave: { pending: number; approved: number; rejected: number; changes: number; approved_days: number }
@@ -47,6 +49,7 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
     supabase.rpc('approval_routing_issues'),
   ])
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
+  if ([awayRes, recent, issuesRes].some((r) => r.error)) throw new Error('Organisation dashboard data could not be loaded.')
   const away = (awayRes.data ?? []) as unknown as { id: string; type: LeaveType; start_date: string; end_date: string; employee: { full_name: string; department: string | null } | null }[]
   const decided = recent.rows.filter((r) => r.decided_at).slice(0, 6)
   const lvDecided = o.leave.approved + o.leave.rejected + o.leave.changes
@@ -59,7 +62,7 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
     <>
       <h2 className="section-h">{counts ? 'HR oversight' : 'HR overview'} <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
       <div className="stats">
-        <Stat label="Active employees" value={o.active_employees} sub={`${o.away_today} on leave today`} icon="users" href="/team" />
+        <Stat label="Active employees" value={o.active_employees} sub={`${o.away_today} away · ${o.partial_today} on half-day leave`} icon="users" href="/team" />
         {counts ? (
           <>
             <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned Managers and HR" icon="leave" href="/approvals" />
@@ -182,6 +185,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
   ])
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
   const hours = new Map(((hoursRes.data ?? []) as { project_id: string; approved_hours: number }[]).map((h) => [h.project_id, Number(h.approved_hours)]))
+  if (projRes.error || hoursRes.error) throw new Error('Organisation project data could not be loaded.')
   const projects = ((projRes.data ?? []) as { id: string; code: string; name: string; deadline: string | null; planned_hours: number; prior_hours: number }[])
     .map((p) => {
       const actual = Number(p.prior_hours) + (hours.get(p.id) ?? 0)
@@ -197,7 +201,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
   const pending = o.leave.pending + o.timesheets.pending
   if (pending) insights.push({ tone: 'info', text: `${pending} request${pending === 1 ? ' is' : 's are'} waiting for approval (${o.leave.pending} leave, ${o.timesheets.pending} timesheets).` })
   const awayPct = pct(o.away_today, o.active_employees)
-  insights.push({ tone: awayPct >= 20 ? 'warn' : 'ok', text: `${o.away_today} of ${o.active_employees} people (${awayPct}%) are on leave today.` })
+  insights.push({ tone: awayPct >= 20 ? 'warn' : 'ok', text: `${o.away_today} of ${o.active_employees} people (${awayPct}%) are fully away today. ${o.partial_today} are on half-day leave.` })
   if (!o.projects.overdue && !o.projects.over_budget) insights.push({ tone: 'ok', text: 'All active projects are on schedule and within planned hours.' })
   const roles = (Object.entries(o.by_role) as [AppRole, number][]).sort((a, b) => b[1] - a[1])
 

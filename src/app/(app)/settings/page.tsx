@@ -97,7 +97,9 @@ function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
             <input type="number" min="0" max="30" step="1" name="timesheet_backdate_days" defaultValue={org.timesheet_backdate_days} required />
           </Field>
         </div>
-        <SubmitButton pendingLabel="Saving…">Save working schedule</SubmitButton>
+        <ConfirmButton className="btn primary" title="Save the default schedule?"
+          message="This changes which days and hours can be booked or backdated. Approved leave keeps its recorded absence."
+          confirmLabel="Save working schedule">Save working schedule</ConfirmButton>
       </form>
 
       <Notice kind="info">Leave allowances, company holidays and employee-specific schedules are HR business policies and are managed by HR and the CHRO.</Notice>
@@ -116,6 +118,7 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
       .order('effective_from', { ascending: false }),
     supabase.from('profiles').select('id, full_name').eq('active', true).not('role', 'in', '(ceo,admin)').order('full_name'),
   ])
+  if ([polRes, holRes, ovRes, peopleRes].some((r) => r.error)) throw new Error('Policies and holidays could not be loaded.')
   const policies = new Map(((polRes.data ?? []) as { type: LeaveType; days_per_year: number | null; note: string }[]).map((p) => [p.type, p]))
   const holidays = (holRes.data ?? []) as { id: string; holiday_date: string; name: string }[]
   const overrides = (ovRes.data ?? []) as unknown as (EmployeeSchedule & { employee: { full_name: string } | null })[]
@@ -131,13 +134,16 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
           <div className="ch"><h2>Leave allowances (days per year)</h2></div>
           {(Object.keys(LEAVE_LABEL) as LeaveType[]).map((t) => (
             <div className="frow" key={t}>
-              <Field label={LEAVE_LABEL[t]} hint="Leave empty for no limit">
+              <Field label={LEAVE_LABEL[t]} hint="Enter an allowance or select Unlimited leave below.">
                 <input type="number" step="0.5" min="0" max="365" name={`days_${t}`} defaultValue={policies.get(t)?.days_per_year ?? ''} />
+                <label className="row tight"><input type="checkbox" name={`unlimited_${t}`} defaultChecked={policies.get(t)?.days_per_year === null} /> Unlimited leave</label>
               </Field>
               <Field label="Note"><input name={`note_${t}`} defaultValue={policies.get(t)?.note ?? ''} maxLength={300} /></Field>
             </div>
           ))}
-          <SubmitButton pendingLabel="Saving…">Save policies</SubmitButton>
+          <ConfirmButton className="btn primary" title="Save leave allowances?"
+            message="Selecting Unlimited leave removes the annual cap for that leave type. Changing a cap can affect pending requests."
+            confirmLabel="Save policies">Save policies</ConfirmButton>
           <p className="hint-line" style={{ marginTop: 8 }}>Balances are counted per calendar year. Leave that spans a year boundary is split across both years.</p>
         </form>
 

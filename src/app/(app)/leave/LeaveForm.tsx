@@ -6,7 +6,8 @@ import { Field, Notice } from '@/components/ui'
 import type { ApproverInfo } from '@/lib/routing'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
 import { REASON_MAX, hasErrors, initialFormState, readLeave, validateLeave, type FieldErrors } from '@/lib/validation'
-import { saveLeave } from './actions'
+import { isIsoDate } from '@/lib/dates'
+import { leavePreview, saveLeave } from './actions'
 import Countdown from '../timesheet/Countdown'
 
 /**
@@ -50,7 +51,7 @@ export default function LeaveForm({
   const v = state.values ?? req ?? { type: '', start_date: '', end_date: '', half: 'none', reason: '' }
   return (
     // remount with the submitted values after a server-side error
-    <Inner key={state.attempt} today={today} id={req?.id} v={v} serverErrors={state.errors} message={state.message} action={action} pending={pending} approver={approver} mode={mode} editUntil={editUntil ?? null} />
+    <Inner key={state.attempt} today={today} id={req?.id} v={v} originalDates={req} serverErrors={state.errors} message={state.message} action={action} pending={pending} approver={approver} mode={mode} editUntil={editUntil ?? null} />
   )
 }
 
@@ -58,6 +59,7 @@ function Inner({
   today,
   id,
   v,
+  originalDates,
   serverErrors,
   message,
   action,
@@ -68,6 +70,7 @@ function Inner({
 }: {
   today: string
   id?: string
+  originalDates?: Pick<LeaveFormValues, 'start_date' | 'end_date'>
   v: Record<string, string> | LeaveFormValues
   serverErrors: FieldErrors
   message?: string
@@ -78,6 +81,7 @@ function Inner({
   editUntil: string | null
 }) {
   const isPendingEdit = mode === 'pending'
+  const allowsOriginalDates = isPendingEdit || mode === 'changes'
   // The countdown reaching zero disables saving here; the database refuses late edits regardless.
   const [expired, setExpired] = useState(() => isPendingEdit && (!editUntil || new Date(editUntil).getTime() <= Date.now()))
   useEffect(() => {
@@ -90,6 +94,7 @@ function Inner({
     const t = setTimeout(() => setExpired(true), ms)
     return () => clearTimeout(t)
   }, [isPendingEdit, editUntil])
+  const [type, setType] = useState(v.type ?? '')
   const [start, setStart] = useState(v.start_date ?? '')
   const [end, setEnd] = useState(v.end_date ?? '')
   const [half, setHalf] = useState(v.half || 'none')
@@ -98,6 +103,23 @@ function Inner({
   const [lastIntent, setLastIntent] = useState<'draft' | 'pending'>('pending')
   const errors: FieldErrors = checked ? clientErrors : serverErrors
   const uid = id ?? 'new'
+  const keepPastDates = allowsOriginalDates && start === originalDates?.start_date && end === originalDates?.end_date
+
+  const canPreview = Object.hasOwn(LEAVE_LABEL, type) && isIsoDate(start) && isIsoDate(end) && end >= start
+    && (half === 'none' || end === start)
+  const selection = JSON.stringify([type, start, end, half, id])
+  const [quote, setQuote] = useState<{ selection: string; result: Awaited<ReturnType<typeof leavePreview>> }>()
+  useEffect(() => {
+    if (!canPreview) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void leavePreview(type, start, end, half, id)
+        .then((result) => { if (!cancelled) setQuote({ selection, result }) })
+        .catch(() => { if (!cancelled) setQuote({ selection, result: null }) })
+    }, 250)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [canPreview, selection, type, start, end, half, id])
+  const result = quote?.selection === selection ? quote.result : undefined
 
   function changeStart(value: string) {
     setStart(value)
@@ -112,16 +134,21 @@ function Inner({
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
     const intent = submitter?.value === 'draft' && !isPendingEdit ? 'draft' : 'pending'
-    const found = validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent })
+    const found = validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent, keepPastDates })
     setLastIntent(intent)
     setClientErrors(found)
     setChecked(true)
-    if (hasErrors(found)) e.preventDefault()
+    if (hasErrors(found)) {
+      e.preventDefault()
+      const first = Object.keys(found)[0]
+      const control = e.currentTarget.elements.namedItem(first)
+      if (control instanceof HTMLElement) control.focus()
+    }
   }
 
   function onChange(e: FormEvent<HTMLFormElement>) {
     if (checked || hasErrors(serverErrors)) {
-      setClientErrors(validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent: lastIntent }))
+      setClientErrors(validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent: lastIntent, keepPastDates }))
       setChecked(true)
     }
   }
@@ -132,7 +159,7 @@ function Inner({
       {message && !checked && <Notice kind="bad">{message}</Notice>}
       <div className="frow">
         <Field label="Leave type" required error={errors.type} htmlFor={`lt-${uid}`}>
-          <select id={`lt-${uid}`} name="type" defaultValue={v.type} required aria-invalid={Boolean(errors.type)}>
+          <select id={`lt-${uid}`} name="type" value={type} onChange={(e) => setType(e.target.value)} required aria-invalid={Boolean(errors.type)}>
             <option value="" disabled>Choose…</option>
             {(Object.keys(LEAVE_LABEL) as LeaveType[]).map((t) => <option key={t} value={t}>{LEAVE_LABEL[t]}</option>)}
           </select>
@@ -142,7 +169,7 @@ function Inner({
             id={`ls-${uid}`}
             type="date"
             name="start_date"
-            min={today}
+            min={keepPastDates ? start : today}
             value={start}
             onChange={(e: ChangeEvent<HTMLInputElement>) => changeStart(e.target.value)}
             required
@@ -174,8 +201,26 @@ function Inner({
         <textarea id={`lr-${uid}`} name="reason" defaultValue={v.reason} maxLength={REASON_MAX} required aria-invalid={Boolean(errors.reason)} />
       </Field>
       <p className="hint-line" style={{ marginBottom: 10 }}>
-        Weekends and company holidays are not counted. Your balance and overlapping requests are checked when you submit. {approver.blocked ? null : approver.sentence}
+        Leave uses your working schedule and company holidays. Your balance and overlapping requests are checked when you submit. {approver.blocked ? null : approver.sentence}
       </p>
+      {canPreview && <div className="hint-line" aria-live="polite" style={{ marginBottom: 10 }}>
+        {result === undefined ? 'Checking your dates…' : result === null ? 'Leave preview is unavailable. Verify your dates and try again.' : (
+          <>
+            {result.years.every((y) => y.requested === 0) && <p>The selected dates or session have no scheduled working time.</p>}
+            <ul>
+              {result.years.map((y) => (
+                <li key={y.leave_year}>
+                  <b>{y.leave_year}</b> · {y.requested} days requested · {y.allocated ?? 'Unlimited'} entitlement ·
+                  {' '}{y.used ?? 'Unavailable'} used · {y.pending} pending · {y.allocated === null ? 'Unlimited' : y.remaining ?? 'Unavailable'} projected remaining
+                </li>
+              ))}
+            </ul>
+            {result.clash.affected > 0 && (
+              <p>{result.clash.affected} colleagues overlap these dates. {result.clash.approved} approved · {result.clash.pending} pending.</p>
+            )}
+          </>
+        )}
+      </div>}
       {approver.blocked && (
         <Notice kind="warn" title={isPendingEdit ? 'You cannot change this request' : 'You cannot submit leave yet'}>
           {approver.sentence}{isPendingEdit ? '' : ' You can save a draft meanwhile.'}
@@ -192,12 +237,12 @@ function Inner({
       )}
       <div className="row">
         {isPendingEdit ? (
-          <button className="btn primary" type="submit" name="intent" value="pending" disabled={pending || approver.blocked || expired}>
+          <button className="btn primary" type="submit" name="intent" value="edit_pending" disabled={pending || approver.blocked || expired}>
             {pending ? 'Saving…' : 'Save changes'}
           </button>
         ) : (
           <>
-            <button className="btn primary" type="submit" name="intent" value="pending" disabled={pending || approver.blocked}>
+            <button className="btn primary" type="submit" name="intent" value={mode === 'changes' ? 'resubmit' : 'submit'} disabled={pending || approver.blocked}>
               {pending ? 'Sending…' : mode === 'changes' ? 'Resubmit for approval' : 'Submit request'}
             </button>
             <button className="btn" type="submit" name="intent" value="draft" disabled={pending}>Save as draft</button>

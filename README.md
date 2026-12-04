@@ -32,6 +32,10 @@ The rules (leave balance, overlaps, who can see what) are enforced **in the data
 
 Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 
+### UPDATE 0011 staging
+
+The 0011 application requires migration 0011. Follow [the release and staging guide](docs/UPDATE-0011.md), including review of the read-only verification report before upgrading from 0010. The [QA register](docs/UPDATE-0011-QA-REGISTER.md) and [test results](docs/UPDATE-0011-TEST-RESULTS.md) record the partial release and its verification limitations.
+
 ### Step 1 — Create the database
 
 1. In Supabase click **New project**. Choose a name, a strong database password (save it) and the region closest to your staff.
@@ -40,6 +44,8 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 4. Do the same with `supabase/migrations/0002_security.sql`.
 5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0010_restore_admin_and_leave_editing.sql`. Run `0008`, `0009` and `0010` as **separate runs** (0009 needs the role values that 0008 adds).
 
+> **Using the UPDATE 0011 app?** Complete staging verification, then apply migration 0011 after 0010. Coordinate the app and schema versions because approval RPC signatures have changed.
+>
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
 >
 > **Upgrading to update 0010?** Follow **docs/UPDATE-0010.md → Deployment**. 0010 refuses to run (changing nothing) until 0009 is applied, and it promotes nobody: the System Administrator is provisioned afterwards.
@@ -157,7 +163,7 @@ Add future database changes as new numbered migrations. Apply `0007_atomic_leave
 
 **Check that a migration is installed (safe, read-only):** in Supabase open **SQL Editor → New query**, paste all of `supabase/tests/verify_0005_supabase.sql` (or `verify_0006_supabase.sql` for the schedule / sync / conflict update, `verify_0008_supabase.sql` for the seven-role hierarchy, or `verify_0010_supabase.sql` for the final eight-role schema) and click **Run**. Every row should show `ok = true`; the *info* rows list things to act on (for example, people without an active line manager, or open work/leave conflicts).
 
-> The other files in `supabase/tests/` (`00_…` to `82_…`) are **local test files**. They use `psql` commands and create fake users, so they must never be run in the Supabase SQL Editor. Each one stops itself if it detects a Supabase database.
+> The other files in `supabase/tests/` (`00_…` to `92_…`) are **local test files**. They use `psql` commands and create fake users, so they must never be run in the Supabase SQL Editor. Each one stops itself if it detects a Supabase database.
 
 **Permission tests (optional, for developers):**
 

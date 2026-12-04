@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import Link from 'next/link'
 import { requireApprover } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
@@ -10,12 +9,9 @@ import { LEAVE_LABEL, roleLabel, ROUTE_LABEL, type ApprovalRecord, type AppRole,
 import { decideCancellation, decideLeave, decideTimesheet, resolveConflict } from './actions'
 import DecisionControls from './DecisionControls'
 
-/** md5 of the reason as displayed — compared with md5(reason) in public.decide_leave(). */
-const reasonDigest = (reason: string | null) => createHash('md5').update(reason ?? '', 'utf8').digest('hex')
-
 export const metadata = { title: 'Approvals' }
 
-type Ent = Pick<TimeEntry, 'id' | 'user_id' | 'work_date' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min'> & {
+type Ent = Pick<TimeEntry, 'id' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min'> & {
   project: { code: string; name: string } | null
 }
 type Who = { full_name: string; role: StoredRole; position: string | null; department: string | null }
@@ -87,20 +83,28 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   const cancellations = cxRaw.filter((_, i) => Boolean(cxOk[i].data))
   const conflicts = cfRaw.filter((_, i) => Boolean(cfOk[i].data))
 
-  // One query for all entries of the timesheets shown (no per-card queries).
-  let entries: Ent[] = []
-  if (tab === 'timesheets' && sheets.length) {
-    const users = [...new Set(sheets.map((s) => s.owner_id))]
-    const dates = [...new Set(sheets.map((s) => s.work_date as string))]
-    const { data } = await supabase
-      .from('time_entries')
-      .select('id, user_id, work_date, task, description, start_time, end_time, break_min, project:projects(code,name)')
-      .in('user_id', users)
-      .in('work_date', dates)
-      .order('start_time')
-    entries = (data ?? []) as unknown as Ent[]
+  const reviewRes = tab === 'timesheets' && sheets.length
+    ? await supabase.rpc('timesheet_review_content', { p_sheets: sheets.map((s) => s.request_id) })
+    : { data: [], error: null }
+  const review = new Map(((reviewRes.data ?? []) as { request_id: string; review_revision: string; entries: Ent[] }[])
+    .map((r) => [r.request_id, r]))
+  const leaveRes = tab === 'leave' && leave.length
+    ? await supabase.from('leave_requests')
+        .select('id, review_revision, type, start_date, end_date, half, days, reason, last_submitted_at')
+        .eq('status', 'pending').in('id', leave.map((r) => r.request_id))
+    : { data: [], error: null }
+  const leaveVersions = new Map((leaveRes.data ?? []).map((r) => [r.id, r]))
+  const actionsFailed = [...cxOk, ...cfOk].some((r) => 'error' in r && Boolean(r.error))
+  if (error || cxRes.error || cfRes.error || reviewRes.error || leaveRes.error || actionsFailed) {
+    throw new Error('Approvals could not be loaded.')
   }
-  const entriesOf = (r: ApprovalRecord) => entries.filter((e) => e.user_id === r.owner_id && e.work_date === r.work_date)
+  const leaveRevision = (r: ApprovalRecord) => {
+    const v = leaveVersions.get(r.request_id)
+    if (v && v.type === r.leave_type && v.start_date === r.start_date && v.end_date === r.end_date
+      && v.half === r.half && Number(v.days) === Number(r.days) && v.reason === r.reason
+      && v.last_submitted_at === r.last_submitted_at) return v.review_revision as string
+    return null
+  }
   const now = Date.now()
 
   return (
@@ -127,7 +131,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
           <section className="card"><Empty title="You're all caught up" icon="check">New leave requests that need your decision will appear here.</Empty></section>
         ) : (
           <div className="stack">
-            {leave.map((r) => (
+            {leave.map((r) => {
+              const revision = leaveRevision(r)
+              return (
               <section className="card appr" key={r.request_id} aria-label={`Leave request from ${r.owner_name}`}>
                 <div className="appr-head">
                   <Person name={r.owner_name} sub={[r.owner_position ?? roleLabel(r.owner_role), r.owner_department].filter(Boolean).join(' · ')} />
@@ -144,18 +150,15 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                       : r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : '—'],
                   ]}
                 />
-                <form action={decideLeave} className="decide">
-                  <input type="hidden" name="id" value={r.request_id} />
-                  {/* what this approver is looking at: a decision is refused if the requester edited it since (update 0010) */}
-                  <input type="hidden" name="exp_type" value={r.leave_type ?? ''} />
-                  <input type="hidden" name="exp_start" value={r.start_date ?? ''} />
-                  <input type="hidden" name="exp_end" value={r.end_date ?? ''} />
-                  <input type="hidden" name="exp_half" value={r.half ?? 'none'} />
-                  <input type="hidden" name="exp_reason" value={reasonDigest(r.reason)} />
-                  <DecisionControls uid={r.request_id} what="leave request" who={r.owner_name} />
-                </form>
+                {revision ? (
+                  <form action={decideLeave} className="decide">
+                    <input type="hidden" name="id" value={r.request_id} />
+                    <input type="hidden" name="revision" value={revision} />
+                    <DecisionControls uid={r.request_id} what="leave request" who={r.owner_name} />
+                  </form>
+                ) : <Notice kind="warn">This request changed. Refresh before reviewing it.</Notice>}
               </section>
-            ))}
+            )})}
           </div>
         ))}
 
@@ -165,7 +168,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         ) : (
           <div className="stack">
             {sheets.map((r) => {
-              const list = entriesOf(r)
+              const snapshot = review.get(r.request_id)
+              const list = snapshot?.entries ?? []
               const total = list.reduce((s, e) => s + entryMinutes(e), 0)
               const stillEditable = !!r.edit_until && new Date(r.edit_until).getTime() > now
               return (
@@ -201,11 +205,12 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                       </tbody>
                     </table>
                   </div>
-                  <form action={decideTimesheet} className="decide">
+                  {snapshot && list.length ? <form action={decideTimesheet} className="decide">
                     <input type="hidden" name="user" value={r.owner_id} />
                     <input type="hidden" name="date" value={r.work_date as string} />
+                    <input type="hidden" name="revision" value={snapshot.review_revision} />
                     <DecisionControls uid={r.request_id} what="timesheet" who={r.owner_name} />
-                  </form>
+                  </form> : <Notice kind="warn">This timesheet changed. Refresh before reviewing it.</Notice>}
                 </section>
               )
             })}

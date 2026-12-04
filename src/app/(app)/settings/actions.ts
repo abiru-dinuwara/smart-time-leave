@@ -40,9 +40,14 @@ export async function savePolicies(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
   const policies = (Object.keys(LEAVE_LABEL) as LeaveType[]).map((type) => {
     const raw = text(formData, `days_${type}`)
-    const days = raw === '' ? null : Number(raw)
-    if (days !== null && (!Number.isFinite(days) || days < 0 || days > 365)) back('/settings', 'error', `Enter a number of days for ${LEAVE_LABEL[type]}.`)
-    return { type, days_per_year: days, note: text(formData, `note_${type}`).slice(0, 300) }
+    const unlimited = formData.get(`unlimited_${type}`) === 'on'
+    const days = unlimited ? null : Number(raw)
+    if (!unlimited && (raw === '' || days === null || !Number.isFinite(days) || days < 0 || days > 365)) {
+      back('/settings', 'error', `Enter an allowance for ${LEAVE_LABEL[type]}, or select Unlimited leave.`)
+    }
+    const note = text(formData, `note_${type}`)
+    if (note.length > 300) back('/settings', 'error', `Keep the ${LEAVE_LABEL[type]} note to 300 characters or fewer.`)
+    return { type, days_per_year: days, unlimited, note }
   })
   const { error } = await supabase.rpc('save_leave_policies', { p_policies: policies })
   if (error) back('/settings', 'error', friendly(error.message))
@@ -54,8 +59,8 @@ export async function addHoliday(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
   const date = text(formData, 'holiday_date')
   const name = text(formData, 'name')
-  if (!isIsoDate(date) || !name) back('/settings', 'error', 'Enter a date and a name.')
-  const { error } = await supabase.from('holidays').insert({ holiday_date: date, name: name.slice(0, 120) })
+  if (!isIsoDate(date) || !name || name.length > 120) back('/settings', 'error', 'Enter a valid date and a holiday name of at most 120 characters.')
+  const { error } = await supabase.from('holidays').insert({ holiday_date: date, name })
   if (error) back('/settings', 'error', error.message)
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Holiday added.')
@@ -72,6 +77,8 @@ export async function deleteHoliday(formData: FormData) {
 /** Technical organisation settings (System Administrator only, update 0010). Audited in the database. */
 export async function saveOrg(formData: FormData) {
   const { supabase } = await requireAdmin()
+  const orgName = text(formData, 'org_name')
+  if (!orgName || orgName.length > 120) back('/settings', 'error', 'Enter a company name of at most 120 characters.')
   const tz = text(formData, 'timezone')
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz })
@@ -84,7 +91,7 @@ export async function saveOrg(formData: FormData) {
   if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) back('/settings', 'error', 'Enter a domain such as mycompany.com, or leave it empty.')
   const { data: saved, error } = await supabase
     .from('org_settings')
-    .update({ org_name: text(formData, 'org_name').slice(0, 120) || 'My Company', hours_per_day: hours, timezone: tz, allowed_email_domain: domain || null })
+    .update({ org_name: orgName, hours_per_day: hours, timezone: tz, allowed_email_domain: domain || null })
     .eq('id', true)
     .select('id')
   if (error) back('/settings', 'error', error.message)
@@ -98,8 +105,9 @@ export async function saveSchedule(formData: FormData) {
   const { supabase } = await requireAdmin()
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
-  const backdate = Number(text(formData, 'timesheet_backdate_days'))
-  if (!Number.isInteger(backdate) || backdate < 0 || backdate > 30) back('/settings', 'error', 'Back-dating must be a whole number of working days between 0 and 30.')
+  const rawBackdate = text(formData, 'timesheet_backdate_days')
+  const backdate = Number(rawBackdate)
+  if (!rawBackdate || !Number.isInteger(backdate) || backdate < 0 || backdate > 30) back('/settings', 'error', 'Back-dating must be a whole number of working days between 0 and 30.')
   const { data: saved, error } = await supabase
     .from('org_settings')
     .update({
@@ -126,6 +134,8 @@ export async function setEmployeeSchedule(formData: FormData) {
   if (!user || !isIsoDate(from)) back('/settings', 'error', 'Choose an employee and an effective date.')
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
+  const note = text(formData, 'note')
+  if (note.length > 300) back('/settings', 'error', 'Keep the schedule note to 300 characters or fewer.')
   const { error } = await supabase.rpc('set_employee_schedule', {
     p_user: user,
     p_effective_from: from,
@@ -134,7 +144,7 @@ export async function setEmployeeSchedule(formData: FormData) {
     p_break_start: s.breakStart,
     p_break_end: s.breakEnd,
     p_day_end: s.dayEnd,
-    p_note: text(formData, 'note').slice(0, 300),
+    p_note: note,
   })
   if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')

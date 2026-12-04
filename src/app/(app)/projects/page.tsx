@@ -24,6 +24,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
   if (view !== 'all') pq = pq.eq('status', view)
 
   const [projRes, hoursRes] = await Promise.all([pq, supabase.rpc('project_hours')])
+  if (projRes.error || hoursRes.error) throw new Error('The projects and hours could not be loaded.')
   const projects = (projRes.data ?? []) as Row[]
   const ids = projects.map((p) => p.id)
   const pmIds = [...new Set(projects.map((p) => p.pm_id).filter((x): x is string => !!x))]
@@ -33,6 +34,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
     ids.length ? supabase.from('project_members').select('project_id').eq('active', true).in('project_id', ids) : Promise.resolve({ data: [] }),
     pmIds.length ? supabase.from('profiles').select('id, full_name').in('id', pmIds) : Promise.resolve({ data: [] }),
   ])
+  if ([memRes, pmNameRes].some((r) => 'error' in r && r.error)) throw new Error('Project teams could not be loaded.')
   const teamSize = new Map<string, number>()
   for (const m of (memRes.data ?? []) as { project_id: string }[]) teamSize.set(m.project_id, (teamSize.get(m.project_id) ?? 0) + 1)
   const pmName = new Map(((pmNameRes.data ?? []) as Pick<Profile, 'id' | 'full_name'>[]).map((p) => [p.id, p.full_name]))

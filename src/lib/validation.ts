@@ -132,7 +132,7 @@ export function readLeave(f: FormData): LeaveInput {
  * from the company time zone). Drafts may leave the reason empty; everything
  * is required when submitting for manager approval.
  */
-export function validateLeave(v: LeaveInput, opts: { today: string; intent: 'draft' | 'pending' }): FieldErrors {
+export function validateLeave(v: LeaveInput, opts: { today: string; intent: 'draft' | 'pending'; keepPastDates?: boolean }): FieldErrors {
   const errors: FieldErrors = {}
 
   if (!v.type) errors.type = 'Choose a leave type.'
@@ -140,7 +140,7 @@ export function validateLeave(v: LeaveInput, opts: { today: string; intent: 'dra
 
   if (!v.start_date) errors.start_date = 'Choose the first day of your leave.'
   else if (!isIsoDate(v.start_date)) errors.start_date = 'Choose a valid date.'
-  else if (v.start_date < opts.today) errors.start_date = 'Leave cannot start in the past. Choose today or a later date.'
+  else if (v.start_date < opts.today && !opts.keepPastDates) errors.start_date = 'Leave cannot start in the past. Choose today or a later date.'
 
   if (!v.end_date) errors.end_date = 'Choose the last day of your leave.'
   else if (!isIsoDate(v.end_date)) errors.end_date = 'Choose a valid date.'

@@ -38,7 +38,8 @@ export async function approverInfo(ctx: Pick<AppContext, 'supabase' | 'profile'>
       sentence: `You do not have an assigned ${level} yet, so requests cannot be submitted. ${fix}`,
     }
   }
-  const { data } = await ctx.supabase.from('profiles').select('full_name, active, role').eq('id', ctx.profile.manager_id).maybeSingle()
+  const { data, error } = await ctx.supabase.from('profiles').select('full_name, active, role').eq('id', ctx.profile.manager_id).maybeSingle()
+  if (error) throw new Error('The assigned approver could not be loaded.')
   const m = data as { full_name: string; active: boolean; role: string } | null
   if (!m?.active) {
     return {

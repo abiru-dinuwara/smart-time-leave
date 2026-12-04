@@ -12,7 +12,8 @@ export default async function PmSection({ ctx }: { ctx: AppContext }) {
   const { supabase, profile, org, today } = ctx
   const weekStart = mondayOf(today)
 
-  const { data: pData } = await supabase.from('projects').select('id, code, name, deadline, planned_hours, prior_hours').eq('pm_id', profile.id).eq('status', 'active').order('code')
+  const { data: pData, error: projectsError } = await supabase.from('projects').select('id, code, name, deadline, planned_hours, prior_hours').eq('pm_id', profile.id).eq('status', 'active').order('code')
+  if (projectsError) throw new Error('Your projects could not be loaded.')
   const projects = (pData ?? []) as Proj[]
   const ids = projects.map((p) => p.id)
 
@@ -21,6 +22,7 @@ export default async function PmSection({ ctx }: { ctx: AppContext }) {
     ids.length ? supabase.from('project_members').select('project_id, employee_id, active, assigned_at, unassigned_at, employee:profiles!employee_id(full_name)').in('project_id', ids).order('assigned_at', { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from('time_entries').select('project_id, user_id, start_time, end_time, break_min').in('project_id', ids).gte('work_date', weekStart).lte('work_date', addDays(weekStart, 6)) : Promise.resolve({ data: [] }),
   ])
+  if ([hoursRes, memRes, entRes].some((r) => 'error' in r && r.error)) throw new Error('Project dashboard data could not be loaded.')
   const hours = new Map(((hoursRes.data ?? []) as { project_id: string; approved_hours: number; pending_hours: number }[]).map((h) => [h.project_id, h]))
   const members = (memRes.data ?? []) as unknown as Mem[]
   const active = members.filter((m) => m.active)
