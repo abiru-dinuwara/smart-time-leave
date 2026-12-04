@@ -25,7 +25,7 @@ export default async function LeaveHistory({
   const { supabase, profile, org, today } = ctx
   const get = (k: string) => (Array.isArray(sp[k]) ? sp[k]?.[0] : (sp[k] as string | undefined)) ?? ''
   const status = STATUSES.includes(get('status') as LeaveStatus) ? (get('status') as LeaveStatus) : ''
-  const type = get('type') in LEAVE_LABEL ? (get('type') as LeaveType) : ''
+  const type = Object.hasOwn(LEAVE_LABEL, get('type')) ? (get('type') as LeaveType) : ''
   const yearNow = Number(today.slice(0, 4))
   const year = /^\d{4}$/.test(get('year')) ? Number(get('year')) : 0
   const page = Math.max(1, Number.parseInt(get('page'), 10) || 1)

@@ -4,12 +4,13 @@ import { approverInfo } from '@/lib/routing'
 import { Badge, Empty, Flash, Notice, PageHead, Stat, Tabs, Tag, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
-import { entryMinutes, fmtDate, fmtDateLong, fmtDateTime, fmtMinutes, fmtStamp, fmtTime, hhmm, isIsoDate, n1 } from '@/lib/dates'
+import { addDays, entryMinutes, fmtDate, fmtDateLong, fmtDateTime, fmtMinutes, fmtStamp, fmtTime, hhmm, isIsoDate, n1 } from '@/lib/dates'
 import { ENTRY_STATUS_LABEL, ROLE_LABEL, TIMESHEET_EDIT_WINDOW_MIN, type DailyTimesheet, type Profile, type Project, type TimeEntry } from '@/lib/types'
 import { deleteEntry, submitDay } from './actions'
 import Countdown from './Countdown'
 import EntryForm from './EntryForm'
 import TimesheetHistory from './TimesheetHistory'
+import WeekView from './WeekView'
 
 export const metadata = { title: 'My Timesheet' }
 // The editing window depends on the current time, so never cache this page.
@@ -22,7 +23,8 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const ctx = await requireContext()
   const { supabase, profile, org, today } = ctx
   const sp = await searchParams
-  const tab = one(sp.tab) === 'history' ? 'history' : 'today'
+  const tabParam = one(sp.tab)
+  const tab = tabParam === 'history' ? 'history' : tabParam === 'week' ? 'week' : 'today'
 
   if (!profile.tracks_time) {
     return (
@@ -38,6 +40,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
       current={tab}
       items={[
         { key: 'today', label: 'Today', href: '/timesheet' },
+        { key: 'week', label: 'This week', href: '/timesheet?tab=week' },
         { key: 'history', label: 'History', href: '/timesheet?tab=history' },
       ]}
     />
@@ -49,6 +52,16 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
         <Flash ok={one(sp.ok)} error={one(sp.error)} />
         {tabs}
         <TimesheetHistory ctx={ctx} sp={sp} />
+      </>
+    )
+  }
+  if (tab === 'week') {
+    return (
+      <>
+        <PageHead title="My Timesheet" sub="Your current working week: scheduled hours, what you logged, leave and any conflicts." />
+        <Flash ok={one(sp.ok)} error={one(sp.error)} />
+        {tabs}
+        <WeekView ctx={ctx} />
       </>
     )
   }
@@ -68,17 +81,23 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     projects.some((p) => p.id === e.project_id) || !e.project ? projects : [...projects, { id: e.project_id, code: e.project.code, name: `${e.project.name} (no longer assigned)` }]
 
   const correctParam = one(sp.correct)
+  const dateParam = one(sp.date)
   const correcting = isIsoDate(correctParam) && correctParam !== today && corrections.some((c) => c.work_date === correctParam)
-  const date = correcting ? (correctParam as string) : today
-  const selfPath = correcting ? `/timesheet?correct=${date}` : '/timesheet'
+  // A recent working day the employee chose to back-date to (the database decides if it is actually open).
+  const backdating = !correcting && isIsoDate(dateParam) && (dateParam as string) < today
+  const date = correcting ? (correctParam as string) : backdating ? (dateParam as string) : today
+  const selfPath = correcting ? `/timesheet?correct=${date}` : backdating ? `/timesheet?date=${date}` : '/timesheet'
   const editId = one(sp.edit)
 
-  const [sheetRes, entriesRes, reviewsRes, holRes, leaveRes] = await Promise.all([
+  const [sheetRes, entriesRes, reviewsRes, holRes, leaveRes, openRes, confRes, schedRes] = await Promise.all([
     supabase.from('daily_timesheets').select('id, user_id, work_date, status, submitted_at, last_submitted_at, edit_until, resubmissions, reviewed_by, reviewed_at, review_note, approval_route, created_at, reviewer:profiles!reviewed_by(full_name)').eq('user_id', profile.id).eq('work_date', date).maybeSingle(),
     supabase.from('time_entries').select('id, user_id, work_date, week_start, project_id, task, description, start_time, end_time, break_min, status, review_note, submitted_at, project:projects(code,name)').eq('user_id', profile.id).eq('work_date', date).order('start_time'),
     supabase.from('timesheet_reviews').select('id, action, note, created_at, actor_role, actor:profiles!actor_id(full_name)').eq('user_id', profile.id).eq('work_date', date).order('created_at', { ascending: false }),
     supabase.from('holidays').select('name').eq('holiday_date', date).maybeSingle(),
     supabase.from('leave_requests').select('id').eq('user_id', profile.id).eq('status', 'approved').lte('start_date', date).gte('end_date', date).limit(1),
+    supabase.rpc('timesheet_date_open', { p_user: profile.id, p_date: date }),
+    supabase.from('time_leave_conflicts').select('status').eq('user_id', profile.id).eq('work_date', date).eq('status', 'open'),
+    supabase.rpc('employee_working_minutes', { p_user: profile.id, p_date: date }),
   ])
 
   const sheet = sheetRes.data as unknown as Sheet | null
@@ -86,15 +105,22 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const reviews = (reviewsRes.data ?? []) as unknown as { id: string; action: string; note: string; created_at: string; actor_role: Profile['role'] | null; actor: { full_name: string } | null }[]
   const holiday = (holRes.data as { name: string } | null)?.name
   const onLeave = (leaveRes.data ?? []).length > 0
+  const dateOpen = Boolean(openRes.data)
+  const openConflict = ((confRes.data ?? []) as { status: string }[]).length > 0
 
   const status = sheet?.status ?? 'draft'
   const now = Date.now()
   const windowOpen = status === 'submitted' && !sheet?.reviewed_at && !!sheet?.edit_until && new Date(sheet.edit_until).getTime() > now
-  const editable = correcting ? status === 'changes' : status === 'draft' || status === 'changes' || windowOpen
-  const canSubmit = entries.length > 0 && ((status === 'draft' && date === today) || status === 'changes') && !approver.blocked
+  const editable = correcting
+    ? status === 'changes'
+    : backdating
+      ? (status === 'draft' || status === 'changes') && dateOpen
+      : status === 'draft' || status === 'changes' || windowOpen
+  const canSubmit = entries.length > 0 && !approver.blocked && ((status === 'draft' && (date === today || (backdating && dateOpen))) || status === 'changes')
   const approverName = approver.route === 'hr' ? 'HR' : approver.managerName ?? 'your line manager'
   const total = entries.reduce((s, e) => s + entryMinutes(e), 0)
-  const target = org.hours_per_day * 60
+  // Daily target is the employee's scheduled working minutes for this exact date (0 on a non-working day).
+  const target = Number(schedRes.data ?? 0)
   const toForm = (e: Entry) => ({
     id: e.id,
     project_id: e.project_id,
@@ -110,30 +136,46 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     <>
       <PageHead
         title="My Timesheet"
-        sub={correcting ? `${approverName === 'HR' ? 'HR' : 'Your approver'} asked for changes to this day. Correct it and resubmit.` : `Log today's work, then submit it once for approval. ${approver.sentence}`}
+        sub={correcting
+          ? `${approverName === 'HR' ? 'HR' : 'Your approver'} asked for changes to this day. Correct it and resubmit.`
+          : backdating
+            ? 'Logging a recent working day your organisation allows for back-dating.'
+            : `Log today's work, then submit it once for approval. ${approver.sentence}`}
       >
-        {correcting && <Link className="btn" href="/timesheet">← Back to today</Link>}
+        {(correcting || backdating) && <Link className="btn" href="/timesheet">← Back to today</Link>}
       </PageHead>
 
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
-      {!correcting && tabs}
+      {!correcting && !backdating && tabs}
       {approver.blocked && (status === 'draft' || status === 'changes') && (
-        <Notice kind="warn" title="Submission is not available">{approver.sentence} You can still add entries for today.</Notice>
+        <Notice kind="warn" title="Submission is not available">{approver.sentence} You can still add entries.</Notice>
+      )}
+      {backdating && !dateOpen && (
+        <Notice kind="warn" title="This day can no longer be logged">
+          {fmtDateLong(date)} is outside the back-dating window your organisation allows, is not a working day, or has already been reviewed. You can view it, but not change it.
+        </Notice>
       )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="row between">
           <div>
-            <div className="lab">{correcting ? 'Correcting' : 'Today'}</div>
+            <div className="lab">{correcting ? 'Correcting' : backdating ? 'Back-dated day' : 'Today'}</div>
             <h2 style={{ margin: '2px 0 0' }}>{fmtDateLong(date)}</h2>
           </div>
           <div className="row">
             {holiday && <Badge label={`Holiday: ${holiday}`} tone="blue" icon={false} />}
             {onLeave && <Badge label="On approved leave" tone="green" />}
+            {openConflict && <Badge label="Work/leave conflict" tone="red" />}
             <Badge label={sheet ? ENTRY_STATUS_LABEL[status][0] : 'Not started'} tone={sheet ? ENTRY_STATUS_LABEL[status][1] : 'gray'} />
           </div>
         </div>
       </div>
+
+      {openConflict && (
+        <Notice kind="warn" title="This day has a work/leave conflict">
+          You have logged work on {fmtDateLong(date)} but also have approved leave covering part or all of it. Your approver will resolve this; you will be notified of the outcome. New work overlapping the leave cannot be added until it is resolved.
+        </Notice>
+      )}
 
       <div className="stats">
         <Stat label="Hours worked" value={fmtMinutes(total)} sub={`Daily target ${n1(target / 60)}h`} />
@@ -157,6 +199,17 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           }
         />
       </div>
+
+      {!correcting && !backdating && org.timesheet_backdate_days > 0 && (
+        <form className="card inline-form mb" method="get" aria-label="Log a recent working day">
+          <div className="fld" style={{ flex: 1 }}>
+            <label htmlFor="bd-date">Log a recent working day</label>
+            <input id="bd-date" type="date" name="date" min={addDays(today, -(org.timesheet_backdate_days * 2 + 3))} max={addDays(today, -1)} required />
+            <span className="hint">Your organisation allows back-dating up to {org.timesheet_backdate_days} working day{org.timesheet_backdate_days === 1 ? '' : 's'}. Weekends, holidays and reviewed days cannot be chosen.</span>
+          </div>
+          <div className="fld"><button className="btn" type="submit">Open day</button></div>
+        </form>
+      )}
 
       {!correcting && corrections.length > 0 && (
         <Notice kind="warn">
@@ -238,7 +291,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
                         <EntryForm
                           projects={projectsFor(e)}
                           dateLabel={dateLabel}
-                          sheetDate={correcting ? date : undefined}
+                          sheetDate={date !== today ? date : undefined}
                           entry={toForm(e)}
                           others={entries.filter((o) => o.id !== e.id)}
                           cancelHref={selfPath}
@@ -285,7 +338,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
               {projects.length === 0 ? (
                 <Notice kind="warn" title="You are not assigned to any active project">Ask a project manager to add you to their project team. Only projects you are assigned to can be used in your timesheet.</Notice>
               ) : (
-                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={correcting ? date : undefined} others={entries} />
+                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} others={entries} />
               )}
             </details>
           </div>
@@ -305,7 +358,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           </div>
           {(status === 'draft' || status === 'changes') && (
             <form action={submitDay}>
-              {correcting && <input type="hidden" name="date" value={date} />}
+              {date !== today && <input type="hidden" name="date" value={date} />}
               <SubmitButton disabled={!canSubmit} pendingLabel="Submitting…">
                 {status === 'changes' ? 'Resubmit timesheet' : 'Submit daily timesheet'}
               </SubmitButton>

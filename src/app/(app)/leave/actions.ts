@@ -53,6 +53,22 @@ export async function cancelLeave(formData: FormData) {
   back('/leave', 'ok', 'Leave request cancelled.')
 }
 
+/**
+ * Ask an approver to cancel already-approved, future leave (migration 0006).
+ * The requester cannot cancel approved leave directly; the database routes this
+ * to the same approver as the original request and keeps the leave approved
+ * until they decide.
+ */
+export async function requestLeaveCancellation(formData: FormData) {
+  const { supabase } = await requireContext()
+  const reason = field(formData, 'reason').slice(0, 1000)
+  if (!reason) back('/leave', 'error', 'Please give a reason for cancelling this leave.')
+  const { error } = await supabase.rpc('request_leave_cancellation', { p_leave: field(formData, 'id'), p_reason: reason })
+  if (error) back('/leave', 'error', friendly(error.message))
+  revalidatePath('/', 'layout')
+  back('/leave', 'ok', 'Cancellation request sent to your approver. The leave stays approved until they decide.')
+}
+
 export async function deleteDraft(formData: FormData) {
   const { supabase } = await requireContext()
   const { data, error } = await supabase.from('leave_requests').delete().eq('id', field(formData, 'id')).select('id')

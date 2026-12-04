@@ -14,6 +14,12 @@ end $guard$;
 
 -- Data that exists on a live database after 0003/0004 (daily timesheets, leave, history).
 -- Inserted as owner (bypasses employee-side rules) to simulate older days.
+-- Keep the fixture clock fixed relative to these historical dates.
+create or replace function public.org_today() returns date
+language sql stable security definer set search_path = '' as $$
+  select date '2026-11-26'
+$$;
+
 insert into public.daily_timesheets(user_id, work_date, status, submitted_at, last_submitted_at, edit_until, reviewed_by, reviewed_at, review_note)
 values
  ('00000000-0000-0000-0000-0000000000e1', '2026-11-20', 'approved', '2026-11-20 12:00+00', '2026-11-20 12:00+00', '2026-11-20 12:30+00', '00000000-0000-0000-0000-0000000000c1', '2026-11-21 09:00+00', null),

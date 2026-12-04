@@ -1,19 +1,17 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-
-async function signOut(request: NextRequest, reason?: string | null) {
-  const supabase = await createClient()
-  await supabase.auth.signOut()
-  const url = new URL('/login', request.url)
-  if (reason === 'inactive') url.searchParams.set('error', 'This account has been deactivated. Contact your administrator.')
-  return NextResponse.redirect(url, { status: 303 })
-}
+import { getSupabaseConfig } from '@/lib/supabase/config'
+import { loginPath } from '@/lib/sign-in'
 
 export async function POST(request: NextRequest) {
-  return signOut(request)
-}
-
-// Used only to sign out deactivated accounts automatically.
-export async function GET(request: NextRequest) {
-  return signOut(request, request.nextUrl.searchParams.get('reason'))
+  let path = '/login'
+  if (getSupabaseConfig()) {
+    const supabase = await createClient()
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) path = loginPath('signout')
+  }
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: path, 'Cache-Control': 'no-store' },
+  })
 }

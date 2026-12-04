@@ -1,13 +1,17 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { getSupabaseConfig } from './config'
 
 /** Supabase client for server components, server actions and route handlers. */
 export async function createClient() {
+  const config = getSupabaseConfig()
+  if (!config) throw new Error('Supabase URL or public API key is missing or invalid.')
   const cookieStore = await cookies()
   return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    config.url,
+    config.key,
     {
+      cookieOptions: { httpOnly: true },
       cookies: {
         getAll() {
           return cookieStore.getAll()
@@ -16,7 +20,7 @@ export async function createClient() {
           try {
             list.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
           } catch {
-            // Called from a Server Component: the middleware refreshes the session instead.
+            // Server Components cannot write cookies. The proxy refreshes them.
           }
         },
       },

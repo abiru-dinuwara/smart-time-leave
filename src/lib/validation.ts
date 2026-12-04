@@ -136,7 +136,7 @@ export function validateLeave(v: LeaveInput, opts: { today: string; intent: 'dra
   const errors: FieldErrors = {}
 
   if (!v.type) errors.type = 'Choose a leave type.'
-  else if (!(v.type in LEAVE_LABEL)) errors.type = 'Choose a valid leave type.'
+  else if (!Object.hasOwn(LEAVE_LABEL, v.type)) errors.type = 'Choose a valid leave type.'
 
   if (!v.start_date) errors.start_date = 'Choose the first day of your leave.'
   else if (!isIsoDate(v.start_date)) errors.start_date = 'Choose a valid date.'

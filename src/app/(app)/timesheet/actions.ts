@@ -40,9 +40,15 @@ export async function saveEntry(prev: FormState, formData: FormData): Promise<Fo
     workDate = (existing as { work_date: string }).work_date
   } else if (sheetDate && sheetDate !== today) {
     if (!isIsoDate(sheetDate)) return failed(prev, values, 'Time can only be logged for today.')
-    const { data: sheet } = await supabase.from('daily_timesheets').select('status').eq('user_id', profile.id).eq('work_date', sheetDate).maybeSingle()
-    if ((sheet as Pick<DailyTimesheet, 'status'> | null)?.status !== 'changes')
-      return failed(prev, values, 'Time can only be logged for today. Past and future dates are not allowed.')
+    // Allowed when the manager sent this day back for changes, or when it is a recent
+    // working day within the organisation's back-dating window. The database re-checks both.
+    const [{ data: sheet }, { data: open }] = await Promise.all([
+      supabase.from('daily_timesheets').select('status').eq('user_id', profile.id).eq('work_date', sheetDate).maybeSingle(),
+      supabase.rpc('timesheet_date_open', { p_user: profile.id, p_date: sheetDate }),
+    ])
+    const st = (sheet as Pick<DailyTimesheet, 'status'> | null)?.status
+    if (st !== 'changes' && !open)
+      return failed(prev, values, 'Time can only be logged for today, or a recent working day your organisation allows for back-dating.')
     workDate = sheetDate
   }
 

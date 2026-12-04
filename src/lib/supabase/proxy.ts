@@ -1,41 +1,48 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-
-const PUBLIC_PATHS = ['/login', '/auth']
+import { getSupabaseConfig } from './config'
 
 /** Keeps the login session fresh and sends visitors who are not logged in to /login. */
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request })
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll()
-        },
-        setAll(list) {
-          list.forEach(({ name, value }) => request.cookies.set(name, value))
-          response = NextResponse.next({ request })
-          list.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
-        },
-      },
-    },
-  )
-
-  // Do not run code between createServerClient and getUser().
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
   const path = request.nextUrl.pathname
-  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + '/'))
-  if (!user && !isPublic) {
+  if (path === '/login' || path === '/auth/signout') return NextResponse.next({ request })
+
+  function login(reason?: string) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.search = ''
-    return NextResponse.redirect(url)
+    if (reason) url.searchParams.set('reason', reason)
+    return NextResponse.redirect(url, { status: 303 })
+  }
+
+  const config = getSupabaseConfig()
+  if (!config) return login()
+
+  const cookieResponse = new NextResponse()
+  const supabase = createServerClient(config.url, config.key, {
+    cookieOptions: { httpOnly: true },
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(list, headers) {
+        for (const { name, value, options } of list) {
+          request.cookies.set(name, value)
+          cookieResponse.cookies.set(name, value, options)
+        }
+        for (const [name, value] of Object.entries(headers)) cookieResponse.headers.set(name, value)
+      },
+    },
+  })
+
+  const { data: { user }, error } = await supabase.auth.getUser()
+  const response = user
+    ? NextResponse.next({ request })
+    : login(error?.status === 429 || (error?.status ?? 0) >= 500 ? 'unavailable' : undefined)
+
+  for (const cookie of cookieResponse.cookies.getAll()) response.cookies.set(cookie)
+  for (const [name, value] of cookieResponse.headers) {
+    if (name !== 'set-cookie') response.headers.set(name, value)
   }
   return response
 }

@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getSupabaseConfig } from '@/lib/supabase/config'
+import { goToLogin, readSignInProfile, signInFailure, signInMessage } from '@/lib/sign-in'
 import { Icon } from '@/components/Icon'
 import { Notice, one, type SP } from '@/components/ui'
 import SubmitButton from '@/components/SubmitButton'
@@ -10,17 +12,26 @@ async function signIn(formData: FormData) {
   'use server'
   const email = String(formData.get('email') ?? '').trim()
   const password = String(formData.get('password') ?? '')
-  if (!email || !password) redirect('/login?error=' + encodeURIComponent('Enter your email and password.'))
+  if (!email || !password) goToLogin('required')
+  if (!getSupabaseConfig()) goToLogin('configuration')
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) redirect('/login?error=' + encodeURIComponent('Wrong email or password.'))
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) goToLogin(signInFailure(error))
+  if (!data.user || !data.session) goToLogin('unavailable')
+
+  const access = await readSignInProfile(supabase, data.user.id)
+  if (access.reason) {
+    await supabase.auth.signOut({ scope: 'local' })
+    goToLogin(access.reason)
+  }
   redirect('/')
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams
-  const error = one(sp.error)
+  const configured = Boolean(getSupabaseConfig())
+  const error = signInMessage(configured ? one(sp.reason) : 'configuration')
   return (
     <div className="login">
       <form className="card" action={signIn}>
@@ -36,7 +47,7 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
           <label htmlFor="password">Password</label>
           <input id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
-        <SubmitButton className="btn primary login-btn" pendingLabel="Signing in…">Sign in</SubmitButton>
+        <SubmitButton className="btn primary login-btn" pendingLabel="Signing in…" disabled={!configured}>Sign in</SubmitButton>
         <p className="hint-line" style={{ marginTop: 14 }}>No account? Ask your administrator to invite you.</p>
       </form>
     </div>

@@ -3,7 +3,7 @@ import type { AppContext } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
 import { Badge, Card, Empty, Person, Stat } from '@/components/ui'
-import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf, n1 } from '@/lib/dates'
+import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf } from '@/lib/dates'
 import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type LeaveRequest } from '@/lib/types'
 
 type Report = { id: string; full_name: string; position: string | null; tracks_time: boolean }
@@ -18,14 +18,17 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const reports = (repData ?? []) as Report[]
   const ids = reports.map((r) => r.id)
 
-  const [leaveRes, entRes, todayRes, recent] = await Promise.all([
+  const [leaveRes, entRes, todayRes, recent, targets] = await Promise.all([
     ids.length
       ? supabase.from('leave_requests').select('user_id, type, start_date, end_date, status').in('user_id', ids).in('status', ['approved', 'pending']).gte('end_date', today).lte('start_date', addDays(today, 14)).order('start_date')
       : Promise.resolve({ data: [] }),
     ids.length ? supabase.from('time_entries').select('user_id, start_time, end_time, break_min, status').in('user_id', ids).gte('work_date', weekStart).lte('work_date', weekEnd) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from('daily_timesheets').select('user_id, status').in('user_id', ids).eq('work_date', today) : Promise.resolve({ data: [] }),
     fetchApprovalRecords(supabase, { sort: 'decided', dir: 'desc' }, { limit: 8 }),
+    ids.length ? Promise.all(ids.map((id) => supabase.rpc('employee_working_minutes_between', { p_user: id, p_from: weekStart, p_to: weekEnd }))) : Promise.resolve([]),
   ])
+  const targetsArr = targets as { data: number | null }[]
+  const weekTargetOf = new Map(ids.map((id, i) => [id, Number(targetsArr[i]?.data ?? 0)]))
   const leaves = (leaveRes.data ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
   const ents = (entRes.data ?? []) as { user_id: string; start_time: string; end_time: string; break_min: number; status: EntryStatus }[]
   const todaySheets = new Map(((todayRes.data ?? []) as { user_id: string; status: EntryStatus }[]).map((s) => [s.user_id, s.status]))
@@ -35,7 +38,6 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const away = reports.filter((r) => awayToday(r.id))
   const upcoming = leaves.filter((l) => l.start_date > today)
   const name = new Map(reports.map((r) => [r.id, r.full_name]))
-  const weekTarget = org.hours_per_day * 60 * 5
   const minsFor = (id: string) => ents.filter((e) => e.user_id === id).reduce((s, e) => s + entryMinutes(e), 0)
   const approvedFor = (id: string) => ents.filter((e) => e.user_id === id && e.status === 'approved').reduce((s, e) => s + entryMinutes(e), 0)
   const submittedToday = reports.filter((r) => r.tracks_time && ['submitted', 'approved'].includes(todaySheets.get(r.id) ?? '')).length
@@ -56,14 +58,14 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
       </div>
 
       <div className="grid g2">
-        <Card title="Team time this week" flush action={<span className="muted sm">target {n1(weekTarget / 60)}h each</span>}>
+        <Card title="Team time this week" flush action={<span className="muted sm">logged vs each person&apos;s schedule</span>}>
           {trackers.length === 0 ? (
             <Empty title="No one on your team tracks time" icon="clock" />
           ) : (
             <div className="tw">
               <table className="compact">
                 <thead>
-                  <tr><th scope="col">Employee</th><th scope="col">Today</th><th scope="col" className="num">Logged</th><th scope="col" className="num">Approved</th></tr>
+                  <tr><th scope="col">Employee</th><th scope="col">Today</th><th scope="col" className="num">Logged</th><th scope="col" className="num">Target</th><th scope="col" className="num">Approved</th></tr>
                 </thead>
                 <tbody>
                   {trackers.map((r) => {
@@ -74,6 +76,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
                         <td><Person name={r.full_name} sub={r.position ?? undefined} /></td>
                         <td>{a ? <Badge label="On leave" tone="blue" /> : st && st !== 'draft' ? <Badge label={ENTRY_STATUS_LABEL[st][0]} tone={ENTRY_STATUS_LABEL[st][1]} /> : <Badge label="Not submitted" tone="gray" />}</td>
                         <td className="num">{fmtMinutes(minsFor(r.id))}</td>
+                        <td className="num muted">{fmtMinutes(weekTargetOf.get(r.id) ?? 0)}</td>
                         <td className="num">{fmtMinutes(approvedFor(r.id))}</td>
                       </tr>
                     )

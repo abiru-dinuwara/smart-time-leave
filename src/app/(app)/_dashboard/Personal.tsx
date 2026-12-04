@@ -14,9 +14,10 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const weekStart = mondayOf(today)
   const year = Number(today.slice(0, 4))
 
-  const [todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs] = await Promise.all([
+  const weekEnd = addDays(weekStart, 6)
+  const [todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, todayTargetRes, weekTargetRes] = await Promise.all([
     tracks ? supabase.from('daily_timesheets').select('status, submitted_at, edit_until, reviewed_at').eq('user_id', profile.id).eq('work_date', today).maybeSingle() : Promise.resolve({ data: null }),
-    tracks ? supabase.from('time_entries').select('work_date, start_time, end_time, break_min').eq('user_id', profile.id).gte('work_date', weekStart).lte('work_date', addDays(weekStart, 6)) : Promise.resolve({ data: [] }),
+    tracks ? supabase.from('time_entries').select('work_date, start_time, end_time, break_min').eq('user_id', profile.id).gte('work_date', weekStart).lte('work_date', weekEnd) : Promise.resolve({ data: [] }),
     supabase.rpc('leave_balance', { p_user: profile.id, p_year: year }),
     supabase.from('leave_requests').select('id, type, start_date, end_date, days, status').eq('user_id', profile.id).neq('status', 'draft').order('created_at', { ascending: false }).limit(5),
     tracks ? supabase.from('daily_timesheets').select('id, work_date, status, reviewed_at').eq('user_id', profile.id).neq('status', 'draft').order('work_date', { ascending: false }).limit(5) : Promise.resolve({ data: [] }),
@@ -24,13 +25,17 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
     supabase.from('leave_requests').select('id, type, start_date, end_date').eq('user_id', profile.id).eq('status', 'changes'),
     supabase.from('leave_requests').select('id', { count: 'exact', head: true }).eq('user_id', profile.id).eq('status', 'draft'),
     supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(5),
+    tracks ? supabase.rpc('employee_working_minutes', { p_user: profile.id, p_date: today }) : Promise.resolve({ data: 0 }),
+    tracks ? supabase.rpc('employee_working_minutes_between', { p_user: profile.id, p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: 0 }),
   ])
 
   const sheet = todaySheet.data as { status: EntryStatus; submitted_at: string | null; edit_until: string | null; reviewed_at: string | null } | null
   const week = (weekEnt.data ?? []) as Ent[]
   const todayMin = week.filter((e) => e.work_date === today).reduce((s, e) => s + entryMinutes(e), 0)
   const weekMin = week.reduce((s, e) => s + entryMinutes(e), 0)
-  const target = org.hours_per_day * 60
+  // Schedule-aware targets (migration 0006): 0 on a non-working day.
+  const target = Number(todayTargetRes.data ?? 0)
+  const weekTarget = Number(weekTargetRes.data ?? 0)
   const bal = (balance.data ?? []) as LeaveBalanceRow[]
   const annual = bal.find((b) => b.type === 'annual')
   const sick = bal.find((b) => b.type === 'sick')
@@ -71,7 +76,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
           <Stat
             label="Hours today"
             value={fmtMinutes(todayMin)}
-            sub={<><span>{fmtMinutes(weekMin)} this week · target {n1(target / 60)}h/day</span><Bar value={target ? todayMin / target : 0} tone={todayMin >= target ? 'g' : undefined} label="Today's hours against target" /></>}
+            sub={<><span>{target > 0 ? `Target ${n1(target / 60)}h today · ` : 'Non-working day · '}{fmtMinutes(weekMin)} of {fmtMinutes(weekTarget)} this week</span><Bar value={target ? todayMin / target : 0} tone={target > 0 && todayMin >= target ? 'g' : undefined} label="Today's hours against target" /></>}
             icon="trend"
           />
         )}

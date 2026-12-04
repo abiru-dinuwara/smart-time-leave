@@ -58,6 +58,10 @@ export const fmtMinutes = (m: number) => {
   return mm ? `${h}h ${mm}m` : `${h}h`
 }
 export const n1 = (v: number) => String(Math.round(v * 10) / 10)
+/** Minutes-from-midnight → "HH:MM" (for working schedules). */
+export const minToHHMM = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+/** "HH:MM" → minutes from midnight, or NaN if malformed. */
+export const hhmmToMin = (t: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? toMin(t) : NaN)
 /** Calendar date of a timestamp in the company time zone, e.g. "24 Nov 2026". */
 export const fmtDay = (iso: string, tz: string) =>
   new Date(iso).toLocaleDateString('en-GB', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric' })

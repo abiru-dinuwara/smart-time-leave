@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { requireContext } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
-import { Badge, Bar, Empty, Flash, Notice, PageHead, Tabs, one, type SP } from '@/components/ui'
+import { Badge, Bar, Card, Empty, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
-import { fmtDateTime, fmtRange, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, LEAVE_STATUS_LABEL, ROUTE_LABEL, type LeaveBalanceRow, type LeaveRequest } from '@/lib/types'
-import { cancelLeave, deleteDraft } from './actions'
+import SubmitButton from '@/components/SubmitButton'
+import { addDays, fmtDateTime, fmtRange, n1 } from '@/lib/dates'
+import { LEAVE_LABEL, LEAVE_STATUS_LABEL, ROUTE_LABEL, type LeaveBalanceRow, type LeaveRequest, type TeamClash } from '@/lib/types'
+import { cancelLeave, deleteDraft, requestLeaveCancellation } from './actions'
 import LeaveForm from './LeaveForm'
 import LeaveHistory from './LeaveHistory'
 
@@ -46,7 +47,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
   }
 
   // Overview: balances + the requests that still need attention or are coming up.
-  const [balRes, reqRes, approver] = await Promise.all([
+  const [balRes, reqRes, cancelRes, clashRes, approver] = await Promise.all([
     supabase.rpc('leave_balance', { p_user: profile.id, p_year: year }),
     supabase
       .from('leave_requests')
@@ -55,10 +56,15 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
       .or(`status.in.(draft,pending,changes),and(status.eq.approved,end_date.gte.${today})`)
       .order('start_date')
       .limit(50),
+    supabase.from('leave_cancellation_requests').select('leave_request_id, status, decision_note, created_at').eq('requested_by', profile.id).order('created_at', { ascending: false }),
+    supabase.rpc('team_leave_clash', { p_start: today, p_end: addDays(today, 45), p_half: 'none' }),
     approverInfo(ctx),
   ])
   const balances = (balRes.data ?? []) as LeaveBalanceRow[]
   const requests = (reqRes.data ?? []) as unknown as Req[]
+  const cancelRows = (cancelRes.data ?? []) as { leave_request_id: string; status: string; decision_note: string | null; created_at: string }[]
+  const pendingCancel = new Set(cancelRows.filter((c) => c.status === 'pending').map((c) => c.leave_request_id))
+  const clash = (clashRes.data as TeamClash | null) ?? null
 
   // An edit link may point at a request that is not in the overview list (e.g. from a notification).
   let editing: Req | undefined = editId ? requests.find((r) => r.id === editId) : undefined
@@ -98,6 +104,31 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
 
       {needsChanges.length > 0 && !editing && (
         <Notice kind="warn" title="A request needs your changes">Use <b>Edit &amp; resubmit</b> below.</Notice>
+      )}
+
+      {clash && (
+        <Card title="Who else on your team is off soon" className="mb" action={<span className="muted sm">next 45 days</span>}>
+          {clash.affected === 0 ? (
+            <p className="muted sm">No one on your team has booked or requested leave in the next 45 days. Check here before you request time off.</p>
+          ) : (
+            <>
+              <p className="hint-line" style={{ marginBottom: 8 }}>
+                {clash.affected} colleague{clash.affected === 1 ? '' : 's'} on your team {clash.affected === 1 ? 'is' : 'are'} away or awaiting approval soon. This is a heads-up only — it never blocks your request.
+              </p>
+              <ul className="list">
+                {clash.members.map((m, i) => (
+                  <li className="li" key={i}>
+                    <div className="grow">
+                      <div className="t sm">{m.name}</div>
+                      <div className="muted xs">{fmtRange(m.start_date, m.end_date)}{m.half ? ` · ${m.half === 'AM' ? 'morning' : 'afternoon'}` : ''}</div>
+                    </div>
+                    <Badge label={m.status === 'approved' ? 'Approved' : 'Pending'} tone={m.status === 'approved' ? 'green' : 'amber'} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
       )}
 
       <section className="card" style={{ marginBottom: 16 }}>
@@ -150,6 +181,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                           </>
                         )}
                         {r.status === 'draft' && <span className="muted">Not submitted</span>}
+                        {pendingCancel.has(r.id) && <div className="xs"><Tag tone="primary">Cancellation requested</Tag> waiting for {waitingFor(r)}</div>}
                         {r.decision_note && <div>“{r.decision_note}”</div>}
                       </td>
                       <td className="right nowrap">
@@ -167,6 +199,20 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                             <input type="hidden" name="id" value={r.id} />
                             <ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title="Cancel this leave request?" message={<p>{LEAVE_LABEL[r.type]}, {fmtRange(r.start_date, r.end_date)}. {r.status === 'pending' ? 'Your approver will be told it was cancelled.' : ''} This cannot be undone.</p>} confirmLabel="Cancel request">Cancel</ConfirmButton>
                           </form>
+                        )}
+                        {r.status === 'approved' && r.start_date > today && !pendingCancel.has(r.id) && (
+                          <details className="form">
+                            <summary className="btn s danger">Request cancellation</summary>
+                            <form action={requestLeaveCancellation} style={{ marginTop: 8, textAlign: 'left' }}>
+                              <input type="hidden" name="id" value={r.id} />
+                              <div className="fld">
+                                <label htmlFor={`cx-${r.id}`}>Reason for cancelling</label>
+                                <textarea id={`cx-${r.id}`} name="reason" rows={2} maxLength={1000} required placeholder="Why do you no longer need this approved leave?" />
+                              </div>
+                              <SubmitButton pendingLabel="Sending…">Send to {waitingFor(r)}</SubmitButton>
+                              <p className="hint-line" style={{ marginTop: 6 }}>Approved leave stays booked until your approver agrees to cancel it.</p>
+                            </form>
+                          </details>
                         )}
                       </td>
                     </tr>

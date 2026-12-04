@@ -360,3 +360,8 @@ reset role;
 \echo ===== RESULTS =====
 select n, case when pass then 'PASS' else 'FAIL' end as result, name, case when pass then '' else detail end as detail from test.results order by n;
 select count(*) filter (where pass) as passed, count(*) filter (where not pass) as failed from test.results;
+do $$ begin
+  if exists (select 1 from test.results where not pass) then
+    raise exception 'One or more role tests failed.';
+  end if;
+end $$;

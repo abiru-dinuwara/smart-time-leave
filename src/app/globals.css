@@ -85,6 +85,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .grow { flex: 1; min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .mt { margin-top: 16px; }
+.mb { margin-bottom: 16px; }
 .inline { display: inline; }
 .inline-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .text-bad { color: var(--err); font-weight: 550; }
