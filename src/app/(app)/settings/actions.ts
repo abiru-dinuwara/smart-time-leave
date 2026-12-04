@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireRole } from '@/lib/auth'
+import { requireAdmin, requireRole } from '@/lib/auth'
 import { back, friendly } from '@/lib/flash'
 import { hhmmToMin, isIsoDate } from '@/lib/dates'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
@@ -37,7 +37,7 @@ function readSchedule(f: FormData): { ok: true; days: number[]; dayStart: number
 }
 
 export async function savePolicies(formData: FormData) {
-  const { supabase } = await requireRole('admin', 'hr')
+  const { supabase } = await requireRole('hr', 'chro')
   const policies = (Object.keys(LEAVE_LABEL) as LeaveType[]).map((type) => {
     const raw = text(formData, `days_${type}`)
     const days = raw === '' ? null : Number(raw)
@@ -51,7 +51,7 @@ export async function savePolicies(formData: FormData) {
 }
 
 export async function addHoliday(formData: FormData) {
-  const { supabase } = await requireRole('admin', 'hr')
+  const { supabase } = await requireRole('hr', 'chro')
   const date = text(formData, 'holiday_date')
   const name = text(formData, 'name')
   if (!isIsoDate(date) || !name) back('/settings', 'error', 'Enter a date and a name.')
@@ -62,15 +62,16 @@ export async function addHoliday(formData: FormData) {
 }
 
 export async function deleteHoliday(formData: FormData) {
-  const { supabase } = await requireRole('admin', 'hr')
+  const { supabase } = await requireRole('hr', 'chro')
   const { error } = await supabase.from('holidays').delete().eq('id', text(formData, 'id'))
   if (error) back('/settings', 'error', error.message)
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Holiday removed.')
 }
 
+/** Technical organisation settings (System Administrator only, update 0010). Audited in the database. */
 export async function saveOrg(formData: FormData) {
-  const { supabase } = await requireRole('admin')
+  const { supabase } = await requireAdmin()
   const tz = text(formData, 'timezone')
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz })
@@ -80,23 +81,26 @@ export async function saveOrg(formData: FormData) {
   const hours = Number(text(formData, 'hours_per_day'))
   if (!Number.isFinite(hours) || hours < 1 || hours > 24) back('/settings', 'error', 'Hours per day must be between 1 and 24.')
   const domain = text(formData, 'allowed_email_domain').replace(/^@/, '').toLowerCase()
-  const { error } = await supabase
+  if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) back('/settings', 'error', 'Enter a domain such as mycompany.com, or leave it empty.')
+  const { data: saved, error } = await supabase
     .from('org_settings')
-    .update({ org_name: text(formData, 'org_name') || 'My Company', hours_per_day: hours, timezone: tz, allowed_email_domain: domain || null })
+    .update({ org_name: text(formData, 'org_name').slice(0, 120) || 'My Company', hours_per_day: hours, timezone: tz, allowed_email_domain: domain || null })
     .eq('id', true)
+    .select('id')
   if (error) back('/settings', 'error', error.message)
+  if (!saved?.length) back('/settings', 'error', 'Only an active System Administrator can change these settings.')
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Organisation settings saved.')
 }
 
-/** Working-schedule defaults + timesheet back-dating window (admin only, migration 0006). */
+/** Working-schedule defaults, breaks + timesheet back-dating window (System Administrator only, update 0010). */
 export async function saveSchedule(formData: FormData) {
-  const { supabase } = await requireRole('admin')
+  const { supabase } = await requireAdmin()
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
   const backdate = Number(text(formData, 'timesheet_backdate_days'))
   if (!Number.isInteger(backdate) || backdate < 0 || backdate > 30) back('/settings', 'error', 'Back-dating must be a whole number of working days between 0 and 30.')
-  const { error } = await supabase
+  const { data: saved, error } = await supabase
     .from('org_settings')
     .update({
       work_days: s.days,
@@ -107,14 +111,16 @@ export async function saveSchedule(formData: FormData) {
       timesheet_backdate_days: backdate,
     })
     .eq('id', true)
+    .select('id')
   if (error) back('/settings', 'error', friendly(error.message))
+  if (!saved?.length) back('/settings', 'error', 'Only an active System Administrator can change these settings.')
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Working schedule saved. New calculations use it straight away.')
 }
 
-/** Set (or replace) a per-employee working-schedule override. HR/admin only; the database re-checks the role. */
+/** Set (or replace) a per-employee working-schedule override. HR or CHRO only; the database re-checks the role. */
 export async function setEmployeeSchedule(formData: FormData) {
-  const { supabase } = await requireRole('admin', 'hr')
+  const { supabase } = await requireRole('hr', 'chro')
   const user = text(formData, 'user_id')
   const from = text(formData, 'effective_from')
   if (!user || !isIsoDate(from)) back('/settings', 'error', 'Choose an employee and an effective date.')
@@ -136,7 +142,7 @@ export async function setEmployeeSchedule(formData: FormData) {
 }
 
 export async function clearEmployeeSchedule(formData: FormData) {
-  const { supabase } = await requireRole('admin', 'hr')
+  const { supabase } = await requireRole('hr', 'chro')
   const { error } = await supabase.rpc('clear_employee_schedule', { p_id: text(formData, 'id') })
   if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')

@@ -3,7 +3,7 @@ import type { AppContext } from '@/lib/auth'
 import { Badge, Empty, Pager, Tag } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { entryMinutes, fmtDate, fmtDateTime, fmtMinutes, isIsoDate } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, ROLE_LABEL, ROUTE_LABEL, type ApprovalRoute, type AppRole, type EntryStatus } from '@/lib/types'
+import { ENTRY_STATUS_LABEL, roleLabel, waitingLabel, type EntryStatus, type StoredRole, type StoredRoute } from '@/lib/types'
 
 const PAGE_SIZE = 20
 const STATUSES: EntryStatus[] = ['submitted', 'approved', 'rejected', 'changes', 'draft']
@@ -17,11 +17,11 @@ type Sheet = {
   resubmissions: number
   reviewed_at: string | null
   review_note: string | null
-  approval_route: ApprovalRoute | null
+  approval_route: StoredRoute | null
   reviewer: { full_name: string } | null
 }
 type Ent = { work_date: string; task: string; start_time: string; end_time: string; break_min: number; project: { code: string; name: string } | null }
-type Review = { id: string; timesheet_id: string; action: string; note: string; created_at: string; actor_role: AppRole | null; actor: { full_name: string } | null }
+type Review = { id: string; timesheet_id: string; action: string; note: string; created_at: string; actor_role: StoredRole | null; actor: { full_name: string } | null }
 
 /**
  * The logged-in user's OWN daily timesheet history (any role). Rows are filtered
@@ -144,7 +144,7 @@ export default async function TimesheetHistory({
                       </td>
                       <td>
                         <Badge label={s.status === 'draft' ? 'Not submitted' : label} tone={tone} />
-                        {s.status === 'submitted' && s.approval_route && <div className="muted xs">With {ROUTE_LABEL[s.approval_route]}</div>}
+                        {s.status === 'submitted' && s.approval_route && <div className="muted xs">{waitingLabel(s.approval_route)}</div>}
                       </td>
                       <td className="sm cell-wide">
                         {decided ? (
@@ -166,7 +166,7 @@ export default async function TimesheetHistory({
                               {timeline.map((r) => (
                                 <li key={r.id}>
                                   <b>{r.action}</b> · {r.actor?.full_name ?? '—'}
-                                  {r.actor_role && r.actor?.full_name && r.action !== 'Submitted' && r.action !== 'Resubmitted' ? ` (${ROLE_LABEL[r.actor_role]})` : ''}
+                                  {r.actor_role && r.actor?.full_name && r.action !== 'Submitted' && r.action !== 'Resubmitted' ? ` (${roleLabel(r.actor_role)})` : ''}
                                   <span className="muted xs"> · {fmtDateTime(r.created_at, org.timezone)}</span>
                                   {r.note && <div className="muted">“{r.note}”</div>}
                                 </li>

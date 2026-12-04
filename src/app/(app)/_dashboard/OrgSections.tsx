@@ -1,11 +1,11 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext, ApprovalCounts } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
 import { Badge, Bar, Card, Empty, Notice, Person, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { addDays, fmtDate, fmtRange, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, ROLE_LABEL, type AppRole, type LeaveType } from '@/lib/types'
+import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/types'
 
 /** Shape returned by public.org_overview() (migration 0005). Totals only — no reasons or entry details. */
 export interface OrgOverview {
@@ -27,10 +27,13 @@ async function overview(ctx: AppContext) {
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
 
-/** HR: organisation-wide approvals and people overview. */
-export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: { leave: number; timesheets: number } }) {
+/**
+ * HR and CHRO: organisation-wide people overview. HR approves nothing (counts = null);
+ * the CHRO also sees what waits for them from their assigned Managers and HR.
+ */
+export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: ApprovalCounts | null }) {
   const { supabase, org, today } = ctx
-  const [{ o, error }, awayRes, recent] = await Promise.all([
+  const [{ o, error }, awayRes, recent, issuesRes] = await Promise.all([
     overview(ctx),
     supabase
       .from('leave_requests')
@@ -41,20 +44,37 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: { le
       .order('start_date')
       .limit(12),
     fetchApprovalRecords(supabase, { sort: 'decided', dir: 'desc' }, { limit: 12 }),
+    supabase.rpc('approval_routing_issues'),
   ])
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
   const away = (awayRes.data ?? []) as unknown as { id: string; type: LeaveType; start_date: string; end_date: string; employee: { full_name: string; department: string | null } | null }[]
   const decided = recent.rows.filter((r) => r.decided_at).slice(0, 6)
   const lvDecided = o.leave.approved + o.leave.rejected + o.leave.changes
   const tsDecided = o.timesheets.approved + o.timesheets.rejected + o.timesheets.changes
+  const issues = (issuesRes.data ?? []) as { issue: string }[]
+  const noApprover = issues.filter((i) => i.issue === 'no_approver').length
+  const stuck = issues.filter((i) => i.issue === 'pending_without_approver').length
 
   return (
     <>
-      <h2 className="section-h">HR overview <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
+      <h2 className="section-h">{counts ? 'HR oversight' : 'HR overview'} <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
       <div className="stats">
         <Stat label="Active employees" value={o.active_employees} sub={`${o.away_today} on leave today`} icon="users" href="/team" />
-        <Stat label="Leave for HR to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from managers, PMs and leadership" icon="leave" href="/approvals" />
-        <Stat label="Timesheets for HR to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="from managers, PMs and leadership" icon="clock" href="/approvals?tab=timesheets" />
+        {counts ? (
+          <>
+            <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned Managers and HR" icon="leave" href="/approvals" />
+            <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="from your assigned Managers and HR" icon="clock" href="/approvals?tab=timesheets" />
+          </>
+        ) : (
+          <Stat
+            label="Approval routing issues"
+            value={noApprover + stuck}
+            tone={noApprover + stuck ? 'warn' : undefined}
+            sub={`${noApprover} without a valid approver · ${stuck} request${stuck === 1 ? '' : 's'} waiting`}
+            icon="alert"
+            href="/people"
+          />
+        )}
         <Stat label="Pending org-wide" value={o.leave.pending + o.timesheets.pending} sub={`${o.leave.pending} leave · ${o.timesheets.pending} timesheets (all approvers)`} icon="hourglass" href="/approvals/history?status=pending" />
       </div>
 
@@ -132,7 +152,27 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: { le
   )
 }
 
-/** Leadership (and administrators): high-level organisation insights. Totals only. */
+/** CEO: decisions on requests from the assigned CHRO(s). */
+export async function CeoApprovalsSection({ ctx, counts }: { ctx: AppContext; counts: ApprovalCounts }) {
+  const { supabase, profile, org } = ctx
+  const recent = await fetchApprovalRecords(supabase, { sort: 'decided', dir: 'desc' }, { limit: 8 })
+  const decisions = recent.rows.filter((r) => r.decided_at && r.approver_id === profile.id).slice(0, 5)
+  return (
+    <>
+      <h2 className="section-h">CHRO approvals</h2>
+      <div className="stats">
+        <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned CHRO" icon="leave" href="/approvals" />
+        <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="from your assigned CHRO" icon="clock" href="/approvals?tab=timesheets" />
+        <Stat label="Cancellations & conflicts" value={counts.cancellations + counts.conflicts} tone={counts.cancellations + counts.conflicts ? 'warn' : undefined} sub="waiting for your decision" icon="alert" href="/approvals" />
+      </div>
+      <Card title="My recent approval decisions" flush action={<Link className="btn s ghost" href="/approvals/history">Full history</Link>}>
+        {decisions.length === 0 ? <Empty title="No decisions yet" icon="history" /> : <ApprovalTable rows={decisions} tz={org.timezone} compact />}
+      </Card>
+    </>
+  )
+}
+
+/** CEO: high-level organisation insights. Totals only. */
 export async function LeadershipSection({ ctx, title = 'Organisation overview' }: { ctx: AppContext; title?: string }) {
   const { supabase, today } = ctx
   const [{ o, error }, projRes, hoursRes] = await Promise.all([
@@ -223,7 +263,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
           <ul className="hbars">
             {roles.map(([r, n]) => (
               <li key={r}>
-                <span className="nm">{ROLE_LABEL[r]}</span>
+                <span className="nm">{roleLabel(r)}</span>
                 <span className="hb"><i style={{ width: `${pct(n, roles[0]?.[1] ?? 1)}%` }} /></span>
                 <span className="vl">{n}</span>
               </li>

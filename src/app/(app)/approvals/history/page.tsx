@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { requireApprover } from '@/lib/auth'
+import { requireApprovalHistory } from '@/lib/auth'
 import {
   HISTORY_PAGE_SIZE,
   fetchApprovalRecords,
@@ -10,15 +10,16 @@ import {
 import ApprovalTable, { type SortKey } from '@/components/ApprovalTable'
 import { Empty, Notice, PageHead, Pager, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { APPROVAL_STATUS_LABEL, ROLE_LABEL, type AppRole, type ApprovalStatus } from '@/lib/types'
+import { APP_ROLES, APPROVAL_STATUS_LABEL, ROLE_LABEL, type AppRole, type ApprovalStatus } from '@/lib/types'
 
 export const metadata = { title: 'Approval History' }
 
 export default async function ApprovalHistoryPage({ searchParams }: { searchParams: SP }) {
-  const { supabase, profile, org } = await requireApprover()
+  const { supabase, profile, org, isApprover } = await requireApprovalHistory()
   const f = parseHistoryFilters(await searchParams)
-  const orgWide = profile.role === 'hr'
-  const fullFilters = orgWide || profile.role === 'admin'
+  // HR and the CHRO read organisation-wide history (read-only; the database enforces scope).
+  const orgWide = profile.role === 'hr' || profile.role === 'chro'
+  const fullFilters = orgWide
 
   // History rows (scope enforced in the database) + options for the filter dropdowns, in parallel.
   const [result, projRes, peopleRes] = await Promise.all([
@@ -31,7 +32,7 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
   const projects = (projRes.data ?? []) as { id: string; code: string; name: string }[]
   const people = (peopleRes.data ?? []) as { id: string; full_name: string; role: AppRole; department: string | null }[]
   const departments = [...new Set(people.map((p) => p.department).filter((d): d is string => !!d))].sort()
-  const approvers = people.filter((p) => p.role !== 'employee')
+  const approvers = people.filter((p) => p.role === 'manager' || p.role === 'chro' || p.role === 'ceo')
 
   const href = (patch: Partial<HistoryFilters>) => `/approvals/history${filtersToQuery({ ...f, ...patch })}`
   const sortHref = (key: SortKey) =>
@@ -44,11 +45,11 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
         title="Approval History"
         sub={
           orgWide
-            ? 'Every leave and timesheet decision across the organisation. Decisions are permanent and cannot be edited.'
-            : 'Leave and timesheet requests from the people who report to you, and decisions you have made. Your own requests are under My Timesheet and My Leave.'
+            ? `Every leave and timesheet decision across the organisation (read-only). Decisions are permanent and cannot be edited.${profile.role === 'hr' ? ' HR does not approve requests.' : ''}`
+            : 'Leave and timesheet requests from the people assigned to you, and decisions you have made. Your own requests are under My Timesheet and My Leave.'
         }
       >
-        <Link className="btn" href="/approvals"><Icon name="check" size={16} /> Pending approvals</Link>
+        {isApprover && <Link className="btn" href="/approvals"><Icon name="check" size={16} /> Pending approvals</Link>}
       </PageHead>
 
       <form className="card filters" method="get" role="search" aria-label="Filter approval history">
@@ -78,7 +79,7 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
             <label htmlFor="f-role">Role</label>
             <select id="f-role" name="role" defaultValue={f.role}>
               <option value="">Any role</option>
-              {(Object.keys(ROLE_LABEL) as AppRole[]).map((r) => (
+              {APP_ROLES.map((r) => (
                 <option key={r} value={r}>{ROLE_LABEL[r]}</option>
               ))}
             </select>

@@ -12,22 +12,18 @@ export const metadata = { title: 'Projects' }
 type Row = Pick<Project, 'id' | 'code' | 'name' | 'description' | 'pm_id' | 'deadline' | 'planned_hours' | 'prior_hours' | 'status'>
 
 export default async function ProjectsPage({ searchParams }: { searchParams: SP }) {
-  const { supabase, profile, today } = await requireRole('pm', 'hr', 'leadership', 'admin')
+  const { supabase, profile, today } = await requireRole('pm', 'hr', 'chro', 'ceo')
   const sp = await searchParams
   const role = profile.role
-  const canCreate = role === 'pm' || role === 'admin'
+  const canCreate = role === 'pm'
   const view = one(sp.view) === 'archived' ? 'archived' : one(sp.view) === 'all' ? 'all' : 'active'
 
-  // Project managers see the projects they manage; HR, leadership and administrators see all.
+  // Project managers see the projects they manage; HR, the CHRO and the CEO see all.
   let pq = supabase.from('projects').select('id, code, name, description, pm_id, deadline, planned_hours, prior_hours, status').order('code')
   if (role === 'pm') pq = pq.eq('pm_id', profile.id)
   if (view !== 'all') pq = pq.eq('status', view)
 
-  const [projRes, hoursRes, pmRes] = await Promise.all([
-    pq,
-    supabase.rpc('project_hours'),
-    role === 'admin' ? supabase.from('profiles').select('id, full_name').eq('active', true).eq('role', 'pm').order('full_name') : Promise.resolve({ data: [] }),
-  ])
+  const [projRes, hoursRes] = await Promise.all([pq, supabase.rpc('project_hours')])
   const projects = (projRes.data ?? []) as Row[]
   const ids = projects.map((p) => p.id)
   const pmIds = [...new Set(projects.map((p) => p.pm_id).filter((x): x is string => !!x))]
@@ -41,13 +37,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
   for (const m of (memRes.data ?? []) as { project_id: string }[]) teamSize.set(m.project_id, (teamSize.get(m.project_id) ?? 0) + 1)
   const pmName = new Map(((pmNameRes.data ?? []) as Pick<Profile, 'id' | 'full_name'>[]).map((p) => [p.id, p.full_name]))
   const hours = new Map(((hoursRes.data ?? []) as { project_id: string; approved_hours: number; pending_hours: number }[]).map((h) => [h.project_id, h]))
-  const pms = (pmRes.data ?? []) as Pick<Profile, 'id' | 'full_name'>[]
 
   const sub =
     role === 'pm'
       ? 'Projects you manage. Assign the employees who can log time on each project.'
-      : role === 'leadership'
-        ? 'Overview of all projects. Team changes are made by each project manager, HR or an administrator.'
+      : role === 'ceo'
+        ? 'Overview of all projects. Team changes are made by each project manager, HR or the CHRO.'
         : 'All projects. Approved timesheet hours count toward each project’s effort.'
 
   return (
@@ -63,14 +58,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
               <div className="frow">
                 <Field label="Code" hint="2–10 letters/numbers, e.g. WEB" required htmlFor="np-code"><input id="np-code" name="code" required maxLength={10} style={{ textTransform: 'uppercase' }} /></Field>
                 <Field label="Name" required htmlFor="np-name"><input id="np-name" name="name" required maxLength={120} /></Field>
-                {role === 'admin' && (
-                  <Field label="Project manager" htmlFor="np-pm">
-                    <select id="np-pm" name="pm_id" defaultValue="">
-                      <option value="">— none —</option>
-                      {pms.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-                    </select>
-                  </Field>
-                )}
               </div>
               <div className="frow">
                 <Field label="Start date" htmlFor="np-start"><input id="np-start" type="date" name="start_date" /></Field>
@@ -120,7 +107,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
                   const planned = Number(p.planned_hours)
                   const ratio = planned ? actual / planned : 0
                   const late = p.deadline && p.deadline < today && p.status === 'active'
-                  const mine = (role === 'pm' && p.pm_id === profile.id) || role === 'admin'
+                  const mine = role === 'pm' && p.pm_id === profile.id
                   return (
                     <tr key={p.id}>
                       <td>
@@ -142,7 +129,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
                       </td>
                       <td><Badge label={p.status === 'active' ? 'Active' : 'Archived'} tone={p.status === 'active' ? 'green' : 'gray'} /></td>
                       <td className="right nowrap">
-                        <Link className="btn s" href={`/projects/${p.id}`}>{role === 'leadership' ? 'View' : 'Team'}</Link>
+                        <Link className="btn s" href={`/projects/${p.id}`}>{role === 'ceo' ? 'View' : 'Team'}</Link>
                         {canCreate && mine && (
                           <form action={setProjectStatus} className="inline">
                             <input type="hidden" name="id" value={p.id} />

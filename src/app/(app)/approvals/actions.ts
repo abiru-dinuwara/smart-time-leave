@@ -12,9 +12,10 @@ const LABEL: Record<(typeof DECISIONS)[number], string> = { approved: 'approved'
 
 /**
  * Approve / reject / request changes on a leave request.
- * WHO may decide is checked by public.decide_leave() using the requester's role
- * from the database: line manager for employees, HR for managers, PMs and
- * leadership. Nobody can decide their own request.
+ * WHO may decide is checked by public.decide_leave() (update 0008): only the
+ * requester's assigned approver of the required level — Manager for Employees,
+ * Team Leaders and PMs; CHRO for Managers and HR; CEO for the CHRO. Nobody can
+ * decide their own request, and HR never decides requests.
  */
 export async function decideLeave(formData: FormData) {
   const { supabase } = await requireApprover()
@@ -24,7 +25,19 @@ export async function decideLeave(formData: FormData) {
   if (!DECISIONS.includes(decision) || !UUID_RE.test(id)) back(path, 'error', 'Invalid request.')
   const note = text(formData, 'note').slice(0, 500)
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows why.')
-  const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note })
+  // The details this approver saw. If the requester edited the request inside its 30-minute
+  // window after the page loaded, the database refuses the decision (update 0010).
+  const expType = text(formData, 'exp_type')
+  const p_expected = expType
+    ? {
+        type: expType,
+        start_date: text(formData, 'exp_start'),
+        end_date: text(formData, 'exp_end'),
+        half: text(formData, 'exp_half') || 'none',
+        reason_md5: text(formData, 'exp_reason'),
+      }
+    : null
+  const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note, p_expected })
   if (error) back(path, 'error', error.message)
   revalidatePath('/', 'layout')
   back(path, 'ok', `Leave request ${LABEL[decision]}. The requester has been notified.`)

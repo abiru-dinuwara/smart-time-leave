@@ -1,0 +1,100 @@
+import Link from 'next/link'
+import { requireAdmin } from '@/lib/auth'
+import { Card, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
+import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, type AppRole } from '@/lib/types'
+import { PeopleTabs } from '../shared'
+
+export const metadata = { title: 'Roles & Permissions' }
+
+/** The fixed permission matrix (update 0010). Enforced by the database; shown here for reference. */
+const MATRIX: [string, AppRole[]][] = [
+  ['Personal timesheet', ['employee', 'leader', 'pm', 'manager', 'hr', 'chro']],
+  ['Personal leave', ['employee', 'leader', 'pm', 'manager', 'hr', 'chro']],
+  ['Approves Employees, Team Leaders, PMs (assigned)', ['manager']],
+  ['Approves Managers and HR (assigned)', ['chro']],
+  ['Approves the CHRO (assigned)', ['ceo']],
+  ['Leave policies, holidays, employee schedules', ['hr', 'chro']],
+  ['Executive organisation overview', ['ceo']],
+  ['Account creation', ['admin']],
+  ['Role assignment (all eight roles)', ['admin']],
+  ['Reporting assignments', ['admin']],
+  ['Account activation', ['admin']],
+  ['Technical settings', ['admin']],
+  ['System audit logs', ['admin']],
+  ['Approve own request', []],
+]
+
+const APPROVER: Record<AppRole, string> = {
+  employee: 'Assigned Manager',
+  leader: 'Assigned Manager',
+  pm: 'Assigned Manager',
+  manager: 'Assigned CHRO',
+  hr: 'Assigned CHRO',
+  chro: 'Assigned CEO',
+  ceo: 'Not applicable',
+  admin: 'Not applicable',
+}
+
+export default async function RolesPage({ searchParams }: { searchParams: SP }) {
+  const { supabase } = await requireAdmin()
+  const sp = await searchParams
+  const { data } = await supabase.from('profiles').select('role, active')
+  const rows = (data ?? []) as { role: AppRole; active: boolean }[]
+  const count = (r: AppRole, active: boolean) => rows.filter((x) => x.role === r && x.active === active).length
+
+  return (
+    <>
+      <PageHead title="Roles & Permissions" sub="The eight fixed application roles. Assign them to people on the People Management page." />
+      <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      <PeopleTabs current="roles" />
+      <Notice>
+        Roles are fixed: they cannot be renamed, created or deleted, and their permissions are enforced by the database. The System Administrator
+        manages accounts and settings but has <b>no business approval authority</b> and is never anyone&apos;s approver.
+      </Notice>
+
+      <Card title="Roles in use" flush className="mb">
+        <div className="tw">
+          <table>
+            <thead><tr><th scope="col">Role</th><th scope="col">Requests approved by</th><th scope="col" className="num">Active</th><th scope="col" className="num">Inactive</th><th scope="col"><span className="sr">People</span></th></tr></thead>
+            <tbody>
+              {APP_ROLES.map((r) => (
+                <tr key={r}>
+                  <td><b>{ROLE_LONG_LABEL[r]}</b> <span className="muted xs">({r})</span></td>
+                  <td className="sm">{APPROVER[r]}</td>
+                  <td className="num">{count(r, true)}</td>
+                  <td className="num">{count(r, false)}</td>
+                  <td className="right"><Link className="btn s ghost" href={`/people?role=${r}`}>View people</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Permission matrix" flush>
+        <div className="tw">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Permission</th>
+                {APP_ROLES.map((r) => <th scope="col" key={r} className="center sm">{ROLE_LABEL[r]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {MATRIX.map(([label, roles]) => (
+                <tr key={label}>
+                  <td className="sm">{label}</td>
+                  {APP_ROLES.map((r) => (
+                    <td key={r} className="center" aria-label={`${ROLE_LABEL[r]}: ${roles.includes(r) ? 'yes' : 'no'}`}>
+                      {roles.includes(r) ? <b>Yes</b> : <span className="muted">No</span>}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  )
+}

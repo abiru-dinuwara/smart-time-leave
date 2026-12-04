@@ -4,7 +4,7 @@ import { ROLE_LABEL } from '@/lib/types'
 import AppShell from '@/components/AppShell'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { supabase, profile, org, reports } = await requireContext()
+  const { supabase, profile, org } = await requireContext()
 
   // Two small queries for the badges: unread notifications, and what I can decide right now
   // (approval_counts applies the same routing rules as the approve functions).
@@ -15,8 +15,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <AppShell
-      nav={navFor(profile.role, profile.tracks_time, reports > 0)}
-      counts={{ approvals: c.leave + c.timesheets, notifications: notif.count ?? 0 }}
+      nav={navFor(profile.role, profile.tracks_time)}
+      counts={{ approvals: c.total, notifications: notif.count ?? 0 }}
       orgName={org.org_name}
       userName={profile.full_name}
       userEmail={profile.email}

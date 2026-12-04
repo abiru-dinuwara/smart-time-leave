@@ -1,24 +1,35 @@
 import Link from 'next/link'
-import { requireContext } from '@/lib/auth'
+import { requirePersonalWorkflow } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
 import { Badge, Bar, Card, Empty, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
+import Countdown from '../timesheet/Countdown'
 import SubmitButton from '@/components/SubmitButton'
 import { addDays, fmtDateTime, fmtRange, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, LEAVE_STATUS_LABEL, ROUTE_LABEL, type LeaveBalanceRow, type LeaveRequest, type TeamClash } from '@/lib/types'
-import { cancelLeave, deleteDraft, requestLeaveCancellation } from './actions'
-import LeaveForm from './LeaveForm'
+import { LEAVE_LABEL, LEAVE_STATUS_LABEL, waitingLabel, type LeaveBalanceRow, type LeaveRequest, type TeamClash } from '@/lib/types'
+import { cancelLeave, requestLeaveCancellation } from './actions'
+import LeaveForm, { type LeaveFormMode } from './LeaveForm'
 import LeaveHistory from './LeaveHistory'
 
 export const metadata = { title: 'My Leave' }
 
 type Req = Pick<
   LeaveRequest,
-  'id' | 'type' | 'start_date' | 'end_date' | 'half' | 'days' | 'reason' | 'status' | 'decided_at' | 'decision_note' | 'approval_route' | 'submitted_at' | 'last_submitted_at'
+  'id' | 'type' | 'start_date' | 'end_date' | 'half' | 'days' | 'reason' | 'status' | 'decided_at' | 'decision_note' | 'approval_route' | 'submitted_at' | 'last_submitted_at' | 'edit_until'
 > & { decider: { full_name: string } | null }
 
+const REQ_COLS = 'id, type, start_date, end_date, half, days, reason, status, decided_at, decision_note, approval_route, submitted_at, last_submitted_at, edit_until, decider:profiles!decided_by(full_name)'
+
+/**
+ * Pending requests are editable for 30 minutes after their latest (re)submission, until an
+ * approver decides (update 0010). Display only — lr_update + leave_before_write decide.
+ */
+const pendingEditable = (r: Pick<Req, 'status' | 'decided_at' | 'edit_until'>, now: number) =>
+  r.status === 'pending' && !r.decided_at && Boolean(r.edit_until) && new Date(r.edit_until as string).getTime() > now
+
 export default async function LeavePage({ searchParams }: { searchParams: SP }) {
-  const ctx = await requireContext()
+  // The CEO and the System Administrator have no personal leave: /leave redirects to the dashboard.
+  const ctx = await requirePersonalWorkflow()
   const { supabase, profile, org, today } = ctx
   const sp = await searchParams
   const tab = one(sp.tab) === 'history' ? 'history' : 'overview'
@@ -51,7 +62,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
     supabase.rpc('leave_balance', { p_user: profile.id, p_year: year }),
     supabase
       .from('leave_requests')
-      .select('id, type, start_date, end_date, half, days, reason, status, decided_at, decision_note, approval_route, submitted_at, last_submitted_at, decider:profiles!decided_by(full_name)')
+      .select(REQ_COLS)
       .eq('user_id', profile.id)
       .or(`status.in.(draft,pending,changes),and(status.eq.approved,end_date.gte.${today})`)
       .order('start_date')
@@ -71,24 +82,35 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
   if (editId && !editing) {
     const { data } = await supabase
       .from('leave_requests')
-      .select('id, type, start_date, end_date, half, days, reason, status, decided_at, decision_note, approval_route, submitted_at, last_submitted_at, decider:profiles!decided_by(full_name)')
+      .select(REQ_COLS)
       .eq('id', editId)
       .eq('user_id', profile.id)
       .maybeSingle()
     editing = (data as unknown as Req | null) ?? undefined
   }
-  if (editing && !['draft', 'changes'].includes(editing.status)) editing = undefined
+  const now = Date.now()
+  // An expired, decided or unknown edit link is refused with a clear message (the database refuses it too).
+  let editRefused: string | null = null
+  if (editId && !editing) editRefused = 'That leave request was not found.'
+  if (editing && !(['draft', 'changes'].includes(editing.status) || pendingEditable(editing, now))) {
+    editRefused = editing.status === 'pending'
+      ? 'The 30-minute editing window for that request has closed. It stays pending with your approver; you can still cancel it.'
+      : `That request is ${LEAVE_STATUS_LABEL[editing.status][0].toLowerCase()} and can no longer be edited.`
+    editing = undefined
+  }
+  const editMode: LeaveFormMode | undefined = editing ? (editing.status === 'pending' ? 'pending' : editing.status === 'changes' ? 'changes' : 'draft') : undefined
 
   const toForm = (r: Req) => ({ id: r.id, type: r.type, start_date: r.start_date, end_date: r.end_date, half: r.half, reason: r.reason })
   const needsChanges = requests.filter((r) => r.status === 'changes')
-  const waitingFor = (r: Req) => (r.approval_route === 'hr' ? 'HR' : approver.managerName ?? ROUTE_LABEL.manager)
+  // Pending requests always follow the CURRENT assigned approver (re-routed when it changes).
+  const waitingFor = () => approver.approverName ?? (approver.level ? `your ${approver.level}` : 'your approver')
 
   return (
     <>
       <PageHead title="My Leave" sub={`Request time off and track your balance. ${approver.sentence}`}>
         <Link className="btn" href="/leave?tab=history">View full history</Link>
       </PageHead>
-      <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      <Flash ok={one(sp.ok)} error={one(sp.error) ?? editRefused ?? undefined} />
       {tabs}
 
       <div className="stats">
@@ -134,9 +156,10 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
       <section className="card" style={{ marginBottom: 16 }}>
         {editing ? (
           <>
-            <div className="ch"><h2>Edit request</h2></div>
-            {editing.decision_note && <Notice kind="info">{editing.decider?.full_name ?? 'Your approver'} said: “{editing.decision_note}”</Notice>}
-            <LeaveForm today={today} req={toForm(editing)} approver={approver} />
+            <div className="ch"><h2>{editMode === 'pending' ? 'Edit pending request' : 'Edit request'}</h2></div>
+            {editMode === 'pending' && <p className="muted sm" style={{ marginBottom: 8 }}>{waitingLabel(approver.route, approver.approverName)}</p>}
+            {editing.decision_note && editMode !== 'pending' && <Notice kind="info">{editing.decider?.full_name ?? 'Your approver'} said: “{editing.decision_note}”</Notice>}
+            <LeaveForm today={today} req={toForm(editing)} approver={approver} mode={editMode} editUntil={editing.edit_until} />
           </>
         ) : (
           <details className="form" open={Boolean(one(sp.error))}>
@@ -163,7 +186,9 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                 {requests.map((r) => {
                   const [label, tone] = LEAVE_STATUS_LABEL[r.status]
                   // Approved leave can never be cancelled by the requester (enforced in the database).
-                  const canCancel = r.status === 'pending' || r.status === 'changes'
+                  // Drafts are cancelled (kept), never deleted.
+                  const canCancel = r.status === 'pending' || r.status === 'changes' || r.status === 'draft'
+                  const editable = pendingEditable(r, now)
                   return (
                     <tr key={r.id}>
                       <td className="nowrap"><b>{fmtRange(r.start_date, r.end_date)}</b>{r.half !== 'none' && <div className="muted xs">{r.half === 'AM' ? 'Morning' : 'Afternoon'}</div>}</td>
@@ -172,7 +197,12 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                       <td><Badge label={label} tone={tone} /></td>
                       <td className="sm">
                         {r.status === 'pending' && (
-                          <>Waiting for {waitingFor(r)}{r.last_submitted_at ? <span className="muted xs"> · sent {fmtDateTime(r.last_submitted_at, org.timezone)}</span> : null}</>
+                          <>
+                            {waitingLabel(approver.route, approver.approverName)}{r.last_submitted_at ? <span className="muted xs"> · sent {fmtDateTime(r.last_submitted_at, org.timezone)}</span> : null}
+                            <div className="xs">
+                              {editable && r.edit_until ? <>Editing time remaining: <Countdown until={r.edit_until} /></> : <span className="muted">Editing window closed</span>}
+                            </div>
+                          </>
                         )}
                         {(r.status === 'approved' || r.status === 'changes') && r.decided_at && (
                           <>
@@ -181,23 +211,18 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                           </>
                         )}
                         {r.status === 'draft' && <span className="muted">Not submitted</span>}
-                        {pendingCancel.has(r.id) && <div className="xs"><Tag tone="primary">Cancellation requested</Tag> waiting for {waitingFor(r)}</div>}
+                        {pendingCancel.has(r.id) && <div className="xs"><Tag tone="primary">Cancellation requested</Tag> waiting for {waitingFor()}</div>}
                         {r.decision_note && <div>“{r.decision_note}”</div>}
                       </td>
                       <td className="right nowrap">
                         {(r.status === 'draft' || r.status === 'changes') && (
                           <Link className="btn s" href={`/leave?edit=${r.id}`}>{r.status === 'changes' ? 'Edit & resubmit' : 'Edit'}</Link>
                         )}
-                        {r.status === 'draft' && !r.submitted_at && (
-                          <form action={deleteDraft} className="inline">
-                            <input type="hidden" name="id" value={r.id} />
-                            <ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title="Delete this draft?" message={<p>The draft for {fmtRange(r.start_date, r.end_date)} will be removed.</p>} confirmLabel="Delete draft">Delete</ConfirmButton>
-                          </form>
-                        )}
-                        {(canCancel || (r.status === 'draft' && r.submitted_at)) && (
+                        {editable && <Link className="btn s" href={`/leave?edit=${r.id}`}>Edit Request</Link>}
+                        {canCancel && (
                           <form action={cancelLeave} className="inline">
                             <input type="hidden" name="id" value={r.id} />
-                            <ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title="Cancel this leave request?" message={<p>{LEAVE_LABEL[r.type]}, {fmtRange(r.start_date, r.end_date)}. {r.status === 'pending' ? 'Your approver will be told it was cancelled.' : ''} This cannot be undone.</p>} confirmLabel="Cancel request">Cancel</ConfirmButton>
+                            <ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title="Cancel this leave request?" message={<p>{LEAVE_LABEL[r.type]}, {fmtRange(r.start_date, r.end_date)}. {r.status === 'pending' ? 'Your approver will be told it was cancelled.' : ''} The request is kept in your history as cancelled. This cannot be undone.</p>} confirmLabel="Cancel request">Cancel</ConfirmButton>
                           </form>
                         )}
                         {r.status === 'approved' && r.start_date > today && !pendingCancel.has(r.id) && (
@@ -209,7 +234,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                                 <label htmlFor={`cx-${r.id}`}>Reason for cancelling</label>
                                 <textarea id={`cx-${r.id}`} name="reason" rows={2} maxLength={1000} required placeholder="Why do you no longer need this approved leave?" />
                               </div>
-                              <SubmitButton pendingLabel="Sending…">Send to {waitingFor(r)}</SubmitButton>
+                              <SubmitButton pendingLabel="Sending…">Send to {waitingFor()}</SubmitButton>
                               <p className="hint-line" style={{ marginTop: 6 }}>Approved leave stays booked until your approver agrees to cancel it.</p>
                             </form>
                           </details>

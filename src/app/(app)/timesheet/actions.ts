@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireContext } from '@/lib/auth'
+import { requirePersonalWorkflow } from '@/lib/auth'
 import { back, friendly } from '@/lib/flash'
 import { isIsoDate } from '@/lib/dates'
 import type { DailyTimesheet } from '@/lib/types'
@@ -25,7 +25,7 @@ const failed = (prev: FormState, values: Record<string, string>, message: string
  * all of this again (migration 0003).
  */
 export async function saveEntry(prev: FormState, formData: FormData): Promise<FormState> {
-  const { supabase, profile, today } = await requireContext()
+  const { supabase, profile, today } = await requirePersonalWorkflow()
   const input = readTimeEntry(formData)
   const values = { ...input }
   if (!profile.tracks_time) return failed(prev, values, 'Time tracking is not switched on for your account.')
@@ -94,7 +94,7 @@ export async function saveEntry(prev: FormState, formData: FormData): Promise<Fo
 }
 
 export async function deleteEntry(formData: FormData) {
-  const { supabase, profile, today } = await requireContext()
+  const { supabase, profile, today } = await requirePersonalWorkflow()
   const id = field(formData, 'id')
   const { data: existing } = await supabase.from('time_entries').select('work_date').eq('id', id).eq('user_id', profile.id).maybeSingle()
   const date = (existing as { work_date: string } | null)?.work_date ?? today
@@ -111,7 +111,7 @@ export async function deleteEntry(formData: FormData) {
  * The submission time is set by the database, never by the browser.
  */
 export async function submitDay(formData: FormData) {
-  const { supabase, today } = await requireContext()
+  const { supabase, today } = await requirePersonalWorkflow()
   const date = field(formData, 'date')
   if (date && !isIsoDate(date)) back('/timesheet', 'error', 'Invalid date.')
   const path = pathFor(date, today)

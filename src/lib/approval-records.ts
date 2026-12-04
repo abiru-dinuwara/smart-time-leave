@@ -1,17 +1,17 @@
 // Server-side helpers for the approval queue and approval history.
 // Scope (who can see which requests) is enforced by public.approval_records()
-// in the database (migration 0005); this file only validates and maps filters.
+// in the database (update 0008: assigned approver, or read-only for HR/CHRO); this file only validates and maps filters.
 
 import type { AppContext } from '@/lib/auth'
 import { isIsoDate } from '@/lib/dates'
-import type { AppRole, ApprovalRecord, ApprovalStatus } from '@/lib/types'
+import { APP_ROLES, type AppRole, type ApprovalRecord, type ApprovalStatus } from '@/lib/types'
 
 type Params = Record<string, string | string[] | undefined>
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STATUSES: ApprovalStatus[] = ['pending', 'approved', 'rejected', 'changes', 'cancelled']
-const ROLES: AppRole[] = ['employee', 'manager', 'pm', 'hr', 'leadership', 'admin']
+const ROLES: readonly AppRole[] = APP_ROLES
 export const SORTS = ['submitted', 'decided', 'date', 'name'] as const
 export type HistorySort = (typeof SORTS)[number]
 

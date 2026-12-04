@@ -112,6 +112,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .nav a.active::before { content: ""; position: absolute; left: -12px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: #8ea2ff; }
 .nav a:focus-visible { outline-color: #8ea2ff; }
 .nav a .lbl { flex: 1; }
+.nav .nav-form { margin: 0; }
+.nav .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--side-text); padding: 8px 10px; border-radius: var(--r); font-size: 14px; font-weight: 500; background: none; border: 0; cursor: pointer; text-align: left; font-family: inherit; }
+.nav .nav-btn:hover { background: var(--side-hover); color: #fff; }
+.nav .nav-btn:focus-visible { outline-color: #8ea2ff; }
+.nav .nav-btn .lbl { flex: 1; }
 .nav .cnt { background: #f04438; color: #fff; border-radius: 10px; font-size: 11px; padding: 0 6px; min-width: 20px; line-height: 18px; text-align: center; font-weight: 650; }
 .collapse-btn { margin-top: auto; display: flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--side-muted); padding: 8px 10px; border-radius: var(--r); font-size: 13px; }
 .collapse-btn:hover { color: #fff; background: var(--side-hover); }
@@ -396,3 +401,6 @@ details.form[open] > summary { margin-bottom: 16px; }
   .hbars li { grid-template-columns: 90px 1fr 54px; }
 }
 .login-btn { width: 100%; margin-top: 4px; }
+
+/* UPDATE 0010: centred cells in the permission matrix */
+td.center, th.center { text-align: center; }

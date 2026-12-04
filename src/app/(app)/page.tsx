@@ -5,8 +5,9 @@ import { Icon } from '@/components/Icon'
 import { CardSkeleton, PageHead } from '@/components/ui'
 import { fmtDateLong } from '@/lib/dates'
 import { ROLE_LABEL } from '@/lib/types'
+import AdminSection from './_dashboard/AdminSection'
 import ManagerSection from './_dashboard/ManagerSection'
-import { HrSection, LeadershipSection } from './_dashboard/OrgSections'
+import { CeoApprovalsSection, HrSection, LeadershipSection } from './_dashboard/OrgSections'
 import Personal from './_dashboard/Personal'
 import PmSection from './_dashboard/PmSection'
 
@@ -37,45 +38,64 @@ function greeting(tz: string) {
  */
 export default async function Dashboard() {
   const ctx = await requireContext()
-  const { profile, org, today, reports, isApprover } = ctx
+  const { profile, org, today, isApprover, personal } = ctx
   const role = profile.role
-  const counts = isApprover ? await getApprovalCounts() : { leave: 0, timesheets: 0 }
   const first = profile.full_name.split(' ')[0]
-  const isLineManager = reports > 0 || role === 'manager'
+
+  // System Administrator: technical overview only — no personal work, no business approvals.
+  if (role === 'admin') {
+    return (
+      <>
+        <PageHead title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`} />
+        <Suspense fallback={<SectionFallback title="System administration" />}>
+          <AdminSection ctx={ctx} />
+        </Suspense>
+      </>
+    )
+  }
+
+  const counts = await getApprovalCounts()
 
   return (
     <>
       <PageHead title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`}>
-        {profile.tracks_time && <Link className="btn" href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
-        <Link className="btn" href="/leave"><Icon name="leave" size={15} /> Request leave</Link>
-        {isApprover && counts.leave + counts.timesheets > 0 && (
-          <Link className="btn primary" href="/approvals"><Icon name="check" size={15} /> Review {counts.leave + counts.timesheets} approval{counts.leave + counts.timesheets === 1 ? '' : 's'}</Link>
+        {personal && profile.tracks_time && <Link className="btn" href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
+        {personal && <Link className="btn" href="/leave"><Icon name="leave" size={15} /> Request leave</Link>}
+        {isApprover && counts.total > 0 && (
+          <Link className="btn primary" href="/approvals"><Icon name="check" size={15} /> Review {counts.total} approval{counts.total === 1 ? '' : 's'}</Link>
         )}
       </PageHead>
 
-      {role === 'hr' && (
-        <Suspense fallback={<SectionFallback title="HR overview" />}>
-          <HrSection ctx={ctx} counts={counts} />
+      {(role === 'hr' || role === 'chro') && (
+        <Suspense fallback={<SectionFallback title={role === 'chro' ? 'HR oversight' : 'HR overview'} />}>
+          <HrSection ctx={ctx} counts={role === 'chro' ? counts : null} />
         </Suspense>
       )}
-      {(role === 'leadership' || role === 'admin') && (
-        <Suspense fallback={<SectionFallback title="Organisation overview" />}>
-          <LeadershipSection ctx={ctx} />
-        </Suspense>
+      {role === 'ceo' && (
+        <>
+          <Suspense fallback={<SectionFallback title="CHRO approvals" />}>
+            <CeoApprovalsSection ctx={ctx} counts={counts} />
+          </Suspense>
+          <Suspense fallback={<SectionFallback title="Leadership overview" />}>
+            <LeadershipSection ctx={ctx} title="Leadership overview" />
+          </Suspense>
+        </>
       )}
       {role === 'pm' && (
         <Suspense fallback={<SectionFallback title="My projects" />}>
           <PmSection ctx={ctx} />
         </Suspense>
       )}
-      {isLineManager && (
+      {role === 'manager' && (
         <Suspense fallback={<SectionFallback title="My team" />}>
           <ManagerSection ctx={ctx} counts={counts} />
         </Suspense>
       )}
-      <Suspense fallback={<SectionFallback title="My work" />}>
-        <Personal ctx={ctx} />
-      </Suspense>
+      {personal && (
+        <Suspense fallback={<SectionFallback title="My work" />}>
+          <Personal ctx={ctx} />
+        </Suspense>
+      )}
     </>
   )
 }

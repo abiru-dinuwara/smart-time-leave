@@ -1,12 +1,22 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useActionState, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Field, Notice } from '@/components/ui'
 import type { ApproverInfo } from '@/lib/routing'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
 import { REASON_MAX, hasErrors, initialFormState, readLeave, validateLeave, type FieldErrors } from '@/lib/validation'
 import { saveLeave } from './actions'
+import Countdown from '../timesheet/Countdown'
+
+/**
+ * new      — a new request (Submit / Save as draft)
+ * draft    — editing an unsubmitted draft (Submit / Save as draft)
+ * changes  — the approver asked for changes (Resubmit / Save as draft)
+ * pending  — a submitted request inside its 30-minute editing window (Save changes only;
+ *            it stays pending and the deadline does not move)
+ */
+export type LeaveFormMode = 'new' | 'draft' | 'changes' | 'pending'
 
 export interface LeaveFormValues {
   id?: string
@@ -25,17 +35,22 @@ export default function LeaveForm({
   today,
   req,
   approver,
+  mode = req?.id ? 'draft' : 'new',
+  editUntil,
 }: {
   today: string
   req?: LeaveFormValues
-  /** Where the request goes (line manager or HR), and whether submitting is possible. */
+  mode?: LeaveFormMode
+  /** Pending edits: the database deadline (last submission + 30 minutes). */
+  editUntil?: string | null
+  /** Where the request goes (the assigned Manager, CHRO or CEO), and whether submitting is possible. */
   approver: Pick<ApproverInfo, 'sentence' | 'blocked'>
 }) {
   const [state, action, pending] = useActionState(saveLeave, initialFormState)
   const v = state.values ?? req ?? { type: '', start_date: '', end_date: '', half: 'none', reason: '' }
   return (
     // remount with the submitted values after a server-side error
-    <Inner key={state.attempt} today={today} id={req?.id} v={v} serverErrors={state.errors} message={state.message} action={action} pending={pending} approver={approver} />
+    <Inner key={state.attempt} today={today} id={req?.id} v={v} serverErrors={state.errors} message={state.message} action={action} pending={pending} approver={approver} mode={mode} editUntil={editUntil ?? null} />
   )
 }
 
@@ -48,6 +63,8 @@ function Inner({
   action,
   pending,
   approver,
+  mode,
+  editUntil,
 }: {
   today: string
   id?: string
@@ -57,7 +74,22 @@ function Inner({
   action: (fd: FormData) => void
   pending: boolean
   approver: Pick<ApproverInfo, 'sentence' | 'blocked'>
+  mode: LeaveFormMode
+  editUntil: string | null
 }) {
+  const isPendingEdit = mode === 'pending'
+  // The countdown reaching zero disables saving here; the database refuses late edits regardless.
+  const [expired, setExpired] = useState(() => isPendingEdit && (!editUntil || new Date(editUntil).getTime() <= Date.now()))
+  useEffect(() => {
+    if (!isPendingEdit || !editUntil) return
+    const ms = new Date(editUntil).getTime() - Date.now()
+    if (ms <= 0) {
+      setExpired(true)
+      return
+    }
+    const t = setTimeout(() => setExpired(true), ms)
+    return () => clearTimeout(t)
+  }, [isPendingEdit, editUntil])
   const [start, setStart] = useState(v.start_date ?? '')
   const [end, setEnd] = useState(v.end_date ?? '')
   const [half, setHalf] = useState(v.half || 'none')
@@ -79,7 +111,7 @@ function Inner({
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
-    const intent = submitter?.value === 'draft' ? 'draft' : 'pending'
+    const intent = submitter?.value === 'draft' && !isPendingEdit ? 'draft' : 'pending'
     const found = validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent })
     setLastIntent(intent)
     setClientErrors(found)
@@ -144,13 +176,34 @@ function Inner({
       <p className="hint-line" style={{ marginBottom: 10 }}>
         Weekends and company holidays are not counted. Your balance and overlapping requests are checked when you submit. {approver.blocked ? null : approver.sentence}
       </p>
-      {approver.blocked && <Notice kind="warn" title="You cannot submit leave yet">{approver.sentence} You can save a draft meanwhile.</Notice>}
+      {approver.blocked && (
+        <Notice kind="warn" title={isPendingEdit ? 'You cannot change this request' : 'You cannot submit leave yet'}>
+          {approver.sentence}{isPendingEdit ? '' : ' You can save a draft meanwhile.'}
+        </Notice>
+      )}
+      {isPendingEdit && (
+        expired ? (
+          <Notice kind="warn" title="Editing window closed">The 30-minute editing window has ended. Your request stays pending as it is; you can still cancel it.</Notice>
+        ) : (
+          <p className="hint-line" style={{ marginBottom: 10 }}>
+            Editing time remaining: {editUntil ? <Countdown until={editUntil} /> : null}. Saving keeps the request pending with your approver and does not restart this time.
+          </p>
+        )
+      )}
       <div className="row">
-        <button className="btn primary" type="submit" name="intent" value="pending" disabled={pending || approver.blocked}>
-          {pending ? 'Sending…' : id ? 'Resubmit for approval' : 'Submit request'}
-        </button>
-        <button className="btn" type="submit" name="intent" value="draft" disabled={pending}>Save as draft</button>
-        {id && <Link className="btn" href="/leave">Cancel</Link>}
+        {isPendingEdit ? (
+          <button className="btn primary" type="submit" name="intent" value="pending" disabled={pending || approver.blocked || expired}>
+            {pending ? 'Saving…' : 'Save changes'}
+          </button>
+        ) : (
+          <>
+            <button className="btn primary" type="submit" name="intent" value="pending" disabled={pending || approver.blocked}>
+              {pending ? 'Sending…' : mode === 'changes' ? 'Resubmit for approval' : 'Submit request'}
+            </button>
+            <button className="btn" type="submit" name="intent" value="draft" disabled={pending}>Save as draft</button>
+          </>
+        )}
+        {id && <Link className="btn" href="/leave">{isPendingEdit ? 'Close' : 'Cancel'}</Link>}
       </div>
     </form>
   )

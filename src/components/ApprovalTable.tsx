@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Badge } from './ui'
 import { Icon } from './Icon'
 import { fmtDate, fmtDateTime, fmtMinutes, fmtRange, n1 } from '@/lib/dates'
-import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, ROLE_LABEL, ROUTE_LABEL, type ApprovalRecord } from '@/lib/types'
+import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, roleLabel, ROUTE_LABEL, waitingLabel, type ApprovalRecord } from '@/lib/types'
 
 /** What the request is about, in one line. */
 export function requestSummary(r: ApprovalRecord): ReactNode {
@@ -83,18 +83,22 @@ export default function ApprovalTable({
                 {showEmployee && (
                   <td>
                     <b>{r.owner_name}</b>
-                    <div className="muted xs">{[ROLE_LABEL[r.owner_role], r.owner_department].filter(Boolean).join(' · ')}</div>
+                    <div className="muted xs">{[roleLabel(r.owner_role), r.owner_department].filter(Boolean).join(' · ')}</div>
                   </td>
                 )}
                 <td>{requestSummary(r)}</td>
                 {!compact && <td className="nowrap sm">{r.submitted_at ? fmtDateTime(r.submitted_at, tz) : '—'}</td>}
                 <td>
                   <Badge label={label} tone={tone} />
-                  {r.status === 'pending' && <div className="muted xs">Waiting for {r.route === 'hr' ? 'HR' : 'line manager'}</div>}
+                  {r.status === 'pending' && (
+                    <div className="muted xs">
+                      {r.assigned_approver_id ? waitingLabel(r.route, r.assigned_approver_name) : 'No valid approver assigned — HR or the CHRO must correct it'}
+                    </div>
+                  )}
                 </td>
                 <td className="sm">
                   {r.approver_name ?? <span className="muted">—</span>}
-                  <div className="muted xs">via {ROUTE_LABEL[r.route]}</div>
+                  {r.route && <div className="muted xs">{r.status === 'pending' ? 'Routed to' : 'via'} {ROUTE_LABEL[r.route]}</div>}
                 </td>
                 <td className="nowrap sm">{r.decided_at ? fmtDateTime(r.decided_at, tz) : <span className="muted">—</span>}</td>
                 {!compact && (

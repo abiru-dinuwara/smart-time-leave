@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext, ApprovalCounts } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
 import { Badge, Card, Empty, Person, Stat } from '@/components/ui'
@@ -8,8 +8,8 @@ import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type LeaveRequest } 
 
 type Report = { id: string; full_name: string; position: string | null; tracks_time: boolean }
 
-/** Line manager view: direct reports only. */
-export default async function ManagerSection({ ctx, counts }: { ctx: AppContext; counts: { leave: number; timesheets: number } }) {
+/** Manager view: the people assigned to this Manager (Employees, Team Leaders, Project Managers). */
+export default async function ManagerSection({ ctx, counts }: { ctx: AppContext; counts: ApprovalCounts }) {
   const { supabase, profile, org, today } = ctx
   const weekStart = mondayOf(today)
   const weekEnd = addDays(weekStart, 6)
@@ -47,13 +47,9 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
     <>
       <h2 className="section-h">My team</h2>
       <div className="stats">
-        <Stat label="Direct reports" value={reports.length} sub={`${reports.length - away.length} available today`} icon="users" href="/team" />
-        {profile.role !== 'hr' && (
-          <>
-            <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your direct reports" icon="leave" href="/approvals" />
-            <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="daily timesheets" icon="clock" href="/approvals?tab=timesheets" />
-          </>
-        )}
+        <Stat label="Assigned people" value={reports.length} sub={`${reports.length - away.length} available today`} icon="users" href="/team" />
+        <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your Employees, Team Leaders and PMs" icon="leave" href="/approvals" />
+        <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="daily timesheets" icon="clock" href="/approvals?tab=timesheets" />
         <Stat label="Submitted today" value={`${submittedToday}/${trackers.length}`} sub="team timesheets for today" icon="check" />
       </div>
 

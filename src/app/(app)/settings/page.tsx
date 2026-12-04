@@ -1,4 +1,5 @@
 import { requireRole } from '@/lib/auth'
+import type { AppContext } from '@/lib/auth'
 import { Empty, Field, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
 import { fmtDateY, fmtMinutes, minToHHMM } from '@/lib/dates'
 import { LEAVE_LABEL, WEEKDAY_LONG, WEEKDAY_SHORT, type EmployeeSchedule, type LeaveType } from '@/lib/types'
@@ -6,7 +7,7 @@ import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { addHoliday, clearEmployeeSchedule, deleteHoliday, saveOrg, savePolicies, saveSchedule, setEmployeeSchedule } from './actions'
 
-export const metadata = { title: 'Policies & Holidays' }
+export const metadata = { title: 'Settings' }
 
 const ISO_DAYS = [1, 2, 3, 4, 5, 6, 7]
 
@@ -52,10 +53,60 @@ function ScheduleFields({
 const workedMin = (o: { day_start_min: number; break_start_min: number; break_end_min: number; day_end_min: number }) =>
   o.day_end_min - o.day_start_min - (o.break_end_min - o.break_start_min)
 
+/**
+ * Settings (update 0010), split by authority:
+ *  - System Administrator: TECHNICAL settings only — organisation name, time zone, allowed
+ *    email domain, default working week, working hours, breaks, timesheet back-dating.
+ *  - HR and the CHRO: HR BUSINESS policies — leave allowances, company holidays and
+ *    employee-specific working schedules. (The administrator does not get these.)
+ * The database enforces the same split (org_settings RLS, save_leave_policies, holidays RLS,
+ * set_employee_schedule) and audits every change.
+ */
 export default async function SettingsPage({ searchParams }: { searchParams: SP }) {
-  const { supabase, profile, org, today } = await requireRole('admin', 'hr')
+  const ctx = await requireRole('admin', 'hr', 'chro')
   const sp = await searchParams
-  const isAdmin = profile.role === 'admin'
+  if (ctx.profile.role === 'admin') return <TechnicalSettings ctx={ctx} sp={sp} />
+  return <HrPolicies ctx={ctx} sp={sp} />
+}
+
+function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
+  const { org } = ctx
+  return (
+    <>
+      <PageHead title="System Settings" sub="Technical configuration of the application. Every change is recorded in the audit log." />
+      <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      <form className="card" action={saveOrg} style={{ marginBottom: 16 }}>
+        <div className="ch"><h2>Organisation</h2></div>
+        <div className="frow">
+          <Field label="Company name"><input name="org_name" defaultValue={org.org_name} maxLength={120} required /></Field>
+          <Field label="Nominal hours per day" hint="Used as a rounded summary. The working schedule below is authoritative for exact minutes."><input type="number" step="0.25" min="1" max="24" name="hours_per_day" defaultValue={org.hours_per_day} required /></Field>
+          <Field label="Time zone" hint="e.g. Asia/Colombo, Europe/London"><input name="timezone" defaultValue={org.timezone} required /></Field>
+          <Field label="Only allow sign-ups from this email domain" hint="e.g. mycompany.com — leave empty to allow any. Accounts you create must use this domain too."><input name="allowed_email_domain" defaultValue={org.allowed_email_domain ?? ''} /></Field>
+        </div>
+        <SubmitButton pendingLabel="Saving…">Save organisation</SubmitButton>
+      </form>
+
+      <form className="card" action={saveSchedule} style={{ marginBottom: 16 }}>
+        <div className="ch"><h2>Default working schedule &amp; timesheets</h2></div>
+        <p className="hint-line" style={{ marginBottom: 12 }}>
+          The company default working week. Hours worked, leave days, half-day amounts and availability are all measured against this (minutes are exact). HR can give individual people a different schedule.
+        </p>
+        <ScheduleFields prefix="org" days={org.work_days} dayStart={org.day_start_min} breakStart={org.break_start_min} breakEnd={org.break_end_min} dayEnd={org.day_end_min} />
+        <div className="frow">
+          <Field label="Timesheet back-dating" hint="How many recent working days a timesheet may still be logged for. 0 = today only.">
+            <input type="number" min="0" max="30" step="1" name="timesheet_backdate_days" defaultValue={org.timesheet_backdate_days} required />
+          </Field>
+        </div>
+        <SubmitButton pendingLabel="Saving…">Save working schedule</SubmitButton>
+      </form>
+
+      <Notice kind="info">Leave allowances, company holidays and employee-specific schedules are HR business policies and are managed by HR and the CHRO.</Notice>
+    </>
+  )
+}
+
+async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
+  const { supabase, today, org } = ctx
   const [polRes, holRes, ovRes, peopleRes] = await Promise.all([
     supabase.from('leave_policies').select('*'),
     supabase.from('holidays').select('*').gte('holiday_date', `${Number(today.slice(0, 4)) - 1}-01-01`).order('holiday_date'),
@@ -63,7 +114,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
       .from('employee_work_schedules')
       .select('id, user_id, effective_from, work_days, day_start_min, break_start_min, break_end_min, day_end_min, note, created_by, created_at, employee:profiles!user_id(full_name)')
       .order('effective_from', { ascending: false }),
-    supabase.from('profiles').select('id, full_name').eq('active', true).order('full_name'),
+    supabase.from('profiles').select('id, full_name').eq('active', true).not('role', 'in', '(ceo,admin)').order('full_name'),
   ])
   const policies = new Map(((polRes.data ?? []) as { type: LeaveType; days_per_year: number | null; note: string }[]).map((p) => [p.type, p]))
   const holidays = (holRes.data ?? []) as { id: string; holiday_date: string; name: string }[]
@@ -72,7 +123,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
 
   return (
     <>
-      <PageHead title="Policies & Holidays" sub="Rules used to calculate working hours, leave days and balances." />
+      <PageHead title="Policies & Holidays" sub="HR business policies used to calculate leave days and balances." />
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
 
       <div className="grid g2" style={{ marginBottom: 16 }}>
@@ -111,22 +162,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
           )}
         </div>
       </div>
-
-      {isAdmin && (
-        <form className="card" action={saveSchedule} style={{ marginBottom: 16 }}>
-          <div className="ch"><h2>Working schedule &amp; timesheets</h2></div>
-          <p className="hint-line" style={{ marginBottom: 12 }}>
-            The company default working week. Hours worked, leave days, half-day amounts and availability are all measured against this (minutes are exact). Individual people can be given a different schedule below.
-          </p>
-          <ScheduleFields prefix="org" days={org.work_days} dayStart={org.day_start_min} breakStart={org.break_start_min} breakEnd={org.break_end_min} dayEnd={org.day_end_min} />
-          <div className="frow">
-            <Field label="Timesheet back-dating" hint="How many recent working days a timesheet may still be logged for. 0 = today only (the previous behaviour).">
-              <input type="number" min="0" max="30" step="1" name="timesheet_backdate_days" defaultValue={org.timesheet_backdate_days} required />
-            </Field>
-          </div>
-          <SubmitButton pendingLabel="Saving…">Save working schedule</SubmitButton>
-        </form>
-      )}
 
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="ch"><h2>Employee working schedules</h2></div>
@@ -176,20 +211,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
         )}
       </section>
 
-      {isAdmin && (
-        <form className="card" action={saveOrg}>
-          <div className="ch"><h2>Organisation</h2></div>
-          <div className="frow">
-            <Field label="Company name"><input name="org_name" defaultValue={org.org_name} required /></Field>
-            <Field label="Nominal hours per day" hint="Used as a rounded summary. The working schedule above is authoritative for exact minutes."><input type="number" step="0.25" min="1" max="24" name="hours_per_day" defaultValue={org.hours_per_day} required /></Field>
-            <Field label="Time zone" hint="e.g. Asia/Colombo, Europe/London"><input name="timezone" defaultValue={org.timezone} required /></Field>
-            <Field label="Only allow sign-ups from this email domain" hint="e.g. mycompany.com — leave empty to allow any"><input name="allowed_email_domain" defaultValue={org.allowed_email_domain ?? ''} /></Field>
-          </div>
-          <SubmitButton pendingLabel="Saving…">Save organisation</SubmitButton>
-        </form>
-      )}
-
-      {!isAdmin && <Notice kind="info">Working-schedule defaults, back-dating and organisation settings are managed by a system administrator. You can set individual employee schedules above.</Notice>}
+      <Notice kind="info">The company default working week, time zone, back-dating and other technical settings are managed by the System Administrator.</Notice>
     </>
   )
 }

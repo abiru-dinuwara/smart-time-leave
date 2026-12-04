@@ -3,7 +3,7 @@ import type { AppContext } from '@/lib/auth'
 import { Badge, Empty, Pager } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDate, fmtDateTime, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, LEAVE_STATUS_LABEL, ROLE_LABEL, ROUTE_LABEL, type AppRole, type LeaveRequest, type LeaveStatus, type LeaveType } from '@/lib/types'
+import { LEAVE_LABEL, LEAVE_STATUS_LABEL, roleLabel, waitingLabel, type StoredRole, type LeaveRequest, type LeaveStatus, type LeaveType } from '@/lib/types'
 
 const PAGE_SIZE = 20
 const STATUSES: LeaveStatus[] = ['pending', 'approved', 'rejected', 'changes', 'cancelled', 'draft']
@@ -12,7 +12,7 @@ type Req = Pick<
   LeaveRequest,
   'id' | 'type' | 'start_date' | 'end_date' | 'half' | 'days' | 'reason' | 'status' | 'decided_at' | 'decision_note' | 'approval_route' | 'submitted_at' | 'last_submitted_at' | 'created_at'
 > & { decider: { full_name: string } | null }
-type Hist = { id: string; leave_id: string; action: string; note: string; created_at: string; actor_role: AppRole | null; actor: { full_name: string } | null }
+type Hist = { id: string; leave_id: string; action: string; note: string; created_at: string; actor_role: StoredRole | null; actor: { full_name: string } | null }
 
 /** The logged-in user's OWN leave history (any role). Filtered to user_id = me and by row-level security. */
 export default async function LeaveHistory({
@@ -125,7 +125,7 @@ export default async function LeaveHistory({
                       <td className="nowrap sm">{r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : <span className="muted">Not submitted</span>}</td>
                       <td>
                         <Badge label={label} tone={tone} />
-                        {r.status === 'pending' && r.approval_route && <div className="muted xs">With {ROUTE_LABEL[r.approval_route]}</div>}
+                        {r.status === 'pending' && r.approval_route && <div className="muted xs">{waitingLabel(r.approval_route)}</div>}
                       </td>
                       <td className="sm cell-wide">
                         {decided && r.decided_at ? (
@@ -144,7 +144,7 @@ export default async function LeaveHistory({
                               {h.map((x) => (
                                 <li key={x.id}>
                                   <b>{x.action}</b> · {x.actor?.full_name ?? '—'}
-                                  {x.actor_role && !['Submitted', 'Resubmitted', 'Cancelled'].includes(x.action) ? ` (${ROLE_LABEL[x.actor_role]})` : ''}
+                                  {x.actor_role && !['Submitted', 'Resubmitted', 'Edited', 'Cancelled'].includes(x.action) ? ` (${roleLabel(x.actor_role)})` : ''}
                                   <span className="muted xs"> · {fmtDateTime(x.created_at, org.timezone)}</span>
                                   {x.note && <div className="muted">“{x.note}”</div>}
                                 </li>

@@ -1,9 +1,29 @@
-export type AppRole = 'employee' | 'manager' | 'pm' | 'hr' | 'leadership' | 'admin'
+/** The eight active application roles (update 0010: the System Administrator is restored). */
+export type AppRole =
+  | 'employee'
+  | 'leader'
+  | 'pm'
+  | 'manager'
+  | 'hr'
+  | 'chro'
+  | 'ceo'
+  | 'admin'
+/** Retired role: still present in old history rows, never assignable, no permissions. */
+export type LegacyRole = 'leadership'
+/** A role as it may appear in stored history (actor_role etc.). */
+export type StoredRole = AppRole | LegacyRole
+export const APP_ROLES: readonly AppRole[] = ['employee', 'leader', 'pm', 'manager', 'hr', 'chro', 'ceo', 'admin']
+export const isAppRole = (r: unknown): r is AppRole => typeof r === 'string' && (APP_ROLES as readonly string[]).includes(r)
 export type LeaveType = 'annual' | 'sick' | 'casual' | 'unpaid' | 'compassionate'
 export type LeaveStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'changes' | 'cancelled'
 export type EntryStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'changes'
-/** Who receives a request: the requester's line manager, or HR (migration 0005). */
-export type ApprovalRoute = 'manager' | 'hr'
+/**
+ * Which approver level receives a request (update 0008): the requester's assigned
+ * Manager, CHRO or CEO. Always the one person in profiles.manager_id.
+ */
+export type ApprovalRoute = 'manager' | 'chro' | 'ceo'
+/** Route as stored: finished records from before update 0008 may still say 'hr'. */
+export type StoredRoute = ApprovalRoute | 'hr'
 /** Status as shown in approval lists (timesheet "submitted" is shown as "pending"). */
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'changes' | 'cancelled'
 export type Tone = 'gray' | 'blue' | 'green' | 'amber' | 'red'
@@ -112,7 +132,7 @@ export interface LeaveCancellationRequest {
   requested_by: string
   request_reason: string
   status: 'pending' | 'approved' | 'rejected'
-  approval_route: ApprovalRoute | null
+  approval_route: StoredRoute | null
   decided_by: string | null
   decided_at: string | null
   decision_note: string | null
@@ -187,7 +207,7 @@ export interface DailyTimesheet {
   reviewed_by: string | null
   reviewed_at: string | null
   review_note: string | null
-  approval_route: ApprovalRoute | null
+  approval_route: StoredRoute | null
   created_at: string
 }
 
@@ -207,11 +227,16 @@ export interface LeaveRequest {
   decided_by: string | null
   decided_at: string | null
   decision_note: string | null
-  approval_route: ApprovalRoute | null
+  approval_route: StoredRoute | null
   submitted_at: string | null
   last_submitted_at: string | null
+  /** End of the requester's editing window for a pending request (last_submitted_at + 30 min), set by the database (0010). */
+  edit_until: string | null
   created_at: string
 }
+
+/** Must match the interval in leave_before_write() (migration 0010). */
+export const LEAVE_EDIT_WINDOW_MIN = 30
 
 export interface LeaveBalanceRow {
   type: LeaveType
@@ -223,12 +248,34 @@ export interface LeaveBalanceRow {
 
 export const ROLE_LABEL: Record<AppRole, string> = {
   employee: 'Employee',
-  manager: 'Manager',
+  leader: 'Team Leader',
   pm: 'Project Manager',
-  hr: 'HR Administrator',
-  leadership: 'Leadership',
+  manager: 'Manager',
+  hr: 'HR',
+  chro: 'CHRO',
+  ceo: 'CEO',
   admin: 'System Administrator',
 }
+
+/** Long names, for role pickers and the Roles & Permissions page. */
+export const ROLE_LONG_LABEL: Record<AppRole, string> = {
+  employee: 'Employee',
+  leader: 'Team Leader',
+  pm: 'Project Manager',
+  manager: 'Manager',
+  hr: 'Human Resources (HR)',
+  chro: 'Chief Human Resources Officer (CHRO)',
+  ceo: 'Chief Executive Officer (CEO)',
+  admin: 'System Administrator',
+}
+
+const LEGACY_ROLE_LABEL: Record<LegacyRole, string> = {
+  leadership: 'Leadership (retired role)',
+}
+
+/** Label for any stored role, including retired ones in old history. */
+export const roleLabel = (r: string | null | undefined): string =>
+  !r ? '' : isAppRole(r) ? ROLE_LABEL[r] : (LEGACY_ROLE_LABEL as Record<string, string>)[r] ?? r
 
 export const LEAVE_LABEL: Record<LeaveType, string> = {
   annual: 'Annual leave',
@@ -263,10 +310,49 @@ export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, [string, Tone]> = {
   cancelled: ['Cancelled', 'gray'],
 }
 
-export const ROUTE_LABEL: Record<ApprovalRoute, string> = { manager: 'Line manager', hr: 'HR' }
+export const ROUTE_LABEL: Record<StoredRoute, string> = {
+  manager: 'Manager',
+  chro: 'CHRO',
+  ceo: 'CEO',
+  hr: 'HR (before update 0008)',
+}
 
-/** Mirrors public._approval_route() in migration 0005. Display only — the database decides. */
-export const routeForRole = (role: AppRole): ApprovalRoute => (role === 'manager' || role === 'pm' || role === 'leadership' ? 'hr' : 'manager')
+/**
+ * Mirrors public._required_approver_role() (updates 0008 / 0010). Display only — the database decides.
+ * Employee / Team Leader / Project Manager → Manager; Manager / HR → CHRO; CHRO → CEO;
+ * CEO and System Administrator → null (no personal requests and no approver).
+ */
+export const routeForRole = (role: StoredRole): ApprovalRoute | null => {
+  switch (role) {
+    case 'employee':
+    case 'leader':
+    case 'pm':
+      return 'manager'
+    case 'manager':
+    case 'hr':
+      return 'chro'
+    case 'chro':
+      return 'ceo'
+    default:
+      return null
+  }
+}
+
+/** True for the six roles that keep personal timesheets and leave (never the CEO or the System Administrator). */
+export const hasPersonalWorkflow = (role: StoredRole): boolean => routeForRole(role) !== null
+
+/** CEO and System Administrator: no timesheet, no leave, no approver (mirrors public._is_exempt_role). */
+export const isExemptRole = (role: StoredRole): boolean => !hasPersonalWorkflow(role)
+
+/** Roles that can decide requests (only for people explicitly assigned to them). Never the System Administrator. */
+export const APPROVER_ROLES: readonly AppRole[] = ['manager', 'chro', 'ceo']
+
+/** "Waiting for Manager approval" etc. */
+export const waitingLabel = (route: StoredRoute | null | undefined, approverName?: string | null): string => {
+  if (!route) return 'Waiting for approval'
+  const level = ROUTE_LABEL[route]
+  return approverName ? `Waiting for ${level} approval (${approverName})` : `Waiting for ${level} approval`
+}
 
 /** One row of public.approval_records() (migration 0005). */
 export interface ApprovalRecord {
@@ -276,8 +362,8 @@ export interface ApprovalRecord {
   owner_name: string
   owner_department: string | null
   owner_position: string | null
-  owner_role: AppRole
-  route: ApprovalRoute
+  owner_role: StoredRole
+  route: StoredRoute | null
   status: ApprovalStatus
   raw_status: string
   submitted_at: string | null
@@ -299,6 +385,9 @@ export interface ApprovalRecord {
   entry_count: number
   projects: string | null
   can_decide: boolean
+  /** The requester's currently assigned approver (update 0008). */
+  assigned_approver_id: string | null
+  assigned_approver_name: string | null
   total_count: number
 }
 

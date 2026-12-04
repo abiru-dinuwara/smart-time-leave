@@ -4,7 +4,7 @@ import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getSupabaseConfig } from '@/lib/supabase/config'
 import { goToLogin, readSignInProfile } from '@/lib/sign-in'
-import type { AppRole, OrgSettings } from '@/lib/types'
+import { APPROVER_ROLES, hasPersonalWorkflow, type AppRole, type OrgSettings } from '@/lib/types'
 import { todayIn } from '@/lib/dates'
 
 const ORG_COLS = 'org_name, hours_per_day, timezone, allowed_email_domain, work_days, day_start_min, break_start_min, break_end_min, day_end_min, timesheet_backdate_days'
@@ -40,17 +40,22 @@ export const getContext = cache(async () => {
   } catch {
     org.timezone = 'UTC'
   }
-  /** Active people whose line manager is this user. */
+  /** Active people who have this user as their assigned approver. */
   const reports = reportsRes.count ?? 0
   const role = profile.role
   /**
-   * Sees the Approvals area: line managers (anyone with direct reports), HR (requests
-   * from managers, project managers and leadership), and administrators (legacy
-   * requests from people without an active line manager). The database decides
-   * what each person may actually approve.
+   * Sees the Approvals area: the three approver roles (Manager, CHRO, CEO). Each of them
+   * can only decide requests from people explicitly assigned to them — the database
+   * enforces that; a manager_id pointing at someone of another role grants nothing.
    */
-  const isApprover = reports > 0 || role === 'manager' || role === 'hr' || role === 'admin'
-  return { supabase, user, profile, org, reports, isApprover, today: todayIn(org.timezone) }
+  const isApprover = APPROVER_ROLES.includes(role)
+  /** Sees Approval History: approvers (their own decisions/queue) and HR/CHRO (read-only, organisation-wide). */
+  const seesApprovalHistory = isApprover || role === 'hr'
+  /** Has a personal timesheet and leave (the six business roles; never the CEO or the System Administrator). */
+  const personal = hasPersonalWorkflow(role)
+  /** Technical administration (accounts, roles, reporting lines, settings, audit log). No business approvals. */
+  const isAdmin = role === 'admin'
+  return { supabase, user, profile, org, reports, isApprover, seesApprovalHistory, personal, isAdmin, today: todayIn(org.timezone) }
 })
 
 export type AppContext = NonNullable<Awaited<ReturnType<typeof getContext>>>
@@ -69,22 +74,67 @@ export async function requireRole(...roles: AppRole[]) {
   return ctx
 }
 
-/** Line managers, HR and administrators. */
+/** Managers, CHROs and CEOs (only for requests from people assigned to them). */
 export async function requireApprover() {
   const ctx = await requireContext()
   if (!ctx.isApprover) redirect('/')
   return ctx
 }
 
+/** Approval History: approvers plus HR (read-only organisation history). */
+export async function requireApprovalHistory() {
+  const ctx = await requireContext()
+  if (!ctx.seesApprovalHistory) redirect('/')
+  return ctx
+}
+
 /**
- * What the logged-in user can decide right now (leave + timesheets), using the same
- * routing rules as the approve functions. Cached per request: the layout badge and
- * the dashboard share one database call.
+ * Pages and actions for one's own timesheet and leave. The CEO and the System Administrator
+ * have neither: direct URLs redirect to the dashboard (the database refuses their time
+ * entries and leave as well).
  */
-export const getApprovalCounts = cache(async () => {
+export async function requirePersonalWorkflow() {
+  const ctx = await requireContext()
+  if (!ctx.personal) redirect('/')
+  return ctx
+}
+
+/**
+ * System Administrator pages and actions. Re-checks in the database that the caller is an
+ * ACTIVE administrator right now (not just what this request's profile read said).
+ * Every mutation is enforced again by RLS and triggers.
+ */
+export async function requireAdmin() {
+  const ctx = await requireRole('admin')
+  const { data, error } = await ctx.supabase.rpc('is_active_admin')
+  if (error || data !== true) redirect('/')
+  return ctx
+}
+
+export interface ApprovalCounts {
+  leave: number
+  timesheets: number
+  cancellations: number
+  conflicts: number
+  total: number
+}
+
+const NO_COUNTS: ApprovalCounts = { leave: 0, timesheets: 0, cancellations: 0, conflicts: 0, total: 0 }
+
+/**
+ * What the logged-in user can decide right now, using the same assigned-approver rules
+ * as the decide functions. Cached per request: the layout badge and the dashboard share
+ * one database call.
+ */
+export const getApprovalCounts = cache(async (): Promise<ApprovalCounts> => {
   const ctx = await getContext()
-  if (!ctx || !ctx.isApprover) return { leave: 0, timesheets: 0 }
+  if (!ctx || !ctx.isApprover) return NO_COUNTS
   const { data } = await ctx.supabase.rpc('approval_counts').maybeSingle()
-  const c = data as { leave_pending: number; timesheet_pending: number } | null
-  return { leave: c?.leave_pending ?? 0, timesheets: c?.timesheet_pending ?? 0 }
+  const c = data as { leave_pending: number; timesheet_pending: number; cancellation_pending: number; conflict_pending: number } | null
+  if (!c) return NO_COUNTS
+  const leave = Number(c.leave_pending ?? 0)
+  const timesheets = Number(c.timesheet_pending ?? 0)
+  const cancellations = Number(c.cancellation_pending ?? 0)
+  const conflicts = Number(c.conflict_pending ?? 0)
+  return { leave, timesheets, cancellations, conflicts, total: leave + timesheets + cancellations + conflicts }
 })

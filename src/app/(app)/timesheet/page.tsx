@@ -1,11 +1,11 @@
 import Link from 'next/link'
-import { requireContext } from '@/lib/auth'
+import { requirePersonalWorkflow } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
 import { Badge, Empty, Flash, Notice, PageHead, Stat, Tabs, Tag, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { addDays, entryMinutes, fmtDate, fmtDateLong, fmtDateTime, fmtMinutes, fmtStamp, fmtTime, hhmm, isIsoDate, n1 } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, ROLE_LABEL, TIMESHEET_EDIT_WINDOW_MIN, type DailyTimesheet, type Profile, type Project, type TimeEntry } from '@/lib/types'
+import { ENTRY_STATUS_LABEL, roleLabel, TIMESHEET_EDIT_WINDOW_MIN, type StoredRole, type DailyTimesheet, type Profile, type Project, type TimeEntry } from '@/lib/types'
 import { deleteEntry, submitDay } from './actions'
 import Countdown from './Countdown'
 import EntryForm from './EntryForm'
@@ -20,7 +20,8 @@ type Entry = TimeEntry & { project: { code: string; name: string } | null }
 type Sheet = DailyTimesheet & { reviewer: { full_name: string } | null }
 
 export default async function TimesheetPage({ searchParams }: { searchParams: SP }) {
-  const ctx = await requireContext()
+  // The CEO has no personal timesheet: /timesheet redirects to the dashboard.
+  const ctx = await requirePersonalWorkflow()
   const { supabase, profile, org, today } = ctx
   const sp = await searchParams
   const tabParam = one(sp.tab)
@@ -30,7 +31,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     return (
       <>
         <PageHead title="My Timesheet" />
-        <Notice>Time tracking is not switched on for your account. Ask HR if you need it.</Notice>
+        <Notice>Time tracking is not switched on for your account. Ask the System Administrator if you need it.</Notice>
       </>
     )
   }
@@ -102,7 +103,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
 
   const sheet = sheetRes.data as unknown as Sheet | null
   const entries = (entriesRes.data ?? []) as unknown as Entry[]
-  const reviews = (reviewsRes.data ?? []) as unknown as { id: string; action: string; note: string; created_at: string; actor_role: Profile['role'] | null; actor: { full_name: string } | null }[]
+  const reviews = (reviewsRes.data ?? []) as unknown as { id: string; action: string; note: string; created_at: string; actor_role: StoredRole | null; actor: { full_name: string } | null }[]
   const holiday = (holRes.data as { name: string } | null)?.name
   const onLeave = (leaveRes.data ?? []).length > 0
   const dateOpen = Boolean(openRes.data)
@@ -117,7 +118,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
       ? (status === 'draft' || status === 'changes') && dateOpen
       : status === 'draft' || status === 'changes' || windowOpen
   const canSubmit = entries.length > 0 && !approver.blocked && ((status === 'draft' && (date === today || (backdating && dateOpen))) || status === 'changes')
-  const approverName = approver.route === 'hr' ? 'HR' : approver.managerName ?? 'your line manager'
+  const approverName = approver.approverName ?? (approver.level ? `your ${approver.level}` : 'your approver')
   const total = entries.reduce((s, e) => s + entryMinutes(e), 0)
   // Daily target is the employee's scheduled working minutes for this exact date (0 on a non-working day).
   const target = Number(schedRes.data ?? 0)
@@ -137,7 +138,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
       <PageHead
         title="My Timesheet"
         sub={correcting
-          ? `${approverName === 'HR' ? 'HR' : 'Your approver'} asked for changes to this day. Correct it and resubmit.`
+          ? `Your approver asked for changes to this day. Correct it and resubmit.`
           : backdating
             ? 'Logging a recent working day your organisation allows for back-dating.'
             : `Log today's work, then submit it once for approval. ${approver.sentence}`}
@@ -381,7 +382,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
               {reviews.map((r) => (
                 <li key={r.id}>
                   <b>{r.action}</b> by {r.actor?.full_name ?? 'someone'}
-                  {r.actor_role && r.action !== 'Submitted' && r.action !== 'Resubmitted' ? ` (${ROLE_LABEL[r.actor_role]})` : ''}{' '}
+                  {r.actor_role && r.action !== 'Submitted' && r.action !== 'Resubmitted' ? ` (${roleLabel(r.actor_role)})` : ''}{' '}
                   <span className="muted xs">· {fmtDateTime(r.created_at, org.timezone)}</span>
                   {r.note && <div className="muted sm">“{r.note}”</div>}
                 </li>

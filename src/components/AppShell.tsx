@@ -49,7 +49,7 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
   }, [])
 
   // The most specific matching item is active (/approvals/history beats /approvals).
-  const all = nav.flatMap((g) => g.items)
+  const all = nav.flatMap((g) => g.items).filter((n) => !n.action)
   const matches = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'))
   const active = all.filter((n) => matches(n.href)).sort((a, b) => b.href.length - a.href.length)[0]
   const badge = (n: NavItem) => (n.badge ? counts[n.badge] : 0)
@@ -70,6 +70,16 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
             <div className="nav-group" key={g.label}>
               <div className="nav-h lbl">{g.label}</div>
               {g.items.map((n) => {
+                if (n.action === 'signout') {
+                  return (
+                    <form key={n.href} action={n.href} method="post" className="nav-form">
+                      <button type="submit" className="nav-btn" title={n.label}>
+                        <Icon name={n.icon} />
+                        <span className="lbl">{n.label}</span>
+                      </button>
+                    </form>
+                  )
+                }
                 const on = active?.href === n.href
                 const b = badge(n)
                 return (

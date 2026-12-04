@@ -10,7 +10,7 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const num = (v: string) => (v === '' ? 0 : Number(v))
 
 export async function createProject(formData: FormData) {
-  const { supabase, profile } = await requireRole('pm', 'admin')
+  const { supabase, profile } = await requireRole('pm')
   const code = text(formData, 'code').toUpperCase()
   const name = text(formData, 'name')
   const start = text(formData, 'start_date')
@@ -24,9 +24,8 @@ export async function createProject(formData: FormData) {
   if (start && deadline && deadline < start) back('/projects', 'error', 'The deadline cannot be before the start date.')
   if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects', 'error', 'Hours must be zero or more.')
 
-  // Project managers own their own projects; administrators may pick the owner.
-  const pmChoice = text(formData, 'pm_id')
-  const pm_id = profile.role === 'admin' ? (UUID_RE.test(pmChoice) ? pmChoice : null) : profile.id
+  // Project managers create and own their own projects (the database enforces pm_id = you).
+  const pm_id = profile.id
 
   const { data, error } = await supabase
     .from('projects')
@@ -48,25 +47,25 @@ export async function createProject(formData: FormData) {
 }
 
 export async function setProjectStatus(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'admin')
+  const { supabase } = await requireRole('pm')
   const id = text(formData, 'id')
   const ret = text(formData, 'return') === 'detail' ? `/projects/${id}` : '/projects'
   if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
   const status = text(formData, 'status') === 'archived' ? 'archived' : 'active'
   const { data, error } = await supabase.from('projects').update({ status }).eq('id', id).select('id')
   if (error) back(ret, 'error', error.message)
-  if (!data?.length) back(ret, 'error', 'Only the project manager or an administrator can change this project.')
+  if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it.')
   revalidatePath('/', 'layout')
   back(ret, 'ok', status === 'archived' ? 'Project archived. It no longer appears in timesheets; past hours are kept.' : 'Project reactivated.')
 }
 
 /**
  * Assign / unassign a team member. Permission (own project for PMs; any project for
- * HR and administrators), duplicates, inactive people and archived projects are all
+ * HR and the CHRO), duplicates, inactive people and archived projects are all
  * checked by the database functions — the browser's values are never trusted.
  */
 export async function assignMember(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'admin')
+  const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
   const ret = `/projects/${project}${text(formData, 'qs')}`
@@ -78,7 +77,7 @@ export async function assignMember(formData: FormData) {
 }
 
 export async function unassignMember(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'admin')
+  const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
   const ret = `/projects/${project}`

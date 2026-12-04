@@ -48,7 +48,7 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
           <input id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
         <SubmitButton className="btn primary login-btn" pendingLabel="Signing in…" disabled={!configured}>Sign in</SubmitButton>
-        <p className="hint-line" style={{ marginTop: 14 }}>No account? Ask your administrator to invite you.</p>
+        <p className="hint-line" style={{ marginTop: 14 }}>No account? Ask your System Administrator to create one.</p>
       </form>
     </div>
   )

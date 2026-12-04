@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import Link from 'next/link'
 import { requireApprover } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
@@ -5,23 +6,26 @@ import { Badge, Empty, Flash, KV, Notice, PageHead, Person, Tabs, Tag, one, type
 import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import { entryMinutes, fmtDateLong, fmtDateTime, fmtMinutes, fmtRange, fmtTime, hhmm, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, ROLE_LABEL, type ApprovalRecord, type ApprovalRoute, type AppRole, type LeaveType, type TimeEntry } from '@/lib/types'
+import { LEAVE_LABEL, roleLabel, ROUTE_LABEL, type ApprovalRecord, type AppRole, type LeaveType, type StoredRole, type StoredRoute, type TimeEntry } from '@/lib/types'
 import { decideCancellation, decideLeave, decideTimesheet, resolveConflict } from './actions'
 import DecisionControls from './DecisionControls'
+
+/** md5 of the reason as displayed — compared with md5(reason) in public.decide_leave(). */
+const reasonDigest = (reason: string | null) => createHash('md5').update(reason ?? '', 'utf8').digest('hex')
 
 export const metadata = { title: 'Approvals' }
 
 type Ent = Pick<TimeEntry, 'id' | 'user_id' | 'work_date' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min'> & {
   project: { code: string; name: string } | null
 }
-type Who = { full_name: string; role: AppRole; position: string | null; department: string | null }
+type Who = { full_name: string; role: StoredRole; position: string | null; department: string | null }
 type Cx = {
   id: string
   request_reason: string
-  approval_route: ApprovalRoute | null
+  approval_route: StoredRoute | null
   created_at: string
   requested_by: string
-  leave: { type: LeaveType; start_date: string; end_date: string; half: 'none' | 'AM' | 'PM'; approval_route: ApprovalRoute | null } | null
+  leave: { type: LeaveType; start_date: string; end_date: string; half: 'none' | 'AM' | 'PM'; approval_route: StoredRoute | null } | null
   requester: Who | null
 }
 type Cf = {
@@ -29,7 +33,7 @@ type Cf = {
   user_id: string
   work_date: string
   created_at: string
-  leave: { type: LeaveType; start_date: string; end_date: string; approval_route: ApprovalRoute | null } | null
+  leave: { type: LeaveType; start_date: string; end_date: string; approval_route: StoredRoute | null } | null
   owner: Who | null
 }
 
@@ -37,15 +41,15 @@ const QUEUE_LIMIT = 200
 const TABS = ['leave', 'timesheets', 'cancellations', 'conflicts'] as const
 
 function RouteTag({ r }: { r: ApprovalRecord }) {
-  return r.route === 'hr' ? <Tag tone="primary">Routed to HR · {ROLE_LABEL[r.owner_role]}</Tag> : <Tag>Direct report</Tag>
+  return <Tag tone="primary">{r.route ? `Routed to ${ROUTE_LABEL[r.route]}` : 'Routing'} · {roleLabel(r.owner_role)}</Tag>
 }
 
 function sub(role: AppRole) {
-  return role === 'hr'
-    ? 'Requests from managers, project managers and leadership come to HR. Employees’ requests go to their own line manager.'
-    : role === 'admin'
-      ? 'Requests from your direct reports, and older requests from people who have no active line manager.'
-      : 'Requests from the people who report to you. Your own requests are approved by HR.'
+  return role === 'ceo'
+    ? 'Requests from the CHRO assigned to you. The CEO approves nothing else.'
+    : role === 'chro'
+      ? 'Requests from the Managers and HR staff assigned to you. Your own requests go to your assigned CEO.'
+      : 'Requests from the Employees, Team Leaders and Project Managers assigned to you. Your own requests go to your assigned CHRO.'
 }
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: SP }) {
@@ -76,8 +80,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   const cxRaw = (cxRes.data ?? []) as unknown as Cx[]
   const cfRaw = (cfRes.data ?? []) as unknown as Cf[]
   const [cxOk, cfOk] = await Promise.all([
-    Promise.all(cxRaw.map((c) => supabase.rpc('can_decide_request', { p_emp: c.requested_by, p_route: c.approval_route ?? c.leave?.approval_route ?? 'manager' }))),
-    Promise.all(cfRaw.map((c) => supabase.rpc('can_decide_request', { p_emp: c.user_id, p_route: c.leave?.approval_route ?? 'manager' }))),
+    // A cancellation is decided on its own (current) route; a conflict by the employee's assigned approver.
+    Promise.all(cxRaw.map((c) => (c.approval_route ? supabase.rpc('can_decide_request', { p_emp: c.requested_by, p_route: c.approval_route }) : Promise.resolve({ data: false })))),
+    Promise.all(cfRaw.map((c) => supabase.rpc('can_decide_leave', { p_emp: c.user_id }))),
   ])
   const cancellations = cxRaw.filter((_, i) => Boolean(cxOk[i].data))
   const conflicts = cfRaw.filter((_, i) => Boolean(cfOk[i].data))
@@ -125,7 +130,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
             {leave.map((r) => (
               <section className="card appr" key={r.request_id} aria-label={`Leave request from ${r.owner_name}`}>
                 <div className="appr-head">
-                  <Person name={r.owner_name} sub={[r.owner_position ?? ROLE_LABEL[r.owner_role], r.owner_department].filter(Boolean).join(' · ')} />
+                  <Person name={r.owner_name} sub={[r.owner_position ?? roleLabel(r.owner_role), r.owner_department].filter(Boolean).join(' · ')} />
                   <div className="row"><RouteTag r={r} /><Badge label="Pending" tone="amber" /></div>
                 </div>
                 <KV
@@ -141,6 +146,12 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                 />
                 <form action={decideLeave} className="decide">
                   <input type="hidden" name="id" value={r.request_id} />
+                  {/* what this approver is looking at: a decision is refused if the requester edited it since (update 0010) */}
+                  <input type="hidden" name="exp_type" value={r.leave_type ?? ''} />
+                  <input type="hidden" name="exp_start" value={r.start_date ?? ''} />
+                  <input type="hidden" name="exp_end" value={r.end_date ?? ''} />
+                  <input type="hidden" name="exp_half" value={r.half ?? 'none'} />
+                  <input type="hidden" name="exp_reason" value={reasonDigest(r.reason)} />
                   <DecisionControls uid={r.request_id} what="leave request" who={r.owner_name} />
                 </form>
               </section>
@@ -209,7 +220,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
             {cancellations.map((c) => (
               <section className="card appr" key={c.id} aria-label={`Cancellation request from ${c.requester?.full_name ?? 'employee'}`}>
                 <div className="appr-head">
-                  <Person name={c.requester?.full_name ?? '—'} sub={[c.requester?.position ?? (c.requester ? ROLE_LABEL[c.requester.role] : ''), c.requester?.department].filter(Boolean).join(' · ')} />
+                  <Person name={c.requester?.full_name ?? '—'} sub={[c.requester?.position ?? (c.requester ? roleLabel(c.requester.role) : ''), c.requester?.department].filter(Boolean).join(' · ')} />
                   <Badge label="Cancellation requested" tone="amber" />
                 </div>
                 <KV
@@ -243,7 +254,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
             {conflicts.map((c) => (
               <section className="card appr" key={c.id} aria-label={`Conflict for ${c.owner?.full_name ?? 'employee'} on ${c.work_date}`}>
                 <div className="appr-head">
-                  <Person name={c.owner?.full_name ?? '—'} sub={[c.owner?.position ?? (c.owner ? ROLE_LABEL[c.owner.role] : ''), c.owner?.department].filter(Boolean).join(' · ')} />
+                  <Person name={c.owner?.full_name ?? '—'} sub={[c.owner?.position ?? (c.owner ? roleLabel(c.owner.role) : ''), c.owner?.department].filter(Boolean).join(' · ')} />
                   <Badge label="Work/leave conflict" tone="red" />
                 </div>
                 <KV

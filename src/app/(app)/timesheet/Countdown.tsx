@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 /**
  * Live "mm:ss" until the editing window closes. Display only — the server and
  * database decide whether an edit is still allowed. When it reaches zero the page
- * is refreshed so the Edit / Delete buttons disappear.
+ * is refreshed so editing controls are replaced by their locked state.
  */
 export default function Countdown({ until }: { until: string }) {
   const router = useRouter()

@@ -7,7 +7,7 @@ import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
-import { ROLE_LABEL, type AppRole, type Project } from '@/lib/types'
+import { APP_ROLES, ROLE_LABEL, roleLabel, type AppRole, type Project } from '@/lib/types'
 import { assignMember, setProjectStatus, unassignMember } from '../actions'
 
 export const metadata = { title: 'Project team' }
@@ -29,7 +29,7 @@ const safeSearch = (s: string) => s.replace(/[,()*%\\:"']/g, ' ').trim().slice(0
 const CANDIDATE_LIMIT = 25
 
 export default async function ProjectDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
-  const { supabase, profile, org, today } = await requireRole('pm', 'hr', 'leadership', 'admin')
+  const { supabase, profile, org, today } = await requireRole('pm', 'hr', 'chro', 'ceo')
   const { id } = await params
   const sp = await searchParams
   if (!UUID_RE.test(id)) notFound()
@@ -44,18 +44,18 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   const role = profile.role
   // Project managers work only with their own projects.
   if (role === 'pm' && project.pm_id !== profile.id) redirect('/projects?error=' + encodeURIComponent('You can only open projects you manage.'))
-  // Mirrors public.can_manage_project(): HR and admins any project, PMs their own. Leadership: read-only.
-  const canManage = role === 'admin' || role === 'hr' || (role === 'pm' && project.pm_id === profile.id)
-  const canArchive = role === 'admin' || (role === 'pm' && project.pm_id === profile.id)
+  // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO: read-only.
+  const canManage = role === 'hr' || role === 'chro' || (role === 'pm' && project.pm_id === profile.id)
+  const canArchive = role === 'pm' && project.pm_id === profile.id
 
   const q = safeSearch(one(sp.q) ?? '')
   const dept = (one(sp.department) ?? '').slice(0, 80)
-  const roleFilter = (Object.keys(ROLE_LABEL) as AppRole[]).find((r) => r === one(sp.role)) ?? ''
+  const roleFilter = APP_ROLES.find((r) => r === one(sp.role)) ?? ''
   const searching = Boolean(q || dept || roleFilter)
   const weekStart = mondayOf(today)
   const weekEnd = addDays(weekStart, 6)
 
-  let cq = supabase.from('profiles').select('id, full_name, email, department, role, position').eq('active', true).order('full_name').limit(CANDIDATE_LIMIT * 3)
+  let cq = supabase.from('profiles').select('id, full_name, email, department, role, position').eq('active', true).not('role', 'in', '(ceo,admin)').order('full_name').limit(CANDIDATE_LIMIT * 3)
   // values are double-quoted so dots in e-mail addresses are safe in PostgREST filter syntax
   if (q) cq = cq.or(`full_name.ilike."%${q}%",email.ilike."%${q}%"`)
   if (dept) cq = cq.eq('department', dept)
@@ -161,7 +161,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
                 <tbody>
                   {current.map((m) => (
                     <tr key={m.id}>
-                      <td><Person name={m.employee?.full_name ?? 'Unknown'} sub={m.employee ? m.employee.position ?? ROLE_LABEL[m.employee.role] : undefined} /></td>
+                      <td><Person name={m.employee?.full_name ?? 'Unknown'} sub={m.employee ? m.employee.position ?? roleLabel(m.employee.role) : undefined} /></td>
                       <td className="sm">{m.employee?.department ?? <span className="muted">—</span>}</td>
                       <td className="sm nowrap">
                         {fmtDay(m.assigned_at, org.timezone)}
@@ -223,7 +223,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
                       <label htmlFor="as-role">Role</label>
                       <select id="as-role" name="role" defaultValue={roleFilter}>
                         <option value="">All</option>
-                        {(Object.keys(ROLE_LABEL) as AppRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                        {APP_ROLES.filter((r) => r !== 'ceo' && r !== 'admin').map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                       </select>
                     </div>
                   </div>
@@ -240,7 +240,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
                   <ul className="pick-list" aria-label="Employees you can assign">
                     {candidates.map((c) => (
                       <li key={c.id}>
-                        <Person name={c.full_name} sub={[c.position ?? ROLE_LABEL[c.role], c.department].filter(Boolean).join(' · ')} />
+                        <Person name={c.full_name} sub={[c.position ?? roleLabel(c.role), c.department].filter(Boolean).join(' · ')} />
                         <form action={assignMember}>
                           <input type="hidden" name="project" value={project.id} />
                           <input type="hidden" name="employee" value={c.id} />

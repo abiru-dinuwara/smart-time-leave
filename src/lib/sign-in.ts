@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import type { AuthError } from '@supabase/supabase-js'
-import type { Profile } from './types'
+import { isAppRole, type Profile } from './types'
 import type { createClient } from './supabase/server'
 
 const PROFILE_COLS = 'id, email, full_name, emp_no, department, team, position, manager_id, role, tracks_time, active'
@@ -16,6 +16,7 @@ const messages = {
   profile_lookup: 'The app could not load your profile. Ask your administrator to check the database setup.',
   database_setup: 'The app could not load organisation settings. Ask your administrator to check the database connection and migrations.',
   inactive: 'This account has been deactivated. Contact your administrator.',
+  role: 'Your account still has a role that is no longer used. Ask the System Administrator to assign one of the current roles.',
   signout: 'Sign-out could not be completed. Try again.',
 }
 
@@ -48,5 +49,7 @@ export async function readSignInProfile(supabase: Awaited<ReturnType<typeof crea
   if (error) return { reason: 'profile_lookup' } as const
   if (!profile) return { reason: 'profile' } as const
   if (!profile.active) return { reason: 'inactive' } as const
+  // Only the eight current roles may sign in (the retired Leadership role grants nothing).
+  if (!isAppRole(profile.role)) return { reason: 'role' } as const
   return { profile }
 }

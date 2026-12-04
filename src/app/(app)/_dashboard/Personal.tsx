@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
+import { approverInfo } from '@/lib/routing'
 import { Badge, Bar, Card, Empty, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, fmtRange, fmtTime, mondayOf, n1 } from '@/lib/dates'
@@ -15,7 +16,8 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const year = Number(today.slice(0, 4))
 
   const weekEnd = addDays(weekStart, 6)
-  const [todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, todayTargetRes, weekTargetRes] = await Promise.all([
+  const [approver, todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, todayTargetRes, weekTargetRes] = await Promise.all([
+    approverInfo(ctx),
     tracks ? supabase.from('daily_timesheets').select('status, submitted_at, edit_until, reviewed_at').eq('user_id', profile.id).eq('work_date', today).maybeSingle() : Promise.resolve({ data: null }),
     tracks ? supabase.from('time_entries').select('work_date, start_time, end_time, break_min').eq('user_id', profile.id).gte('work_date', weekStart).lte('work_date', weekEnd) : Promise.resolve({ data: [] }),
     supabase.rpc('leave_balance', { p_user: profile.id, p_year: year }),
@@ -47,6 +49,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
 
   const todayStatus = sheet?.status
   const actions: { text: string; href: string; tone: 'warn' | 'info' }[] = []
+  if (approver.blocked) actions.push({ text: approver.sentence, href: '/leave', tone: 'warn' })
   if (tracks && (!todayStatus || todayStatus === 'draft')) actions.push({ text: todayMin > 0 ? 'Submit today’s timesheet' : 'Log and submit today’s timesheet', href: '/timesheet', tone: 'warn' })
   for (const c of tsChanges) actions.push({ text: `Correct your timesheet for ${fmtDate(c.work_date)}`, href: `/timesheet?correct=${c.work_date}`, tone: 'warn' })
   for (const l of lvChanges) actions.push({ text: `Update your ${LEAVE_LABEL[l.type].toLowerCase()} request (${fmtRange(l.start_date, l.end_date)})`, href: `/leave?edit=${l.id}`, tone: 'warn' })
@@ -62,6 +65,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   return (
     <>
       <h2 className="section-h">My work</h2>
+      {!approver.blocked && <p className="muted sm">Your timesheets, leave and cancellations go to your assigned {approver.level}: {approver.approverName}.</p>}
       <div className="stats">
         {tracks && (
           <Stat

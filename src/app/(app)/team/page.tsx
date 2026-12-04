@@ -2,21 +2,24 @@ import { redirect } from 'next/navigation'
 import { requireContext } from '@/lib/auth'
 import { Avatar, Badge, Empty, PageHead, Stat } from '@/components/ui'
 import { fmtMinutes, fmtRange, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, ROLE_LABEL, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
+import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
 
 export const metadata = { title: 'Team' }
 
 export default async function TeamPage() {
-  const { supabase, profile, today, isApprover } = await requireContext()
-  // HR and leadership see everyone; other managers see their direct reports.
-  const seesAll = profile.role === 'hr' || profile.role === 'leadership'
-  if (!seesAll && !isApprover) redirect('/')
+  const { supabase, profile, today } = await requireContext()
+  // HR, the CHRO and the CEO see everyone; Managers see the people assigned to them.
+  const seesAll = profile.role === 'hr' || profile.role === 'chro' || profile.role === 'ceo'
+  if (!seesAll && profile.role !== 'manager') redirect('/')
   const isManager = !seesAll
 
   let q = supabase.from('profiles').select('id, full_name, position, role, department, manager_id, tracks_time').eq('active', true).order('full_name')
   if (isManager) q = q.eq('manager_id', profile.id)
   const { data } = await q
-  const people = ((data ?? []) as Pick<Profile, 'id' | 'full_name' | 'position' | 'role' | 'department' | 'manager_id' | 'tracks_time'>[]).filter((p) => p.tracks_time || !isManager)
+  // CEO and System Administrator have no personal timesheet or leave: never counted in availability.
+  const people = ((data ?? []) as Pick<Profile, 'id' | 'full_name' | 'position' | 'role' | 'department' | 'manager_id' | 'tracks_time'>[])
+    .filter((p) => hasPersonalWorkflow(p.role))
+    .filter((p) => p.tracks_time || !isManager)
   const ids = people.map((p) => p.id)
 
   const [{ data: lv }, { data: avData }] = await Promise.all([
@@ -58,7 +61,7 @@ export default async function TeamPage() {
       </div>
       <div className="card flush">
         {people.length === 0 ? (
-          <Empty title="No one to show yet">{isManager ? 'People appear here once an administrator sets you as their manager.' : 'Add people from the People page.'}</Empty>
+          <Empty title="No one to show yet">{isManager ? 'People appear here once HR or the CHRO assigns them to you as their Manager.' : 'Add people from the People page.'}</Empty>
         ) : (
           <div className="tw">
             <table>
@@ -69,8 +72,8 @@ export default async function TeamPage() {
                   const a = avail.get(p.id)
                   return (
                     <tr key={p.id}>
-                      <td><div className="row"><Avatar name={p.full_name} /><div><b>{p.full_name}</b><div className="muted xs">{p.position ?? ROLE_LABEL[p.role]}</div></div></div></td>
-                      <td>{ROLE_LABEL[p.role]}</td>
+                      <td><div className="row"><Avatar name={p.full_name} /><div><b>{p.full_name}</b><div className="muted xs">{p.position ?? roleLabel(p.role)}</div></div></div></td>
+                      <td>{roleLabel(p.role)}</td>
                       <td>{p.department ?? '—'}</td>
                       {!isManager && <td>{manager(p)}</td>}
                       <td><div className="row tight"><Today id={p.id} />{a?.open_conflict && <Badge label="Conflict" tone="red" />}</div></td>
