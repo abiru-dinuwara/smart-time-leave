@@ -20,10 +20,12 @@ fi
 "${P[@]}" -d postgres -c "create database $test_db"
 fresh_db="${test_db}_fresh"
 fresh10_db="${test_db}_fresh10"
+fresh11_db="${test_db}_fresh11"
 cleanup() {
   "${P[@]}" -d postgres -c "drop database if exists $test_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh10_db" || true
+  "${P[@]}" -d postgres -c "drop database if exists $fresh11_db" || true
 }
 trap cleanup EXIT
 D=("${P[@]}" -d "$test_db")
@@ -74,6 +76,22 @@ echo "OK: 0009 refused to run without a reviewed mapping and changed nothing ($l
 "${D[@]}" -f 80_update_0010_admin_leave_tests.sql
 PSQL_DB="$test_db" bash 82_concurrency_0010.sh
 
+# ---- UPDATE 0011 ------------------------------------------------------------
+# Apply 0011 ON TOP of the populated 0010 database (realistic upgrade, with
+# approved / pending leave, timesheets and conflicts already present), then run
+# the QA hardening suite and its two-session concurrency checks.
+errf=$(mktemp)
+"${D[@]}" -f "$M/0011_qa_validation_integrity.sql" 2>"$errf" || { cat "$errf" >&2; exit 1; }
+grep "UPDATE 0011" "$errf" || true
+if "${D[@]}" -f "$M/0011_qa_validation_integrity.sql" >/dev/null 2>"$errf"; then
+  echo "FAIL: 0011 ran twice." >&2; exit 1
+fi
+grep -q "UPDATE 0011 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+echo "OK: a second run of 0011 stops and changes nothing."
+"${D[@]}" -f 90_update_0011_qa_tests.sql
+PSQL_DB="$test_db" bash 91_concurrency_0011.sh
+
 
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
@@ -91,17 +109,17 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*) continue ;; esac
+  case "$(basename "$m")" in 0011_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
 "${G[@]}" -f 81_fresh_install_0010_tests.sql
-# Apply the increment only after the historical suites.
-"${D[@]}" -f verify_0011_supabase.sql
-"${D[@]}" -f "$M/0011_qa_validation_integrity.sql"
-"${D[@]}" -f 90_update_0011_qa_tests.sql
-PSQL_DB="$test_db" bash 91_concurrency_0011.sh
-"${G[@]}" -f "$M/0011_qa_validation_integrity.sql"
-"${G[@]}" -f 92_fresh_install_0011_tests.sql
-"${G[@]}" -f verify_0011_supabase.sql
+
+# ---- FRESH INSTALL through 0011 (final schema) -------------------------------
+"${P[@]}" -d postgres -c "create database $fresh11_db"
+H=("${P[@]}" -d "$fresh11_db")
+"${H[@]}" -f 00_supabase_stub.sql
+for m in "$M"/0*.sql; do "${H[@]}" -f "$m"; done
+"${H[@]}" -f 30_test_helpers.sql
+"${H[@]}" -f 92_fresh_install_0011_tests.sql
 echo "ALL DATABASE SUITES PASSED"

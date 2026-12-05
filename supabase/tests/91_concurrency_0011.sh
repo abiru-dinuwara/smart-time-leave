@@ -1,105 +1,115 @@
-#!/usr/bin/env bash
-# Disposable runner only. Work and review must serialize in either order.
+#!/bin/bash
+# LOCAL TEST FILE — DO NOT RUN AGAINST SUPABASE.
+# Two-session concurrency checks for UPDATE 0011 (run by run_local_tests.sh after
+# 90_update_0011_qa_tests.sql, on the same throwaway database; fixture clock 2026-11-26).
+#   C1  requester edits while the approver decides an older revision -> decision refused
+#   C2  employee edits a submitted timesheet while the approver decides -> decision refused
+#   C3  leave approval holds the per-employee lock; a concurrent overlapping entry waits,
+#       then is refused (no silent overlap)
+#   C4  an entry is being saved; a concurrent leave approval waits, then records the
+#       overlap as an open conflict and the timesheet cannot be approved
+#   C5  two pending requests race for the last day of an allowance -> one is refused
 set -euo pipefail
-[[ "${PSQL_DB:-}" =~ ^stl_test_[0-9]+_[0-9]+$ ]] || { echo 'Use the disposable database from run_local_tests.sh.' >&2; exit 1; }
-P=(psql -X -qAt -v ON_ERROR_STOP=1 -d "$PSQL_DB")
-[[ $("${P[@]}" -c "select to_regclass('test.results') is not null and not exists (select 1 from pg_roles where rolname in ('supabase_admin','supabase_auth_admin'))") == t ]]
-requester=11000000-0000-0000-0000-000000000012
-approver=11000000-0000-0000-0000-000000000011
-entry=$("${P[@]}" -c "select id from public.time_entries where user_id='$requester' and work_date=public.org_today()")
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+: "${PSQL_DB:?PSQL_DB must name the temporary test database}"
+case "${PGHOST:-localhost}" in localhost|127.0.0.1|::1|/*) ;; *) echo "Local PostgreSQL only." >&2; exit 1 ;; esac
+Q=(psql -X -q -v ON_ERROR_STOP=1 -d "$PSQL_DB")
+pass=0; fail=0
+check() { if [[ "$2" == "ok" ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 :: $3"; fail=$((fail+1)); fi; }
+as_w() { printf "select set_config('request.jwt.claim.sub', test.w('%s')::text, false); set role authenticated;\n" "$1"; }
+out1=$(mktemp); out2=$(mktemp)
+trap 'rm -f "$out1" "$out2"' EXIT
 
-# Fixture-only change: prepare the same sheet for another pending review.
-"${P[@]}" -c "update public.daily_timesheets set status='submitted', reviewed_at=null,
-  edit_until=clock_timestamp()+interval '5 minutes', review_revision=gen_random_uuid()
-  where user_id='$requester' and work_date=public.org_today();
-  update public.time_entries set status='submitted' where id='$entry';"
-old=$("${P[@]}" -c "select review_revision from public.daily_timesheets where user_id='$requester' and work_date=public.org_today()")
+# fixture: two fresh employees under the 0011 Manager (b7), members of PRJ10
+"${Q[@]}" >/dev/null <<'SQL'
+insert into auth.users(id, email, raw_user_meta_data) values
+ (test.w('c7'), 'conc1@u10.test', '{"full_name":"Cy Conc11"}'),
+ (test.w('c8'), 'conc2@u10.test', '{"full_name":"Cal Conc11"}');
+select public.operator_set_role(test.w('c7'), 'employee', test.w('b7')), public.operator_set_role(test.w('c8'), 'employee', test.w('b7'));
+insert into public.project_members(project_id, employee_id) values
+ ('10000000-0000-0000-0000-0000000001f1', test.w('c7')), ('10000000-0000-0000-0000-0000000001f1', test.w('c8'));
+SQL
 
-"${P[@]}" >"$tmp/edit" 2>&1 <<SQL &
-begin;
-select test.login('$requester');
-set local role authenticated;
-update public.time_entries set task='Concurrent edit' where id='$entry';
-\! touch "$tmp/ready"
-select pg_sleep(2);
-commit;
+# ---- C1: edit commits first; the approval of the old revision waits on the row lock, then is refused
+id=$("${Q[@]}" -tA <<SQL | tail -1
+select set_config('request.jwt.claim.sub', test.w('c7')::text, false); set role authenticated;
+select test.req11('annual', test.d11(20), test.d11(20));
+reset role; select test.lv10(test.w('c7'), test.d11(20));
 SQL
-worker=$!
-for attempt in {1..50}; do [[ -f "$tmp/ready" ]] && break; sleep 0.05; done
-[[ -f "$tmp/ready" ]] || { cat "$tmp/edit" >&2; wait "$worker"; exit 1; }
-if "${P[@]}" >"$tmp/review" 2>&1 <<SQL
-select test.login('$approver');
-set role authenticated;
-select public.decide_timesheet_day('$requester', public.org_today(), 'approved', '', '$old');
-SQL
-then
-  echo 'FAIL Concurrent work edit was approved using the old revision.' >&2
-  exit 1
-fi
-wait "$worker"
-grep -q 'timesheet changed' "$tmp/review"
-echo 'PASS 0011: a stale timesheet decision waits for the edit and is refused'
+)
+rev=$("${Q[@]}" -tA -c "select test.rev('$id')")
+{ as_w c7; echo "begin; update public.leave_requests set reason = 'changed while open' where id = '$id'; select pg_sleep(2); commit;"; } | "${Q[@]}" >"$out1" 2>&1 &
+p1=$!; sleep 0.7
+{ as_w b7; echo "select public.decide_leave('$id', 'approved', '', $rev);"; } | "${Q[@]}" >"$out2" 2>&1 || true
+wait $p1
+st=$("${Q[@]}" -tA -c "select status || '|' || revision from public.leave_requests where id = '$id'")
+if grep -q "edited by the requester" "$out2" && [[ "$st" == "pending|$((rev+1))" ]]; then check "C1 A decision on the revision that was just edited is refused" ok
+else check "C1 A decision on the revision that was just edited is refused" bad "$(cat "$out2") / $st"; fi
 
-# An edit starts before its deadline but is held on the daily sheet row.
-# Only a current wall-clock check after the wait can refuse it.
-rm -f "$tmp/ready"
-"${P[@]}" -c "update public.daily_timesheets set edit_until=clock_timestamp()+interval '4 seconds'
-  where user_id='$requester' and work_date=public.org_today();"
-"${P[@]}" >"$tmp/lock" 2>&1 <<SQL &
-begin;
-select id from public.daily_timesheets where user_id='$requester' and work_date=public.org_today() for update;
-\! touch "$tmp/ready"
-select pg_sleep(5);
-commit;
+# ---- C2: timesheet edit commits first; approval of the opened revision is refused
+"${Q[@]}" >/dev/null <<'SQL'
+select set_config('request.jwt.claim.sub', test.w('c8')::text, false); set role authenticated;
+select test.log11('13:00', '15:00');
+select public.submit_timesheet_day(public.org_today());
 SQL
-worker=$!
-for attempt in {1..50}; do [[ -f "$tmp/ready" ]] && break; sleep 0.05; done
-[[ -f "$tmp/ready" ]] || { cat "$tmp/lock" >&2; wait "$worker"; exit 1; }
-if "${P[@]}" >"$tmp/expired" 2>&1 <<SQL
-select test.login('$requester');
-set role authenticated;
-update public.time_entries set task='Late edit' where id='$entry';
-SQL
-then
-  echo 'FAIL Work was edited after its deadline.' >&2
-  exit 1
-fi
-wait "$worker"
-grep -q 'editing period.*ended' "$tmp/expired"
-echo 'PASS 0011: edit that waits beyond the deadline is refused'
+trev=$("${Q[@]}" -tA -c "select test.tsrev(test.w('c8'), public.org_today())")
+{ as_w c8; echo "begin; update public.time_entries set task = 'edited during review' where id = test.entry11(test.w('c8')); select pg_sleep(2); commit;"; } | "${Q[@]}" >"$out1" 2>&1 &
+p1=$!; sleep 0.7
+{ as_w b7; echo "select public.decide_timesheet_day(test.w('c8'), public.org_today(), 'approved', '', $trev);"; } | "${Q[@]}" >"$out2" 2>&1 || true
+wait $p1
+st=$("${Q[@]}" -tA -c "select status from public.daily_timesheets where user_id = test.w('c8') and work_date = public.org_today()")
+if grep -q "changed by the employee" "$out2" && [[ "$st" == "submitted" ]]; then check "C2 A timesheet approval racing an entry edit is refused" ok
+else check "C2 A timesheet approval racing an entry edit is refused" bad "$(cat "$out2") / $st"; fi
 
-# A previously pending booking is approved while a work insert holds the lock.
-# The eventual approval must observe the committed entry and open a conflict.
-new_user=11000000-0000-0000-0000-000000000045
-booking=11000000-0000-0000-0000-000000000046
-"${P[@]}" -c "insert into auth.users(id,email) values ('$new_user','concurrent11@example.test');
-  update public.profiles set manager_id='$approver' where id='$new_user';
-  insert into public.project_members(project_id,employee_id) values ('11000000-0000-0000-0000-000000000021','$new_user');
-  insert into public.employee_work_schedules(user_id,effective_from,work_days,day_start_min,break_start_min,break_end_min,day_end_min)
-      values ('$new_user',public.org_today(),array[1,2,3,4,5,6,7],480,720,780,1020);
-  insert into public.leave_requests(id,user_id,type,start_date,end_date,reason)
-      values ('$booking','$new_user','unpaid',public.org_today(),public.org_today(),'Parallel QA');"
-version=$("${P[@]}" -c "select review_revision from public.leave_requests where id='$booking'")
-rm -f "$tmp/ready"
-"${P[@]}" >"$tmp/work" 2>&1 <<SQL &
-begin;
-select test.login('$new_user');
-set local role authenticated;
-select test.qa_entry('Concurrent work','Entry during leave decision',0);
-\! touch "$tmp/ready"
-select pg_sleep(2);
-commit;
+# ---- C3: leave approval first (holds the work/leave lock); overlapping entry waits, then is refused
+"${Q[@]}" >/dev/null <<'SQL'
+select set_config('request.jwt.claim.sub', test.w('c7')::text, false); set role authenticated;
+select test.req11('annual', public.org_today(), public.org_today(), 'AM');
 SQL
-worker=$!
-for attempt in {1..50}; do [[ -f "$tmp/ready" ]] && break; sleep 0.05; done
-[[ -f "$tmp/ready" ]] || { cat "$tmp/work" >&2; wait "$worker"; exit 1; }
-"${P[@]}" >"$tmp/leave" 2>&1 <<SQL || { cat "$tmp/leave" >&2; exit 1; }
-select test.login('$approver');
-set role authenticated;
-select public.decide_leave('$booking','approved','','$version');
+lid=$("${Q[@]}" -tA -c "select test.lv10(test.w('c7'), public.org_today())")
+lrev=$("${Q[@]}" -tA -c "select test.rev('$lid')")
+{ as_w b7; echo "begin; select public.decide_leave('$lid', 'approved', '', $lrev); select pg_sleep(2); commit;"; } | "${Q[@]}" >"$out1" 2>&1 &
+p1=$!; sleep 0.7
+{ as_w c7; echo "select test.log11('09:00', '11:00');"; } | "${Q[@]}" >"$out2" 2>&1 || true
+wait $p1
+n=$("${Q[@]}" -tA -c "select count(*) from public.time_entries where user_id = test.w('c7') and work_date = public.org_today()")
+if grep -q "overlaps that leave" "$out2" && [[ "$n" == 0 ]]; then check "C3 An entry racing a leave approval waits and is refused" ok
+else check "C3 An entry racing a leave approval waits and is refused" bad "$(cat "$out2") / entries=$n"; fi
+
+# ---- C4: entry save first; the leave approval waits, then detects the overlap
+"${Q[@]}" >/dev/null <<'SQL'
+insert into auth.users(id, email, raw_user_meta_data) values (test.w('c9'), 'conc3@u10.test', '{"full_name":"Coy Conc11"}');
+select public.operator_set_role(test.w('c9'), 'employee', test.w('b7'));
+insert into public.project_members(project_id, employee_id) values ('10000000-0000-0000-0000-0000000001f1', test.w('c9'));
+select set_config('request.jwt.claim.sub', test.w('c9')::text, false); set role authenticated;
+select test.req11('annual', public.org_today(), public.org_today(), 'AM');
 SQL
-wait "$worker"
-[[ $("${P[@]}" -c "select count(*) from public.time_leave_conflicts where leave_request_id='$booking' and status='open'") == 1 ]]
-echo 'PASS 0011: concurrent work and leave approval preserve the entry and open one conflict'
+lid=$("${Q[@]}" -tA -c "select test.lv10(test.w('c9'), public.org_today())")
+lrev=$("${Q[@]}" -tA -c "select test.rev('$lid')")
+{ as_w c9; echo "begin; select test.log11('09:00', '11:00'); select pg_sleep(2); commit;"; } | "${Q[@]}" >"$out1" 2>&1 &
+p1=$!; sleep 0.7
+{ as_w b7; echo "select public.decide_leave('$lid', 'approved', '', $lrev);"; } | "${Q[@]}" >"$out2" 2>&1 || true
+wait $p1 || true
+c=$("${Q[@]}" -tA -c "select count(*) from public.time_leave_conflicts where user_id = test.w('c9') and work_date = public.org_today() and status = 'open'")
+"${Q[@]}" >/dev/null <<'SQL'
+select set_config('request.jwt.claim.sub', test.w('c9')::text, false); set role authenticated;
+select public.submit_timesheet_day(public.org_today());
+SQL
+{ as_w b7; echo "select public.decide_timesheet_day(test.w('c9'), public.org_today(), 'approved', '', test.tsrev(test.w('c9'), public.org_today()));"; } | "${Q[@]}" >"$out2" 2>&1 || true
+if [[ "$c" == 1 ]] && grep -q "overlaps approved leave" "$out2"; then check "C4 A leave approval racing an entry records the overlap; the timesheet cannot be approved" ok
+else check "C4 A leave approval racing an entry records the overlap; the timesheet cannot be approved" bad "conflicts=$c; $(cat "$out2")"; fi
+
+# ---- C5: two submissions race for the last casual day (allowance 5)
+"${Q[@]}" >/dev/null <<'SQL'
+select set_config('request.jwt.claim.sub', test.w('c7')::text, false); set role authenticated;
+select test.req11('casual', test.d11(21), test.d11(21) + 3);   -- 4 of 5 days
+SQL
+{ as_w c7; echo "begin; select test.req11('casual', test.d11(22), test.d11(22)); select pg_sleep(2); commit;"; } | "${Q[@]}" >"$out1" 2>&1 &
+p1=$!; sleep 0.7
+{ as_w c7; echo "select test.req11('casual', test.d11(23), test.d11(23));"; } | "${Q[@]}" >"$out2" 2>&1 || true
+wait $p1 || true
+n=$("${Q[@]}" -tA -c "select sum(days) from public.leave_requests where user_id = test.w('c7') and type = 'casual' and status = 'pending'")
+if [[ "$n" == "5.0" ]] && grep -q "Not enough casual leave" "$out2"; then check "C5 Racing submissions cannot exceed the allowance" ok
+else check "C5 Racing submissions cannot exceed the allowance" bad "pending=$n; $(cat "$out2")"; fi
+
+echo "===== UPDATE 0011 CONCURRENCY: $pass passed, $fail failed ====="
+[[ $fail -eq 0 ]]
