@@ -7,7 +7,8 @@ import { back } from '@/lib/flash'
 import { isIsoDate } from '@/lib/dates'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-const num = (v: string) => (v === '' ? 0 : Number(v))
+/** Hours: a blank box is an error, never a silent 0 (PRJ-05, update 0011). "0" is a real value. */
+const hours = (v: string) => (v === '' ? NaN : Number(v))
 
 export async function createProject(formData: FormData) {
   const { supabase, profile } = await requireRole('pm')
@@ -15,16 +16,17 @@ export async function createProject(formData: FormData) {
   const name = text(formData, 'name')
   const start = text(formData, 'start_date')
   const deadline = text(formData, 'deadline')
-  const planned = num(text(formData, 'planned_hours'))
-  const prior = num(text(formData, 'prior_hours'))
+  const planned = hours(text(formData, 'planned_hours'))
+  const prior = hours(text(formData, 'prior_hours'))
+  const description = text(formData, 'description')
 
   if (!/^[A-Z0-9_-]{2,10}$/.test(code)) back('/projects', 'error', 'The code must be 2–10 letters or numbers, e.g. WEB.')
-  if (!name || name.length > 120) back('/projects', 'error', 'Enter a project name of at most 120 characters.')
-  const description = text(formData, 'description')
-  if (description.length > 1000) back('/projects', 'error', 'Keep the project description to 1000 characters or fewer.')
+  if (!name) back('/projects', 'error', 'Enter a project name.')
+  if (name.length > 120) back('/projects', 'error', `The project name must be 120 characters or fewer (${name.length} entered). Nothing was saved.`)
+  if (description.length > 1000) back('/projects', 'error', `The description must be 1,000 characters or fewer (${description.length} entered). Nothing was saved.`)
   if ((start && !isIsoDate(start)) || (deadline && !isIsoDate(deadline))) back('/projects', 'error', 'Check the dates.')
   if (start && deadline && deadline < start) back('/projects', 'error', 'The deadline cannot be before the start date.')
-  if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects', 'error', 'Hours must be zero or more.')
+  if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects', 'error', 'Enter planned hours and earlier hours as numbers (0 or more). Nothing was saved.')
 
   // Project managers create and own their own projects (the database enforces pm_id = you).
   const pm_id = profile.id
@@ -53,8 +55,9 @@ export async function setProjectStatus(formData: FormData) {
   const id = text(formData, 'id')
   const ret = text(formData, 'return') === 'detail' ? `/projects/${id}` : '/projects'
   if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
+  // PRJ-06 / BUG-FM-04: only the two real statuses; anything else is refused, not mapped to "active"
   const status = text(formData, 'status')
-  if (status !== 'active' && status !== 'archived') back(ret, 'error', 'Choose a valid project status.')
+  if (status !== 'archived' && status !== 'active') back(ret, 'error', 'Invalid project status. Nothing was changed.')
   const { data, error } = await supabase.from('projects').update({ status }).eq('id', id).select('id')
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it.')

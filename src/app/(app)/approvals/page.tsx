@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { requireApprover } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
-import { Badge, Empty, Flash, KV, Notice, PageHead, Person, Tabs, Tag, one, type SP } from '@/components/ui'
+import { TableScroll, Badge, Empty, Flash, KV, Notice, PageHead, Person, Tabs, Tag, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import { entryMinutes, fmtDateLong, fmtDateTime, fmtMinutes, fmtRange, fmtTime, hhmm, n1 } from '@/lib/dates'
@@ -11,9 +12,11 @@ import DecisionControls from './DecisionControls'
 
 export const metadata = { title: 'Approvals' }
 
-type Ent = Pick<TimeEntry, 'id' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min'> & {
+type Ent = Pick<TimeEntry, 'id' | 'user_id' | 'work_date' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min'> & {
   project: { code: string; name: string } | null
 }
+/** The current content + server-generated revision of a pending leave request (read together). */
+type LeaveRev = { id: string; revision: number; type: LeaveType; start_date: string; end_date: string; half: 'none' | 'AM' | 'PM'; days: number; reason: string; status: string }
 type Who = { full_name: string; role: StoredRole; position: string | null; department: string | null }
 type Cx = {
   id: string
@@ -46,6 +49,18 @@ function sub(role: AppRole) {
     : role === 'chro'
       ? 'Requests from the Managers and HR staff assigned to you. Your own requests go to your assigned CEO.'
       : 'Requests from the Employees, Team Leaders and Project Managers assigned to you. Your own requests go to your assigned CHRO.'
+}
+
+function QueueItem({ label, open, summary, children }: { label: string; open: boolean; summary: ReactNode; children: ReactNode }) {
+  return (
+    <details className="appr" open={open} aria-label={label}>
+      <summary className="appr-head">
+        <span className="appr-heading">{summary}</span>
+        <Icon name="right" size={16} />
+      </summary>
+      <div className="appr-body">{children}</div>
+    </details>
+  )
 }
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: SP }) {
@@ -82,29 +97,51 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   ])
   const cancellations = cxRaw.filter((_, i) => Boolean(cxOk[i].data))
   const conflicts = cfRaw.filter((_, i) => Boolean(cfOk[i].data))
+  const conflictDays = new Set(cfRaw.map((c) => `${c.user_id}|${c.work_date}`))
 
-  const reviewRes = tab === 'timesheets' && sheets.length
-    ? await supabase.rpc('timesheet_review_content', { p_sheets: sheets.map((s) => s.request_id) })
-    : { data: [], error: null }
-  const review = new Map(((reviewRes.data ?? []) as { request_id: string; review_revision: string; entries: Ent[] }[])
-    .map((r) => [r.request_id, r]))
-  const leaveRes = tab === 'leave' && leave.length
-    ? await supabase.from('leave_requests')
-        .select('id, review_revision, type, start_date, end_date, half, days, reason, last_submitted_at')
-        .eq('status', 'pending').in('id', leave.map((r) => r.request_id))
-    : { data: [], error: null }
-  const leaveVersions = new Map((leaveRes.data ?? []).map((r) => [r.id, r]))
-  const actionsFailed = [...cxOk, ...cfOk].some((r) => 'error' in r && Boolean(r.error))
-  if (error || cxRes.error || cfRes.error || reviewRes.error || leaveRes.error || actionsFailed) {
-    throw new Error('Approvals could not be loaded.')
+  // Leave: the content shown and the revision submitted with a decision come from the SAME
+  // row read, so the approver always decides exactly the version on screen (update 0011).
+  const leaveRev = new Map<string, LeaveRev>()
+  let revError: string | null = null
+  if (tab === 'leave' && leave.length) {
+    const { data, error: e } = await supabase
+      .from('leave_requests')
+      .select('id, revision, type, start_date, end_date, half, days, reason, status')
+      .in('id', leave.map((r) => r.request_id))
+    if (e) revError = e.message
+    for (const l of (data ?? []) as LeaveRev[]) leaveRev.set(l.id, l)
   }
-  const leaveRevision = (r: ApprovalRecord) => {
-    const v = leaveVersions.get(r.request_id)
-    if (v && v.type === r.leave_type && v.start_date === r.start_date && v.end_date === r.end_date
-      && v.half === r.half && Number(v.days) === Number(r.days) && v.reason === r.reason
-      && v.last_submitted_at === r.last_submitted_at) return v.review_revision as string
-    return null
+
+  // Timesheets: the revision is read BEFORE the entries. If the employee edits in between,
+  // the approver sees the newer entries with the older revision and the decision is refused —
+  // never the other way round.
+  const sheetRev = new Map<string, number>()
+  if (tab === 'timesheets' && sheets.length) {
+    const { data, error: e } = await supabase
+      .from('daily_timesheets')
+      .select('user_id, work_date, revision')
+      .in('user_id', [...new Set(sheets.map((s) => s.owner_id))])
+      .in('work_date', [...new Set(sheets.map((s) => s.work_date as string))])
+    if (e) revError = e.message
+    for (const t of (data ?? []) as { user_id: string; work_date: string; revision: number }[]) sheetRev.set(`${t.user_id}|${t.work_date}`, t.revision)
   }
+
+  // One query for all entries of the timesheets shown (no per-card queries).
+  let entries: Ent[] = []
+  let entriesError: string | null = null
+  if (tab === 'timesheets' && sheets.length) {
+    const users = [...new Set(sheets.map((s) => s.owner_id))]
+    const dates = [...new Set(sheets.map((s) => s.work_date as string))]
+    const { data, error: entErr } = await supabase
+      .from('time_entries')
+      .select('id, user_id, work_date, task, description, start_time, end_time, break_min, project:projects(code,name)')
+      .in('user_id', users)
+      .in('work_date', dates)
+      .order('start_time')
+    if (entErr) entriesError = entErr.message
+    entries = (data ?? []) as unknown as Ent[]
+  }
+  const entriesOf = (r: ApprovalRecord) => entries.filter((e) => e.user_id === r.owner_id && e.work_date === r.work_date)
   const now = Date.now()
 
   return (
@@ -114,6 +151,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
       {error && <Notice kind="bad">Approvals could not be loaded: {error}</Notice>}
+      {revError && <Notice kind="bad">The current version of these requests could not be loaded ({revError}). Decisions are disabled until the page loads correctly — refresh to try again.</Notice>}
+      {entriesError && <Notice kind="bad">The time entries could not be loaded ({entriesError}). Timesheets cannot be decided until they load — refresh to try again.</Notice>}
 
       <Tabs
         current={tab}
@@ -130,35 +169,49 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         (leave.length === 0 ? (
           <section className="card"><Empty title="You're all caught up" icon="check">New leave requests that need your decision will appear here.</Empty></section>
         ) : (
-          <div className="stack">
+          <div className="card flush approval-queue">
             {leave.map((r) => {
-              const revision = leaveRevision(r)
+              const cur = leaveRev.get(r.request_id)
+              const type = cur?.type ?? r.leave_type
+              const half = cur?.half ?? r.half
               return (
-              <section className="card appr" key={r.request_id} aria-label={`Leave request from ${r.owner_name}`}>
-                <div className="appr-head">
-                  <Person name={r.owner_name} sub={[r.owner_position ?? roleLabel(r.owner_role), r.owner_department].filter(Boolean).join(' · ')} />
-                  <div className="row"><RouteTag r={r} /><Badge label="Pending" tone="amber" /></div>
-                </div>
-                <KV
-                  items={[
-                    ['Leave type', r.leave_type ? LEAVE_LABEL[r.leave_type] : '—'],
-                    ['Dates', <>{fmtRange(r.start_date as string, r.end_date as string)}{r.half && r.half !== 'none' ? ` (${r.half === 'AM' ? 'morning' : 'afternoon'})` : ''}</>],
-                    ['Working days', n1(Number(r.days ?? 0))],
-                    ['Reason', r.reason || <span className="muted">—</span>],
-                    ['Submitted', r.last_submitted_at && r.last_submitted_at !== r.submitted_at
-                      ? <>{fmtDateTime(r.last_submitted_at, org.timezone)} <span className="muted xs">(resubmitted)</span></>
-                      : r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : '—'],
-                  ]}
-                />
-                {revision ? (
-                  <form action={decideLeave} className="decide">
-                    <input type="hidden" name="id" value={r.request_id} />
-                    <input type="hidden" name="revision" value={revision} />
-                    <DecisionControls uid={r.request_id} what="leave request" who={r.owner_name} />
-                  </form>
-                ) : <Notice kind="warn">This request changed. Refresh before reviewing it.</Notice>}
-              </section>
-            )})}
+                <QueueItem
+                  key={r.request_id}
+                  label={`Leave request from ${r.owner_name}`}
+                  open={leave.length === 1}
+                  summary={
+                    <>
+                      <Person name={r.owner_name} sub={[r.owner_position ?? roleLabel(r.owner_role), r.owner_department].filter(Boolean).join(' · ')} />
+                      <span className="appr-request-facts">
+                        <strong>{type ? LEAVE_LABEL[type] : '—'}</strong>
+                        <span className="muted xs">{fmtRange((cur?.start_date ?? r.start_date) as string, (cur?.end_date ?? r.end_date) as string)}{half && half !== 'none' ? ` (${half === 'AM' ? 'morning' : 'afternoon'})` : ''}</span>
+                      </span>
+                      <span className="row appr-status"><RouteTag r={r} /><Badge label="Pending" tone="amber" /></span>
+                    </>
+                  }
+                >
+                  <KV
+                    items={[
+                      ['Working days', <>{n1(Number(cur?.days ?? r.days ?? 0))} <span className="muted xs">(the requester&apos;s working schedule and holidays)</span></>],
+                      ['Reason', (cur?.reason ?? r.reason) || <span className="muted">—</span>],
+                      ['Submitted', r.last_submitted_at && r.last_submitted_at !== r.submitted_at
+                        ? <>{fmtDateTime(r.last_submitted_at, org.timezone)} <span className="muted xs">(resubmitted)</span></>
+                        : r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : '—'],
+                    ]}
+                  />
+                  {cur && cur.status === 'pending' ? (
+                    <form action={decideLeave} className="decide">
+                      <input type="hidden" name="id" value={r.request_id} />
+                      {/* the version on screen: a decision is refused if the requester edited it since (update 0011) */}
+                      <input type="hidden" name="revision" value={cur.revision} />
+                      <DecisionControls uid={r.request_id} what="leave request" who={r.owner_name} />
+                    </form>
+                  ) : (
+                    <Notice kind="info">This request changed while the page was loading. Refresh to review the current version.</Notice>
+                  )}
+                </QueueItem>
+              )
+            })}
           </div>
         ))}
 
@@ -166,28 +219,33 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         (sheets.length === 0 ? (
           <section className="card"><Empty title="No timesheets waiting" icon="check">Submitted daily timesheets that need your review will appear here.</Empty></section>
         ) : (
-          <div className="stack">
+          <div className="card flush approval-queue">
             {sheets.map((r) => {
-              const snapshot = review.get(r.request_id)
-              const list = snapshot?.entries ?? []
+              const list = entriesOf(r)
               const total = list.reduce((s, e) => s + entryMinutes(e), 0)
               const stillEditable = !!r.edit_until && new Date(r.edit_until).getTime() > now
               return (
-                <section className="card appr" key={r.request_id} aria-label={`Timesheet from ${r.owner_name} for ${r.work_date}`}>
-                  <div className="appr-head">
-                    <Person name={r.owner_name} sub={fmtDateLong(r.work_date as string)} />
-                    <div className="row">
-                      <RouteTag r={r} />
+                <QueueItem
+                  key={r.request_id}
+                  label={`Timesheet from ${r.owner_name} for ${r.work_date}`}
+                  open={sheets.length === 1}
+                  summary={
+                    <>
+                      <Person name={r.owner_name} sub={fmtDateLong(r.work_date as string)} />
                       <span className="hours">{fmtMinutes(total)}</span>
-                      <Badge label={r.resubmissions > 0 ? 'Resubmitted' : 'Pending'} tone="amber" />
-                    </div>
-                  </div>
+                      <span className="row appr-status">
+                        <RouteTag r={r} />
+                        <Badge label={r.resubmissions > 0 ? 'Resubmitted' : 'Pending'} tone="amber" />
+                      </span>
+                    </>
+                  }
+                >
                   <p className="muted sm">
                     Submitted {r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : '—'}
                     {r.resubmissions > 0 && r.last_submitted_at ? ` · resubmitted ${fmtDateTime(r.last_submitted_at, org.timezone)}` : ''}
                     {stillEditable && r.edit_until ? ` · the requester can still edit until ${fmtTime(r.edit_until, org.timezone)} (your decision ends that)` : ''}
                   </p>
-                  <div className="tw bordered">
+                  <TableScroll label="Time entries" bordered>
                     <table>
                       <caption className="sr">Time entries</caption>
                       <thead>
@@ -204,14 +262,21 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                         ))}
                       </tbody>
                     </table>
-                  </div>
-                  {snapshot && list.length ? <form action={decideTimesheet} className="decide">
-                    <input type="hidden" name="user" value={r.owner_id} />
-                    <input type="hidden" name="date" value={r.work_date as string} />
-                    <input type="hidden" name="revision" value={snapshot.review_revision} />
-                    <DecisionControls uid={r.request_id} what="timesheet" who={r.owner_name} />
-                  </form> : <Notice kind="warn">This timesheet changed. Refresh before reviewing it.</Notice>}
-                </section>
+                  </TableScroll>
+                  {conflictDays.has(`${r.owner_id}|${r.work_date}`) && (
+                    <Notice kind="bad">Some of this work overlaps approved leave. It cannot be approved until the conflict is resolved (Conflicts tab) — or use Request changes so the employee can correct the entries.</Notice>
+                  )}
+                  {sheetRev.has(`${r.owner_id}|${r.work_date}`) && !entriesError ? (
+                    <form action={decideTimesheet} className="decide">
+                      <input type="hidden" name="user" value={r.owner_id} />
+                      <input type="hidden" name="date" value={r.work_date as string} />
+                      <input type="hidden" name="revision" value={sheetRev.get(`${r.owner_id}|${r.work_date}`)} />
+                      <DecisionControls uid={r.request_id} what="timesheet" who={r.owner_name} />
+                    </form>
+                  ) : (
+                    <Notice kind="info">The current version of this timesheet could not be loaded. Refresh to review it.</Notice>
+                  )}
+                </QueueItem>
               )
             })}
           </div>
@@ -221,16 +286,24 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         (cancellations.length === 0 ? (
           <section className="card"><Empty title="No cancellation requests" icon="check">Requests to cancel already-approved leave will appear here.</Empty></section>
         ) : (
-          <div className="stack">
+          <div className="card flush approval-queue">
             {cancellations.map((c) => (
-              <section className="card appr" key={c.id} aria-label={`Cancellation request from ${c.requester?.full_name ?? 'employee'}`}>
-                <div className="appr-head">
-                  <Person name={c.requester?.full_name ?? '—'} sub={[c.requester?.position ?? (c.requester ? roleLabel(c.requester.role) : ''), c.requester?.department].filter(Boolean).join(' · ')} />
-                  <Badge label="Cancellation requested" tone="amber" />
-                </div>
+              <QueueItem
+                key={c.id}
+                label={`Cancellation request from ${c.requester?.full_name ?? 'employee'}`}
+                open={cancellations.length === 1}
+                summary={
+                  <>
+                    <Person name={c.requester?.full_name ?? '—'} sub={[c.requester?.position ?? (c.requester ? roleLabel(c.requester.role) : ''), c.requester?.department].filter(Boolean).join(' · ')} />
+                    <span className="appr-request-facts">
+                      {c.leave ? <><strong>{LEAVE_LABEL[c.leave.type]}</strong><span className="muted xs">{fmtRange(c.leave.start_date, c.leave.end_date)}{c.leave.half !== 'none' ? ` (${c.leave.half === 'AM' ? 'morning' : 'afternoon'})` : ''}</span></> : '—'}
+                    </span>
+                    <span className="appr-status"><Badge label="Cancellation requested" tone="amber" /></span>
+                  </>
+                }
+              >
                 <KV
                   items={[
-                    ['Approved leave', c.leave ? <>{LEAVE_LABEL[c.leave.type]} · {fmtRange(c.leave.start_date, c.leave.end_date)}{c.leave.half !== 'none' ? ` (${c.leave.half === 'AM' ? 'morning' : 'afternoon'})` : ''}</> : '—'],
                     ['Reason for cancelling', c.request_reason || <span className="muted">—</span>],
                     ['Requested', fmtDateTime(c.created_at, org.timezone)],
                   ]}
@@ -239,14 +312,15 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                   <input type="hidden" name="id" value={c.id} />
                   <div className="fld">
                     <label htmlFor={`cxn-${c.id}`}>Decision comment</label>
-                    <textarea id={`cxn-${c.id}`} name="note" rows={2} maxLength={500} placeholder="Required when refusing. The employee will see this." />
+                    <textarea id={`cxn-${c.id}`} name="note" rows={2} maxLength={500} aria-describedby={`cxn-${c.id}-hint`} />
+                    <span className="hint" id={`cxn-${c.id}-hint`}>Required when refusing. The employee will see this.</span>
                   </div>
                   <div className="row decide-row">
                     <ConfirmButton name="decision" value="approved" className="btn success" title="Approve this cancellation?" message={<p>The approved leave for {c.requester?.full_name ?? 'this employee'} will be cancelled and its balance and absence records released. This is recorded in the leave history.</p>} confirmLabel="Approve cancellation">Approve cancellation</ConfirmButton>
                     <ConfirmButton name="decision" value="rejected" className="btn danger" confirmClassName="btn danger-solid" title="Refuse this cancellation?" message={<p>The leave stays approved. Your comment is sent to {c.requester?.full_name ?? 'the employee'}.</p>} confirmLabel="Refuse" requireField="note" requireMessage="Add a comment explaining why.">Refuse</ConfirmButton>
                   </div>
                 </form>
-              </section>
+              </QueueItem>
             ))}
           </div>
         ))}
@@ -255,28 +329,34 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         (conflicts.length === 0 ? (
           <section className="card"><Empty title="No open conflicts" icon="check">When someone has logged work on a day they also have approved leave, it appears here for you to resolve.</Empty></section>
         ) : (
-          <div className="stack">
+          <div className="card flush approval-queue">
             {conflicts.map((c) => (
-              <section className="card appr" key={c.id} aria-label={`Conflict for ${c.owner?.full_name ?? 'employee'} on ${c.work_date}`}>
-                <div className="appr-head">
-                  <Person name={c.owner?.full_name ?? '—'} sub={[c.owner?.position ?? (c.owner ? roleLabel(c.owner.role) : ''), c.owner?.department].filter(Boolean).join(' · ')} />
-                  <Badge label="Work/leave conflict" tone="red" />
-                </div>
+              <QueueItem
+                key={c.id}
+                label={`Conflict for ${c.owner?.full_name ?? 'employee'} on ${c.work_date}`}
+                open={conflicts.length === 1}
+                summary={
+                  <>
+                    <Person name={c.owner?.full_name ?? '—'} sub={[c.owner?.position ?? (c.owner ? roleLabel(c.owner.role) : ''), c.owner?.department].filter(Boolean).join(' · ')} />
+                    <span className="appr-request-facts">{fmtDateLong(c.work_date)}</span>
+                    <span className="appr-status"><Badge label="Work/leave conflict" tone="red" /></span>
+                  </>
+                }
+              >
                 <KV
                   items={[
-                    ['Day', fmtDateLong(c.work_date)],
                     ['Approved leave', c.leave ? <>{LEAVE_LABEL[c.leave.type]} · {fmtRange(c.leave.start_date, c.leave.end_date)}</> : '—'],
                   ]}
                 />
-                <Notice kind="info">The employee logged work on a day they also have approved leave. Their logged time and the leave are both kept — decide how this stands, then record it below. Nothing the employee submitted is deleted.</Notice>
+                <Notice kind="info">The employee logged work during approved leave. Nothing is deleted. Either ask the employee to correct the timesheet (Request changes on the timesheet) and then mark it corrected, or record an explicit exception with &ldquo;Accept as-is&rdquo;. &ldquo;Corrected&rdquo; is only accepted once the logged work no longer overlaps the leave.</Notice>
                 <form action={resolveConflict} className="decide">
                   <input type="hidden" name="id" value={c.id} />
                   <div className="fld">
                     <label htmlFor={`cfa-${c.id}`}>How was this resolved?</label>
                     <select id={`cfa-${c.id}`} name="action" defaultValue="accepted">
-                      <option value="accepted">Accept as-is (the logged work stands alongside the leave)</option>
-                      <option value="timesheet_corrected">The timesheet was corrected offline</option>
-                      <option value="other">Other (explain below)</option>
+                      <option value="accepted">Accept as-is — explicit exception (the logged work stands alongside the leave)</option>
+                      <option value="timesheet_corrected">The timesheet has been corrected (checked: no overlap remains)</option>
+                      <option value="other">Other — the overlap no longer exists (explain below)</option>
                     </select>
                   </div>
                   <div className="fld">
@@ -287,7 +367,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                     <ConfirmButton name="_" value="go" className="btn success" title="Mark this conflict resolved?" message={<p>This records how the conflict was handled and notifies {c.owner?.full_name ?? 'the employee'}. It does not delete any time entry or leave.</p>} confirmLabel="Mark resolved" requireField="note" requireMessage="Add a resolution note first.">Mark resolved</ConfirmButton>
                   </div>
                 </form>
-              </section>
+              </QueueItem>
             ))}
           </div>
         ))}

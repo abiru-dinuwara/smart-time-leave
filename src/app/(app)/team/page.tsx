@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { requireContext } from '@/lib/auth'
-import { Avatar, Badge, Empty, PageHead, Stat } from '@/components/ui'
+import { TableScroll, Avatar, Badge, Empty, Notice, PageHead, Stat } from '@/components/ui'
 import { fmtMinutes, fmtRange, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
 
@@ -15,30 +15,25 @@ export default async function TeamPage() {
 
   let q = supabase.from('profiles').select('id, full_name, position, role, department, manager_id, tracks_time').eq('active', true).order('full_name')
   if (isManager) q = q.eq('manager_id', profile.id)
-  const { data, error } = await q
-  if (error) throw new Error('Team members could not be loaded.')
+  const { data } = await q
   // CEO and System Administrator have no personal timesheet or leave: never counted in availability.
   const people = ((data ?? []) as Pick<Profile, 'id' | 'full_name' | 'position' | 'role' | 'department' | 'manager_id' | 'tracks_time'>[])
+    // availability is about leave and schedules, not time tracking: people who do not
+    // track time still take leave and are shown (BUG-DB-05)
     .filter((p) => hasPersonalWorkflow(p.role))
   const ids = people.map((p) => p.id)
 
-  const [leaveRes, availabilityRes] = await Promise.all([
+  const [{ data: lv, error: lvErr }, { data: avData, error: avErr }] = await Promise.all([
     ids.length
       ? supabase.from('leave_requests').select('user_id, type, start_date, end_date, status').in('user_id', ids).in('status', ['approved', 'pending']).gte('end_date', today).order('start_date')
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
     supabase.rpc('team_availability', { p_date: today }),
   ])
-  if (('error' in leaveRes && leaveRes.error) || availabilityRes.error) throw new Error('Team availability could not be loaded.')
-  const leaves = (leaveRes.data ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
-  const avail = new Map(((availabilityRes.data ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
+  const leaves = (lv ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
+  const avail = new Map(((avData ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
   const out = (id: string) => leaves.find((l) => l.user_id === id && l.status === 'approved' && l.start_date <= today && today <= l.end_date)
   const next = (id: string) => leaves.find((l) => l.user_id === id && l.start_date > today)
-  const managerIds = [...new Set(people.flatMap((p) => p.manager_id ? [p.manager_id] : []))]
-  const managerRes = managerIds.length && !isManager
-    ? await supabase.from('profiles').select('id, full_name').in('id', managerIds)
-    : { data: [], error: null }
-  if (managerRes.error) throw new Error('Assigned approvers could not be loaded.')
-  const names = new Map((managerRes.data ?? []).map((p) => [p.id, p.full_name]))
+  const names = new Map(people.map((p) => [p.id, p.full_name]))
   const manager = (p: Pick<Profile, 'manager_id'>) => (p.manager_id ? names.get(p.manager_id) ?? '—' : '—')
   const awayCount = people.filter((p) => avail.get(p.id)?.full_leave).length
   const partialCount = people.filter((p) => { const a = avail.get(p.id); return a && !a.full_leave && (a.am_leave || a.pm_leave) }).length
@@ -59,6 +54,7 @@ export default async function TeamPage() {
   return (
     <>
       <PageHead title={isManager ? 'Team Availability' : 'Employee Overview'} sub={isManager ? 'The people who report to you, measured against their working schedules.' : 'Everyone in the company, measured against their working schedules.'} />
+      {(lvErr || avErr) && <Notice kind="bad">Some availability information could not be loaded. The figures below may be incomplete — refresh to try again.</Notice>}
       <div className="stats">
         <Stat label="People" value={people.length} />
         <Stat label="Away today" value={awayCount} sub={partialCount ? `plus ${partialCount} on a half-day` : 'on approved leave'} />
@@ -67,9 +63,9 @@ export default async function TeamPage() {
       </div>
       <div className="card flush">
         {people.length === 0 ? (
-          <Empty title="No one to show yet">{isManager ? 'People appear here once the System Administrator assigns you as their Manager.' : 'Add people from the People page.'}</Empty>
+          <Empty title="No one to show yet">{isManager ? 'People appear here once the System Administrator assigns them to you as their Manager.' : 'Add people from the People page.'}</Empty>
         ) : (
-          <div className="tw">
+          <TableScroll label="Team availability">
             <table>
               <thead><tr><th>Name</th><th>Role</th><th>Department</th>{!isManager && <th>Manager</th>}<th>Today</th><th className="num">Available</th><th>Next leave</th></tr></thead>
               <tbody>
@@ -90,7 +86,7 @@ export default async function TeamPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </div>
     </>

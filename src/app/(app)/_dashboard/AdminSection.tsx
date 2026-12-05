@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
-import { Card, Empty, Notice, Stat } from '@/components/ui'
+import { TableScroll, Card, Empty, Notice, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDateTime } from '@/lib/dates'
 import { APP_ROLES, ROLE_LONG_LABEL, type AppRole } from '@/lib/types'
@@ -32,8 +32,8 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
   const byRole = (r: AppRole) => people.filter((p) => p.role === r)
 
   return (
-    <>
-      <h2 className="section-h">System administration</h2>
+    <section className="dashboard-section" aria-labelledby="system-administration">
+      <h2 className="section-h" id="system-administration">System administration</h2>
       <div className="stats">
         <Stat label="User accounts" value={total} sub={`${active} active · ${total - active} inactive`} icon="users" href="/people" />
         <Stat label="Active accounts" value={active} icon="idcard" href="/people?status=active" />
@@ -58,7 +58,7 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
 
       <div className="grid g2" style={{ marginBottom: 16 }}>
         <Card title="Accounts by role" flush action={<Link className="btn s ghost" href="/people/roles">Roles &amp; Permissions</Link>}>
-          <div className="tw">
+          <TableScroll label="Accounts by role">
             <table>
               <thead><tr><th scope="col">Role</th><th scope="col" className="num">Active</th><th scope="col" className="num">Inactive</th></tr></thead>
               <tbody>
@@ -75,7 +75,7 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
 
         <Card title="Reporting issues" action={<Link className="btn s ghost" href="/people/hierarchy">Reporting Hierarchy</Link>}>
@@ -101,7 +101,7 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
         {audit.length === 0 ? (
           <Empty title="Nothing recorded yet" icon="history" />
         ) : (
-          <div className="tw">
+          <TableScroll label="Recent system activity">
             <table>
               <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Details</th></tr></thead>
               <tbody>
@@ -115,7 +115,7 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
 
@@ -126,6 +126,6 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
         <Link className="card" href="/settings"><b><Icon name="settings" size={16} /> System Settings</b><div className="muted sm">Organisation, time zone, email domain, working week, back-dating.</div></Link>
         <Link className="card" href="/audit"><b><Icon name="history" size={16} /> Audit Logs</b><div className="muted sm">Read-only record of administrative and workflow events.</div></Link>
       </div>
-    </>
+    </section>
   )
 }

@@ -1,6 +1,6 @@
 import { requireRole } from '@/lib/auth'
 import type { AppContext } from '@/lib/auth'
-import { Empty, Field, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
+import { TableScroll, Empty, Field, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
 import { fmtDateY, fmtMinutes, minToHHMM } from '@/lib/dates'
 import { LEAVE_LABEL, WEEKDAY_LONG, WEEKDAY_SHORT, type EmployeeSchedule, type LeaveType } from '@/lib/types'
 import ConfirmButton from '@/components/ConfirmButton'
@@ -78,7 +78,7 @@ function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
       <form className="card" action={saveOrg} style={{ marginBottom: 16 }}>
         <div className="ch"><h2>Organisation</h2></div>
         <div className="frow">
-          <Field label="Company name"><input name="org_name" defaultValue={org.org_name} maxLength={120} required /></Field>
+          <Field label="Company name" hint="Required, up to 120 characters"><input name="org_name" defaultValue={org.org_name} required /></Field>
           <Field label="Nominal hours per day" hint="Used as a rounded summary. The working schedule below is authoritative for exact minutes."><input type="number" step="0.25" min="1" max="24" name="hours_per_day" defaultValue={org.hours_per_day} required /></Field>
           <Field label="Time zone" hint="e.g. Asia/Colombo, Europe/London"><input name="timezone" defaultValue={org.timezone} required /></Field>
           <Field label="Only allow sign-ups from this email domain" hint="e.g. mycompany.com — leave empty to allow any. Accounts you create must use this domain too."><input name="allowed_email_domain" defaultValue={org.allowed_email_domain ?? ''} /></Field>
@@ -97,9 +97,7 @@ function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
             <input type="number" min="0" max="30" step="1" name="timesheet_backdate_days" defaultValue={org.timesheet_backdate_days} required />
           </Field>
         </div>
-        <ConfirmButton className="btn primary" title="Save the default schedule?"
-          message="This changes which days and hours can be booked or backdated. Approved leave keeps its recorded absence."
-          confirmLabel="Save working schedule">Save working schedule</ConfirmButton>
+        <SubmitButton pendingLabel="Saving…">Save working schedule</SubmitButton>
       </form>
 
       <Notice kind="info">Leave allowances, company holidays and employee-specific schedules are HR business policies and are managed by HR and the CHRO.</Notice>
@@ -109,7 +107,7 @@ function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
 
 async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
   const { supabase, today, org } = ctx
-  const [polRes, holRes, ovRes, peopleRes] = await Promise.all([
+  const [polRes, holRes, ovRes, peopleRes, driftRes] = await Promise.all([
     supabase.from('leave_policies').select('*'),
     supabase.from('holidays').select('*').gte('holiday_date', `${Number(today.slice(0, 4)) - 1}-01-01`).order('holiday_date'),
     supabase
@@ -117,8 +115,12 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
       .select('id, user_id, effective_from, work_days, day_start_min, break_start_min, break_end_min, day_end_min, note, created_by, created_at, employee:profiles!user_id(full_name)')
       .order('effective_from', { ascending: false }),
     supabase.from('profiles').select('id, full_name').eq('active', true).not('role', 'in', '(ceo,admin)').order('full_name'),
+    supabase.rpc('leave_schedule_drift'),
   ])
-  if ([polRes, holRes, ovRes, peopleRes].some((r) => r.error)) throw new Error('Policies and holidays could not be loaded.')
+  const drift = (driftRes.data ?? []) as { leave_request_id: string; full_name: string; type: LeaveType; start_date: string; end_date: string; status: string; recorded_days: number; current_days: number }[]
+  const loadErrors = [polRes.error && 'leave policies', holRes.error && 'holidays', ovRes.error && 'employee schedules', peopleRes.error && 'people', driftRes.error && 'leave to reconcile'].filter(Boolean) as string[]
+  const { data: holImpactData } = await supabase.rpc('holiday_change_impact', { p_dates: ((holRes.data ?? []) as { holiday_date: string }[]).map((h) => h.holiday_date) })
+  const holImpact = new Map(((holImpactData ?? []) as { holiday_date: string; approved_leave: number; pending_leave: number; approved_timesheets: number }[]).map((i) => [i.holiday_date, i]))
   const policies = new Map(((polRes.data ?? []) as { type: LeaveType; days_per_year: number | null; note: string }[]).map((p) => [p.type, p]))
   const holidays = (holRes.data ?? []) as { id: string; holiday_date: string; name: string }[]
   const overrides = (ovRes.data ?? []) as unknown as (EmployeeSchedule & { employee: { full_name: string } | null })[]
@@ -128,31 +130,37 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
     <>
       <PageHead title="Policies & Holidays" sub="HR business policies used to calculate leave days and balances." />
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      {loadErrors.length > 0 && <Notice kind="bad">Some settings could not be loaded ({loadErrors.join(', ')}). Do not save the affected forms until the page loads correctly — refresh to try again.</Notice>}
 
       <div className="grid g2" style={{ marginBottom: 16 }}>
         <form className="card" action={savePolicies}>
           <div className="ch"><h2>Leave allowances (days per year)</h2></div>
-          {(Object.keys(LEAVE_LABEL) as LeaveType[]).map((t) => (
-            <div className="frow" key={t}>
-              <Field label={LEAVE_LABEL[t]} hint="Enter an allowance or select Unlimited leave below.">
-                <input type="number" step="0.5" min="0" max="365" name={`days_${t}`} defaultValue={policies.get(t)?.days_per_year ?? ''} />
-                <label className="row tight"><input type="checkbox" name={`unlimited_${t}`} defaultChecked={policies.get(t)?.days_per_year === null} /> Unlimited leave</label>
-              </Field>
-              <Field label="Note"><input name={`note_${t}`} defaultValue={policies.get(t)?.note ?? ''} maxLength={300} /></Field>
-            </div>
-          ))}
-          <ConfirmButton className="btn primary" title="Save leave allowances?"
-            message="Selecting Unlimited leave removes the annual cap for that leave type. Changing a cap can affect pending requests."
-            confirmLabel="Save policies">Save policies</ConfirmButton>
-          <p className="hint-line" style={{ marginTop: 8 }}>Balances are counted per calendar year. Leave that spans a year boundary is split across both years.</p>
+          {(Object.keys(LEAVE_LABEL) as LeaveType[]).map((t) => {
+            const unlimited = policies.has(t) && policies.get(t)!.days_per_year == null
+            return (
+              <div className="frow" key={t}>
+                <Field label={LEAVE_LABEL[t]} hint="Days per year (whole or half days), or tick No annual limit" htmlFor={`pd-${t}`}>
+                  <input id={`pd-${t}`} type="number" step="0.5" min="0" max="365" name={`days_${t}`} defaultValue={policies.get(t)?.days_per_year ?? ''} />
+                </Field>
+                <div className="fld">
+                  <label className="check"><input type="checkbox" name={`unlimited_${t}`} defaultChecked={unlimited} /> No annual limit</label>
+                </div>
+                <Field label="Note" hint="Up to 300 characters" htmlFor={`pn-${t}`}><input id={`pn-${t}`} name={`note_${t}`} defaultValue={policies.get(t)?.note ?? ''} /></Field>
+              </div>
+            )
+          })}
+          <label className="check sm" style={{ margin: '6px 0 10px' }}><input type="checkbox" name="ack_impact" /> I understand that a lower allowance can leave people over their limit (their approved leave is not changed; new requests are refused).</label>
+          <SubmitButton pendingLabel="Saving…">Save policies</SubmitButton>
+          <p className="hint-line" style={{ marginTop: 8 }}>Balances are counted per calendar year. Approved leave keeps the days recorded when it was approved; leave that spans a year boundary is counted in each year by the employee&apos;s working schedule.</p>
         </form>
 
         <div className="card">
           <div className="ch"><h2>Company holidays</h2></div>
           <form action={addHoliday} className="inline-form" style={{ marginBottom: 12 }}>
             <Field label="Date"><input type="date" name="holiday_date" required /></Field>
-            <Field label="Name"><input name="name" maxLength={120} required placeholder="e.g. National Day" /></Field>
+            <Field label="Name" hint="Up to 120 characters"><input name="name" required placeholder="e.g. National Day" /></Field>
             <div className="fld"><SubmitButton pendingLabel="Adding…">Add</SubmitButton></div>
+            <label className="check xs" style={{ flexBasis: '100%' }}><input type="checkbox" name="ack_impact" /> I understand this date may already have leave or timesheets (you will be told first if it does).</label>
           </form>
           {holidays.length === 0 ? (
             <Empty title="No holidays yet">Holidays are not counted as working days or leave days.</Empty>
@@ -161,7 +169,7 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
               {holidays.map((h) => (
                 <div className="li" key={h.id}>
                   <div className="grow"><div className="t">{h.name}</div><div className="muted sm">{fmtDateY(h.holiday_date)}</div></div>
-                  <form action={deleteHoliday}><input type="hidden" name="id" value={h.id} /><ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title={`Remove ${h.name}?`} message={<p>Requests submitted from now on will count {h.holiday_date} as a working day. Existing requests are not recalculated.</p>} confirmLabel="Remove holiday">Remove</ConfirmButton></form>
+                  <form action={deleteHoliday}><input type="hidden" name="id" value={h.id} /><ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title={`Remove ${h.name}?`} message={<><p>{h.holiday_date} becomes a working day for new calculations. Approved leave keeps the days recorded when it was approved; pending requests covering this date will need changes before they can be approved.</p>{(() => { const i = holImpact.get(h.holiday_date); return i && i.approved_leave + i.pending_leave + i.approved_timesheets > 0 ? <p><b>Affected now:</b> {i.approved_leave} approved and {i.pending_leave} pending leave request(s), {i.approved_timesheets} approved timesheet(s).</p> : <p>No leave or approved timesheets on this date.</p> })()}</>} confirmLabel="Remove holiday">Remove</ConfirmButton></form>
                 </div>
               ))}
             </div>
@@ -185,14 +193,15 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
             <Field label="Effective from" required htmlFor="ov-from"><input id="ov-from" type="date" name="effective_from" defaultValue={today} required /></Field>
           </div>
           <ScheduleFields prefix="ov" days={org.work_days} dayStart={org.day_start_min} breakStart={org.break_start_min} breakEnd={org.break_end_min} dayEnd={org.day_end_min} />
-          <Field label="Note" hint="Optional — shown in the audit trail"><input name="note" maxLength={300} placeholder="e.g. Part-time (Mon–Wed)" /></Field>
+          <Field label="Note" hint="Optional, up to 300 characters — shown in the audit trail"><input name="note" placeholder="e.g. Part-time (Mon–Wed)" /></Field>
+          <label className="check sm" style={{ margin: '6px 0 10px' }}><input type="checkbox" name="ack_history" /> This is a historical correction (only needed when the effective date is in the past).</label>
           <SubmitButton pendingLabel="Saving…">Save override</SubmitButton>
         </form>
 
         {overrides.length === 0 ? (
           <Empty title="No individual schedules">Everyone uses the company default working week.</Empty>
         ) : (
-          <div className="tw">
+          <TableScroll label="Individual schedules">
             <table>
               <thead><tr><th>Employee</th><th>From</th><th>Days</th><th>Hours</th><th>Note</th><th><span className="sr">Actions</span></th></tr></thead>
               <tbody>
@@ -204,16 +213,49 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
                     <td className="nowrap">{fmtMinutes(workedMin(o))}/day</td>
                     <td className="sm">{o.note || <span className="muted">—</span>}</td>
                     <td className="right">
-                      <form action={clearEmployeeSchedule} className="inline">
-                        <input type="hidden" name="id" value={o.id} />
-                        <ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title="Remove this override?" message={<p>{o.employee?.full_name} will go back to the schedule in effect before {fmtDateY(o.effective_from)} (an earlier override, or the company default).</p>} confirmLabel="Remove override">Remove</ConfirmButton>
-                      </form>
+                      {o.effective_from < today ? (
+                        <span className="muted xs" title="Schedules already in effect are history used by past timesheets and leave. Add a new schedule from today or later to change it.">In effect — kept as history</span>
+                      ) : (
+                        <form action={clearEmployeeSchedule} className="inline">
+                          <input type="hidden" name="id" value={o.id} />
+                          <ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title="Remove this scheduled change?" message={<p>It has not taken effect yet. {o.employee?.full_name} will keep the schedule in effect before {fmtDateY(o.effective_from)} (an earlier override, or the company default).</p>} confirmLabel="Remove">Remove</ConfirmButton>
+                        </form>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
+        )}
+      </section>
+
+      <section className="card" style={{ marginBottom: 16 }}>
+        <div className="ch"><h2>Leave to reconcile</h2><span className="muted sm">{drift.length}</span></div>
+        <p className="hint-line" style={{ marginBottom: 10 }}>
+          Current and future pending or approved leave whose recorded days differ from today&apos;s calculation (after a holiday or schedule change). Nothing is recalculated automatically: approved leave keeps its recorded consumption; a pending request can only be approved after the requester resubmits it.
+        </p>
+        {driftRes.error ? (
+          <Notice kind="bad">This list could not be loaded.</Notice>
+        ) : drift.length === 0 ? (
+          <Empty title="Nothing to reconcile" icon="check">Every current request matches today&apos;s schedules and holidays.</Empty>
+        ) : (
+          <TableScroll label="Leave to reconcile">
+            <table>
+              <thead><tr><th>Employee</th><th>Leave</th><th>Status</th><th className="num">Recorded</th><th className="num">Now</th></tr></thead>
+              <tbody>
+                {drift.map((d) => (
+                  <tr key={d.leave_request_id}>
+                    <td><b>{d.full_name}</b></td>
+                    <td className="sm">{LEAVE_LABEL[d.type]} · {fmtDateY(d.start_date)} – {fmtDateY(d.end_date)}</td>
+                    <td className="sm">{d.status}</td>
+                    <td className="num">{d.recorded_days}</td>
+                    <td className="num">{d.current_days}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         )}
       </section>
 

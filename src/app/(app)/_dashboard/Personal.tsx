@@ -16,7 +16,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const year = Number(today.slice(0, 4))
 
   const weekEnd = addDays(weekStart, 6)
-  const [approver, todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, todayTargetRes, weekTargetRes] = await Promise.all([
+  const [approver, todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, daysRes] = await Promise.all([
     approverInfo(ctx),
     tracks ? supabase.from('daily_timesheets').select('status, submitted_at, edit_until, reviewed_at').eq('user_id', profile.id).eq('work_date', today).maybeSingle() : Promise.resolve({ data: null }),
     tracks ? supabase.from('time_entries').select('work_date, start_time, end_time, break_min').eq('user_id', profile.id).gte('work_date', weekStart).lte('work_date', weekEnd) : Promise.resolve({ data: [] }),
@@ -27,19 +27,23 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
     supabase.from('leave_requests').select('id, type, start_date, end_date').eq('user_id', profile.id).eq('status', 'changes'),
     supabase.from('leave_requests').select('id', { count: 'exact', head: true }).eq('user_id', profile.id).eq('status', 'draft'),
     supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(5),
-    tracks ? supabase.rpc('week_work_capacity', { p_user: profile.id, p_start: today, p_end: today }) : Promise.resolve({ data: [] }),
-    tracks ? supabase.rpc('week_work_capacity', { p_user: profile.id, p_start: weekStart, p_end: weekEnd }) : Promise.resolve({ data: [] }),
+    // per-day scheduled AND leave minutes for this week (BUG-DB-02: the target excludes approved leave)
+    tracks ? supabase.rpc('person_days', { p_user: profile.id, p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
   ])
 
-  if ([todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, todayTargetRes, weekTargetRes]
-      .some((r) => 'error' in r && r.error)) throw new Error('Personal dashboard data could not be loaded.')
   const sheet = todaySheet.data as { status: EntryStatus; submitted_at: string | null; edit_until: string | null; reviewed_at: string | null } | null
   const week = (weekEnt.data ?? []) as Ent[]
   const todayMin = week.filter((e) => e.work_date === today).reduce((s, e) => s + entryMinutes(e), 0)
   const weekMin = week.reduce((s, e) => s + entryMinutes(e), 0)
-  // Schedule-aware targets (migration 0006): 0 on a non-working day.
-  const target = Number(todayTargetRes.data?.[0]?.available ?? 0)
-  const weekTarget = Number(weekTargetRes.data?.[0]?.available ?? 0)
+  // Schedule-aware targets net of approved leave (0 on a non-working day or a full leave day).
+  const days = (daysRes.data ?? []) as { work_date: string; working_minutes: number; leave_minutes: number }[]
+  const net = (d: { working_minutes: number; leave_minutes: number }) => Math.max(0, d.working_minutes - d.leave_minutes)
+  const todayRow = days.find((d) => d.work_date === today)
+  const target = todayRow ? net(todayRow) : 0
+  const todayLeave = todayRow ? Math.min(todayRow.leave_minutes, todayRow.working_minutes) : 0
+  const weekTarget = days.reduce((s, d) => s + net(d), 0)
+  const weekLeave = days.reduce((s, d) => s + Math.min(d.leave_minutes, d.working_minutes), 0)
+  const targetError = Boolean(daysRes.error)
   const bal = (balance.data ?? []) as LeaveBalanceRow[]
   const annual = bal.find((b) => b.type === 'annual')
   const sick = bal.find((b) => b.type === 'sick')
@@ -52,7 +56,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const todayStatus = sheet?.status
   const actions: { text: string; href: string; tone: 'warn' | 'info' }[] = []
   if (approver.blocked) actions.push({ text: approver.sentence, href: '/leave', tone: 'warn' })
-  if (tracks && target > 0 && (!todayStatus || todayStatus === 'draft')) actions.push({ text: todayMin > 0 ? 'Submit today’s timesheet' : 'Log and submit today’s timesheet', href: '/timesheet', tone: 'warn' })
+  if (tracks && (!todayStatus || todayStatus === 'draft')) actions.push({ text: todayMin > 0 ? 'Submit today’s timesheet' : 'Log and submit today’s timesheet', href: '/timesheet', tone: 'warn' })
   for (const c of tsChanges) actions.push({ text: `Correct your timesheet for ${fmtDate(c.work_date)}`, href: `/timesheet?correct=${c.work_date}`, tone: 'warn' })
   for (const l of lvChanges) actions.push({ text: `Update your ${LEAVE_LABEL[l.type].toLowerCase()} request (${fmtRange(l.start_date, l.end_date)})`, href: `/leave?edit=${l.id}`, tone: 'warn' })
   if ((drafts.count ?? 0) > 0) actions.push({ text: `${drafts.count} leave draft${drafts.count === 1 ? '' : 's'} not yet submitted`, href: '/leave', tone: 'info' })
@@ -65,9 +69,9 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const windowOpen = todayStatus === 'submitted' && !sheet?.reviewed_at && sheet?.edit_until && new Date(sheet.edit_until).getTime() > Date.now()
 
   return (
-    <>
-      <h2 className="section-h">My work</h2>
-      {!approver.blocked && <p className="muted sm">Your timesheets, leave and cancellations go to your assigned {approver.level}: {approver.approverName}.</p>}
+    <section className="dashboard-section" aria-labelledby="my-work">
+      <h2 className="section-h" id="my-work">My work</h2>
+      {!approver.blocked && <p className="muted sm dashboard-context">Your timesheets, leave and cancellations go to your assigned {approver.level}: {approver.approverName}.</p>}
       <div className="stats">
         {tracks && (
           <Stat
@@ -82,14 +86,16 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
           <Stat
             label="Hours today"
             value={fmtMinutes(todayMin)}
-            sub={<><span>{target > 0 ? `Target ${n1(target / 60)}h today · ` : 'No work required today · '}{fmtMinutes(weekMin)} of {fmtMinutes(weekTarget)} available this week</span><Bar value={target ? todayMin / target : 0} tone={target > 0 && todayMin >= target ? 'g' : undefined} label="Today's hours against target" /></>}
+            sub={<><span>{targetError ? 'Your schedule could not be loaded · ' : target > 0 ? `Target ${n1(target / 60)}h today${todayLeave > 0 ? ' (after leave)' : ''} · ` : todayLeave > 0 ? 'On leave today · ' : 'Non-working day · '}{fmtMinutes(weekMin)} of {fmtMinutes(weekTarget)} this week{weekLeave > 0 ? ` (${fmtMinutes(weekLeave)} leave excluded)` : ''}</span><Bar value={target ? todayMin / target : 0} tone={target > 0 && todayMin >= target ? 'g' : undefined} label="Today's hours against target" /></>}
             icon="trend"
           />
         )}
+        {balance.error && <Stat label="Leave balance" value="—" sub="Could not be loaded — refresh to try again" icon="leave" href="/leave" />}
         {annual && (
-          <Stat label="Annual leave left" value={annual.allocated === null ? 'Unlimited' : annual.remaining === null ? 'Unavailable' : `${n1(annual.remaining)} days`} sub={annual.used === null ? 'Historical balance needs review' : `${n1(annual.used)} used · ${n1(annual.pending)} pending`} icon="leave" href="/leave" />
+          // null allowance = explicitly unlimited (BUG-DB-07), never shown as 0
+          <Stat label="Annual leave left" value={annual.remaining == null ? 'Unlimited' : <>{n1(annual.remaining)}<small> days</small></>} sub={annual.allocated == null ? `No annual limit · ${n1(annual.used)} used · ${n1(annual.pending)} pending` : `${n1(annual.used)} used · ${n1(annual.pending)} pending · of ${n1(annual.allocated)}`} icon="leave" href="/leave" />
         )}
-        {sick && <Stat label="Sick leave left" value={sick.allocated === null ? 'Unlimited' : sick.remaining === null ? 'Unavailable' : `${n1(sick.remaining)} days`} sub={sick.allocated === null ? 'No annual cap' : `of ${n1(sick.allocated)} days`} icon="leave" href="/leave" />}
+        {sick && <Stat label="Sick leave left" value={sick.remaining == null ? 'Unlimited' : <>{n1(sick.remaining)}<small> days</small></>} sub={sick.allocated == null ? 'No annual limit' : `of ${n1(sick.allocated)} days`} icon="leave" href="/leave" />}
       </div>
 
       <div className="grid g2">
@@ -118,7 +124,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
             <ul className="list">
               {notifList.map((n) => (
                 <li className="li" key={n.id}>
-                  {!n.read && <span className="unread-dot" aria-label="Unread" />}
+                  {!n.read && <><span className="unread-dot" aria-hidden="true" /><span className="sr">Unread</span></>}
                   <div className="grow">
                     <div className={n.read ? 'muted sm' : 'sm t'}>{n.text}</div>
                     <div className="muted xs">{fmtDateTime(n.created_at, org.timezone)}</div>
@@ -168,6 +174,6 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
           </Card>
         )}
       </div>
-    </>
+    </section>
   )
 }

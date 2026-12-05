@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
-import { Badge, Bar, Empty, Flash, Notice, PageHead, Person, Stat, Tag, one, type SP } from '@/components/ui'
+import { TableScroll, Badge, Bar, Empty, Flash, Notice, PageHead, Person, Stat, Tag, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { Icon } from '@/components/Icon'
@@ -34,12 +34,11 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   const sp = await searchParams
   if (!UUID_RE.test(id)) notFound()
 
-  const { data: pData, error: projectError } = await supabase
+  const { data: pData } = await supabase
     .from('projects')
     .select('id, code, name, description, pm_id, start_date, deadline, planned_hours, prior_hours, status')
     .eq('id', id)
     .maybeSingle()
-  if (projectError) throw new Error('The project could not be loaded.')
   const project = pData as Project | null
   if (!project) notFound()
   const role = profile.role
@@ -74,7 +73,6 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
     canManage && project.status === 'active' ? cq : Promise.resolve({ data: [] }),
     canManage ? supabase.from('profiles').select('department').eq('active', true).not('department', 'is', null) : Promise.resolve({ data: [] }),
   ])
-  if ([memRes, hoursRes, pmRes, weekRes, candRes, deptRes].some((r) => 'error' in r && r.error)) throw new Error('Project details could not be loaded.')
   const members = (memRes.data ?? []) as unknown as Member[]
   const current = members.filter((m) => m.active)
   const currentIds = new Set(current.map((m) => m.employee_id))
@@ -95,6 +93,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   return (
     <>
       <PageHead
+        className="project-head"
         title={`${project.code} — ${project.name}`}
         sub={project.description || (pmName ? `Managed by ${pmName}` : 'No project manager set')}
       >
@@ -117,6 +116,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
         )}
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      {(memRes.error || hoursRes.error) && <Notice kind="bad">Some project information could not be loaded; what is shown below may be incomplete. Refresh to try again.</Notice>}
       {project.status === 'archived' && <Notice kind="info" title="This project is archived">Nobody can log time on it or be assigned to it. The history below is kept.</Notice>}
       {!canManage && <Notice kind="info">You have read-only access to this project’s team.</Notice>}
 
@@ -140,7 +140,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
         />
       </div>
 
-      <div className="grid gmain">
+      <div className={`grid${canManage ? ' gmain' : ''}`}>
         <section className="card flush">
           <div className="ch">
             <h2>Team members <span className="muted">({current.length})</span></h2>
@@ -149,7 +149,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
           {current.length === 0 ? (
             <Empty title="No one is assigned yet" icon="users">{canManage ? 'Use “Assign employees” to add the people who will log time on this project.' : 'The project manager has not assigned anyone yet.'}</Empty>
           ) : (
-            <div className="tw">
+            <TableScroll label="Project team members">
               <table>
                 <thead>
                   <tr>
@@ -197,12 +197,12 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
         </section>
 
         {canManage && (
-          <section className="card">
+          <section className="card assign-card">
             <div className="ch"><h2>Assign employees</h2></div>
             {project.status !== 'active' ? (
               <Notice kind="info">Reactivate the project to assign people.</Notice>
@@ -271,7 +271,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
         {members.length === 0 ? (
           <Empty title="No assignments yet" icon="history" />
         ) : (
-          <div className="tw">
+          <TableScroll label="Assignment history">
             <table>
               <thead>
                 <tr>
@@ -292,7 +292,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
       {canManage && <p className="hint-line" style={{ marginTop: 10 }}><Tag>Tip</Tag> Only team members (and the project manager) can choose this project in their timesheet.</p>}

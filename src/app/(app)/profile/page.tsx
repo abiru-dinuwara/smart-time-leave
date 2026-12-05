@@ -13,11 +13,11 @@ export default async function ProfilePage() {
   return (
     <>
       <PageHead title="My Profile" sub="Your account details. Role, approver and account status are managed by the System Administrator." />
-      <Card>
-        <div className="row" style={{ marginBottom: 12 }}>
+      <Card className="profile-card">
+        <div className="row profile-identity">
           <Avatar name={profile.full_name} large />
           <div>
-            <b>{profile.full_name}</b>
+            <h2>{profile.full_name}</h2>
             <div className="muted sm">{profile.email}</div>
           </div>
         </div>

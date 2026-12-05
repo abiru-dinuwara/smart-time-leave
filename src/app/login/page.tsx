@@ -33,23 +33,28 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
   const configured = Boolean(getSupabaseConfig())
   const error = signInMessage(configured ? one(sp.reason) : 'configuration')
   return (
-    <div className="login">
-      <form className="card" action={signIn}>
-        <span className="logo"><Icon name="logo" size={20} /></span>
-        <h1>Smart Time &amp; Leave</h1>
-        <p className="muted" style={{ marginBottom: 18 }}>Sign in with your work account.</p>
-        {error && <Notice kind="bad">{error}</Notice>}
-        <div className="fld">
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" autoComplete="email" required autoFocus />
+    <main className="login">
+      <div className="login-layout">
+        <div className="login-brand">
+          <span className="logo"><Icon name="logo" size={24} /></span>
+          <p>Smart Time &amp; Leave</p>
         </div>
-        <div className="fld">
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" autoComplete="current-password" required />
-        </div>
-        <SubmitButton className="btn primary login-btn" pendingLabel="Signing in…" disabled={!configured}>Sign in</SubmitButton>
-        <p className="hint-line" style={{ marginTop: 14 }}>No account? Ask your System Administrator to create one.</p>
-      </form>
-    </div>
+        <form className="login-form" action={signIn} aria-labelledby="signin-heading">
+          <h1 id="signin-heading">Sign in</h1>
+          <p className="muted login-intro">Sign in with your work account.</p>
+          {error && <Notice kind="bad">{error}</Notice>}
+          <div className="fld">
+            <label htmlFor="email">Email</label>
+            <input id="email" name="email" type="email" autoComplete="email" required autoFocus />
+          </div>
+          <div className="fld">
+            <label htmlFor="password">Password</label>
+            <input id="password" name="password" type="password" autoComplete="current-password" required />
+          </div>
+          <SubmitButton className="btn primary login-btn" pendingLabel="Signing in…" disabled={!configured}>Sign in</SubmitButton>
+          <p className="hint-line login-help">No account? Ask your System Administrator to create one.</p>
+        </form>
+      </div>
+    </main>
   )
 }

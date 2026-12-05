@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { Badge } from './ui'
+import { Badge, TableScroll } from './ui'
 import { Icon } from './Icon'
 import { fmtDate, fmtDateTime, fmtMinutes, fmtRange, n1 } from '@/lib/dates'
 import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, roleLabel, ROUTE_LABEL, waitingLabel, type ApprovalRecord } from '@/lib/types'
@@ -62,7 +62,7 @@ export default function ApprovalTable({
     )
   }
   return (
-    <div className="tw">
+    <TableScroll label="Approval records">
       <table className={compact ? 'compact' : undefined}>
         <thead>
           <tr>
@@ -92,7 +92,7 @@ export default function ApprovalTable({
                   <Badge label={label} tone={tone} />
                   {r.status === 'pending' && (
                     <div className="muted xs">
-                      {r.assigned_approver_id ? waitingLabel(r.route, r.assigned_approver_name) : 'No valid approver assigned — HR or the CHRO must correct it'}
+                      {r.assigned_approver_id ? waitingLabel(r.route, r.assigned_approver_name) : 'No valid approver assigned — the System Administrator must correct it'}
                     </div>
                   )}
                 </td>
@@ -117,6 +117,6 @@ export default function ApprovalTable({
           })}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }

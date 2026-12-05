@@ -2,9 +2,9 @@
 
 import { useState, type ChangeEvent } from 'react'
 import { Field, Notice } from '@/components/ui'
-import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { APP_ROLES, ROLE_LONG_LABEL, ROUTE_LABEL, routeForRole, type AppRole, type Profile } from '@/lib/types'
+import type { AccountImpact } from './shared'
 
 export interface ApproverOption {
   id: string
@@ -23,7 +23,6 @@ export default function PersonForm({
   person,
   approvers,
   impact,
-  ownedProjects = [],
   action,
   returnTo,
 }: {
@@ -31,9 +30,8 @@ export default function PersonForm({
   person?: Profile
   /** Active people who can be assigned as an approver (Managers, CHROs, CEOs). */
   approvers: ApproverOption[]
-  /** For edits: people who report to this person and their waiting requests. */
-  impact?: { reports: number; pending: number }
-  ownedProjects?: string[]
+  /** For edits: what changing or deactivating this account affects (update 0011). */
+  impact?: AccountImpact
   action: (fd: FormData) => void | Promise<void>
   returnTo: string
 }) {
@@ -52,10 +50,14 @@ export default function PersonForm({
     if (!nextRoute || !approvers.some((a) => a.id === managerId && a.role === nextRoute)) setManagerId('')
   }
 
-  const losesApproverDuty = Boolean(impact && impact.reports > 0 && person && (role !== person.role || !active))
+  const changesDuty = Boolean(person && (role !== person.role || !active))
+  const losesApproverDuty = Boolean(impact && impact.reports > 0 && changesDuty)
+  const losesProjects = Boolean(impact && impact.projects > 0 && changesDuty)
   const exempt = route === null
-  const losesProjectDuty = person?.role === 'pm' && (role !== 'pm' || !active) && ownedProjects.length > 0
-  const entersPersonalWorkflow = Boolean(person && routeForRole(person.role) === null && route !== null)
+  // ADM-06: when an account joins the personal workflow from CEO / System Administrator
+  // (or is new), time tracking must be chosen explicitly — never assumed.
+  const wasExempt = person ? routeForRole(person.role) === null : true
+  const trackDefault = person && !wasExempt ? (person.tracks_time ? 'yes' : 'no') : undefined
 
   return (
     <form action={action}>
@@ -63,7 +65,7 @@ export default function PersonForm({
       {person && <input type="hidden" name="id" value={person.id} />}
       <div className="frow">
         <Field label="Full name" required htmlFor={`pn-${uid}`}>
-          <input id={`pn-${uid}`} name="full_name" defaultValue={person?.full_name ?? ''} maxLength={120} required />
+          <input id={`pn-${uid}`} name="full_name" defaultValue={person?.full_name ?? ''} required />
         </Field>
         {mode === 'create' ? (
           <Field label="Email (sign-in)" required htmlFor={`pe-${uid}`}>
@@ -81,10 +83,10 @@ export default function PersonForm({
         )}
       </div>
       <div className="frow">
-        <Field label="Employee number" htmlFor={`pno-${uid}`}><input id={`pno-${uid}`} name="emp_no" defaultValue={person?.emp_no ?? ''} maxLength={40} /></Field>
-        <Field label="Position" htmlFor={`ppos-${uid}`}><input id={`ppos-${uid}`} name="position" defaultValue={person?.position ?? ''} maxLength={120} /></Field>
-        <Field label="Department" htmlFor={`pd-${uid}`}><input id={`pd-${uid}`} name="department" defaultValue={person?.department ?? ''} maxLength={120} /></Field>
-        <Field label="Team" htmlFor={`pt-${uid}`}><input id={`pt-${uid}`} name="team" defaultValue={person?.team ?? ''} maxLength={120} /></Field>
+        <Field label="Employee number" htmlFor={`pno-${uid}`}><input id={`pno-${uid}`} name="emp_no" defaultValue={person?.emp_no ?? ''} /></Field>
+        <Field label="Position" htmlFor={`ppos-${uid}`}><input id={`ppos-${uid}`} name="position" defaultValue={person?.position ?? ''} /></Field>
+        <Field label="Department" htmlFor={`pd-${uid}`}><input id={`pd-${uid}`} name="department" defaultValue={person?.department ?? ''} /></Field>
+        <Field label="Team" htmlFor={`pt-${uid}`}><input id={`pt-${uid}`} name="team" defaultValue={person?.team ?? ''} /></Field>
       </div>
       <div className="frow">
         <Field label="Application role" required hint="One of the eight fixed roles." htmlFor={`pr-${uid}`}>
@@ -109,21 +111,18 @@ export default function PersonForm({
           </Field>
         )}
       </div>
-      {route && active && !managerId && (
-        <Notice kind="warn">This account can be activated now. Assign an active {ROUTE_LABEL[route]} before this person can submit requests.</Notice>
+      {route && options.length === 0 && (
+        <Notice kind="warn">There is no active {ROUTE_LABEL[route]} yet. Create or assign one first, otherwise this person cannot submit requests.</Notice>
       )}
       <div className="row" style={{ marginBottom: 12, gap: 20, flexWrap: 'wrap' }}>
         {exempt ? (
           <span className="muted sm">Time tracking is always off for the {ROLE_LONG_LABEL[role]}.</span>
         ) : (
-          <Field label="Time tracking" hint={entersPersonalWorkflow ? 'Choose a tracking setting for this role.' : undefined}>
-            <select key={entersPersonalWorkflow ? 'new-workflow' : 'existing-tracking'} name="tracks_time"
-              defaultValue={entersPersonalWorkflow ? '' : (person?.tracks_time ?? true) ? 'on' : 'off'} required>
-              <option value="" disabled>Choose…</option>
-              <option value="on">Enabled</option>
-              <option value="off">Disabled</option>
-            </select>
-          </Field>
+          <fieldset className="choice" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="sm" style={{ fontWeight: 600 }}>Tracks time? <span className="req" aria-hidden="true">*</span><span className="sr"> (required)</span></legend>
+            <label className="check"><input type="radio" name="tracks_time" value="yes" defaultChecked={trackDefault === 'yes'} required /> Yes — keeps a daily timesheet</label>
+            <label className="check"><input type="radio" name="tracks_time" value="no" defaultChecked={trackDefault === 'no'} /> No — leave only</label>
+          </fieldset>
         )}
         {mode === 'edit' && (
           <label className="row"><input type="checkbox" name="active" checked={active} onChange={(e: ChangeEvent<HTMLInputElement>) => setActive(e.target.checked)} /> Active (can sign in)</label>
@@ -132,23 +131,24 @@ export default function PersonForm({
       {losesApproverDuty && impact && (
         <Notice kind="warn" title="This person is an assigned approver">
           {impact.reports} active {impact.reports === 1 ? 'person reports' : 'people report'} to them
-          {impact.pending > 0 ? `, with ${impact.pending} request${impact.pending === 1 ? '' : 's'} waiting for a decision` : ''}. After this change
+          {impact.pending > 0 ? `, with ${impact.pending} request${impact.pending === 1 ? '' : 's'} waiting for a decision` : ''}
+          {impact.cancellations > 0 ? `, ${impact.cancellations} leave cancellation${impact.cancellations === 1 ? '' : 's'}` : ''}
+          {impact.conflicts > 0 ? ` and ${impact.conflicts} open work/leave conflict${impact.conflicts === 1 ? '' : 's'}` : ''}. After this change
           they will have no valid approver until you reassign them on the Reporting Hierarchy page. Their waiting requests are kept and move to the new approver automatically.
         </Notice>
+      )}
+      {losesProjects && impact && (
+        <Notice kind="warn" title="This person manages projects">
+          They are the Project Manager of {impact.projects} active project{impact.projects === 1 ? '' : 's'}. The projects keep them as Project Manager until someone else is assigned; nothing is transferred automatically.
+        </Notice>
+      )}
+      {(losesApproverDuty || losesProjects) && (
+        <label className="check sm" style={{ marginBottom: 12 }}><input type="checkbox" name="confirm_impact" /> I have read the effect of this change and want to apply it.</label>
       )}
       {mode === 'edit' && exempt && person && routeForRole(person.role) !== null && (
         <Notice kind="info">Changing to {ROLE_LONG_LABEL[role]} removes the personal timesheet and leave. It is refused while this person still has unresolved requests; past records are kept.</Notice>
       )}
-      {losesProjectDuty && <Notice kind="warn" title="Owned projects">
-        {ownedProjects.join(', ')}. These projects keep their existing owner and history.
-      </Notice>}
-      {losesApproverDuty || losesProjectDuty ? (
-        <ConfirmButton className="btn primary" title="Confirm account change"
-          message="Review the affected reporting assignments and projects before saving."
-          confirmLabel="Save account change">Save changes</ConfirmButton>
-      ) : (
-        <SubmitButton pendingLabel={mode === 'create' ? 'Creating…' : 'Saving…'}>{mode === 'create' ? 'Create account' : 'Save changes'}</SubmitButton>
-      )}
+      <SubmitButton pendingLabel={mode === 'create' ? 'Creating…' : 'Saving…'}>{mode === 'create' ? 'Create account' : 'Save changes'}</SubmitButton>
     </form>
   )
 }

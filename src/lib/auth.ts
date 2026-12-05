@@ -117,6 +117,8 @@ export interface ApprovalCounts {
   cancellations: number
   conflicts: number
   total: number
+  /** true when the counts could not be loaded (shown as an error, never as "nothing to do") */
+  error?: boolean
 }
 
 const NO_COUNTS: ApprovalCounts = { leave: 0, timesheets: 0, cancellations: 0, conflicts: 0, total: 0 }
@@ -129,7 +131,8 @@ const NO_COUNTS: ApprovalCounts = { leave: 0, timesheets: 0, cancellations: 0, c
 export const getApprovalCounts = cache(async (): Promise<ApprovalCounts> => {
   const ctx = await getContext()
   if (!ctx || !ctx.isApprover) return NO_COUNTS
-  const { data } = await ctx.supabase.rpc('approval_counts').maybeSingle()
+  const { data, error } = await ctx.supabase.rpc('approval_counts').maybeSingle()
+  if (error) return { ...NO_COUNTS, error: true }
   const c = data as { leave_pending: number; timesheet_pending: number; cancellation_pending: number; conflict_pending: number } | null
   if (!c) return NO_COUNTS
   const leave = Number(c.leave_pending ?? 0)

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
-import { Badge, Bar, Empty, Field, Flash, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
+import { TableScroll, Badge, Bar, Empty, Field, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
+import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { fmtDate, n1 } from '@/lib/dates'
@@ -24,7 +25,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
   if (view !== 'all') pq = pq.eq('status', view)
 
   const [projRes, hoursRes] = await Promise.all([pq, supabase.rpc('project_hours')])
-  if (projRes.error || hoursRes.error) throw new Error('The projects and hours could not be loaded.')
   const projects = (projRes.data ?? []) as Row[]
   const ids = projects.map((p) => p.id)
   const pmIds = [...new Set(projects.map((p) => p.pm_id).filter((x): x is string => !!x))]
@@ -34,7 +34,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
     ids.length ? supabase.from('project_members').select('project_id').eq('active', true).in('project_id', ids) : Promise.resolve({ data: [] }),
     pmIds.length ? supabase.from('profiles').select('id, full_name').in('id', pmIds) : Promise.resolve({ data: [] }),
   ])
-  if ([memRes, pmNameRes].some((r) => 'error' in r && r.error)) throw new Error('Project teams could not be loaded.')
   const teamSize = new Map<string, number>()
   for (const m of (memRes.data ?? []) as { project_id: string }[]) teamSize.set(m.project_id, (teamSize.get(m.project_id) ?? 0) + 1)
   const pmName = new Map(((pmNameRes.data ?? []) as Pick<Profile, 'id' | 'full_name'>[]).map((p) => [p.id, p.full_name]))
@@ -51,23 +50,24 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
     <>
       <PageHead title="Projects" sub={sub} />
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      {(projRes.error || hoursRes.error) && <Notice kind="bad">{projRes.error ? 'Projects could not be loaded.' : 'Project hours could not be loaded; the hours shown below are incomplete.'} Refresh to try again.</Notice>}
 
       {canCreate && (
         <section className="card" style={{ marginBottom: 16 }}>
           <details className="form" open={Boolean(one(sp.error))}>
-            <summary className="btn primary">+ New project</summary>
+            <summary className="btn primary"><Icon name="plus" size={16} /> New project</summary>
             <form action={createProject}>
               <div className="frow">
                 <Field label="Code" hint="2–10 letters/numbers, e.g. WEB" required htmlFor="np-code"><input id="np-code" name="code" required maxLength={10} style={{ textTransform: 'uppercase' }} /></Field>
-                <Field label="Name" required htmlFor="np-name"><input id="np-name" name="name" required maxLength={120} /></Field>
+                <Field label="Name" required hint="Up to 120 characters" htmlFor="np-name"><input id="np-name" name="name" required /></Field>
               </div>
               <div className="frow">
                 <Field label="Start date" htmlFor="np-start"><input id="np-start" type="date" name="start_date" /></Field>
                 <Field label="Deadline" htmlFor="np-dl"><input id="np-dl" type="date" name="deadline" /></Field>
-                <Field label="Planned hours" htmlFor="np-plan"><input id="np-plan" type="number" name="planned_hours" min="0" step="0.5" defaultValue={0} /></Field>
-                <Field label="Hours spent before this app" htmlFor="np-prior"><input id="np-prior" type="number" name="prior_hours" min="0" step="0.5" defaultValue={0} /></Field>
+                <Field label="Planned hours" required hint="0 if not planned" htmlFor="np-plan"><input id="np-plan" type="number" name="planned_hours" min="0" step="0.5" defaultValue={0} required /></Field>
+                <Field label="Hours spent before this app" required hint="0 if none" htmlFor="np-prior"><input id="np-prior" type="number" name="prior_hours" min="0" step="0.5" defaultValue={0} required /></Field>
               </div>
-              <Field label="Description" htmlFor="np-desc"><textarea id="np-desc" name="description" maxLength={1000} /></Field>
+              <Field label="Description" hint="Optional, up to 1,000 characters" htmlFor="np-desc"><textarea id="np-desc" name="description" /></Field>
               <SubmitButton pendingLabel="Creating…">Create project</SubmitButton>
             </form>
           </details>
@@ -83,13 +83,16 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
         ]}
       />
 
-      <section className="card flush">
+      <section className="card flush project-list" aria-labelledby="project-list-title">
+        <div className="ch">
+          <h2 id="project-list-title">{view === 'all' ? 'All projects' : view === 'archived' ? 'Archived projects' : 'Active projects'}</h2>
+        </div>
         {projects.length === 0 ? (
           <Empty title={role === 'pm' ? 'You don’t manage any projects yet' : 'No projects here'} icon="folder">
             {canCreate ? 'Create a project above.' : 'Projects created by project managers will appear here.'}
           </Empty>
         ) : (
-          <div className="tw">
+          <TableScroll label="Project list">
             <table>
               <thead>
                 <tr>
@@ -113,12 +116,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
                   return (
                     <tr key={p.id}>
                       <td>
-                        <Link href={`/projects/${p.id}`} className="plink"><Tag>{p.code}</Tag> <b>{p.name}</b></Link>
+                        <Link href={`/projects/${p.id}`} className="plink project-link"><b>{p.name}</b> <Tag>{p.code}</Tag></Link>
                         {p.description && <div className="muted xs clamp">{p.description}</div>}
                       </td>
                       <td className="sm">{p.pm_id ? pmName.get(p.pm_id) ?? '—' : <span className="muted">Not set</span>}</td>
                       <td className="num">{teamSize.get(p.id) ?? 0}</td>
-                      <td>
+                      <td className="effort-cell">
                         <div className="sm">
                           {n1(actual)}h {planned ? `of ${n1(planned)}h` : ''}
                           {h && Number(h.pending_hours) > 0 ? <span className="muted"> · +{n1(Number(h.pending_hours))}h pending</span> : null}
@@ -153,7 +156,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
     </>

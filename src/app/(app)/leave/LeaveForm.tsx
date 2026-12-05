@@ -1,14 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Field, Notice } from '@/components/ui'
 import type { ApproverInfo } from '@/lib/routing'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
-import { REASON_MAX, hasErrors, initialFormState, readLeave, validateLeave, type FieldErrors } from '@/lib/validation'
-import { isIsoDate } from '@/lib/dates'
-import { leavePreview, saveLeave } from './actions'
+import { fmtRange, n1 } from '@/lib/dates'
+import { REASON_MAX, focusFirstInvalid, hasErrors, initialFormState, readLeave, validateLeave, type FieldErrors, type LeaveIntent } from '@/lib/validation'
+import { previewLeave, saveLeave, type LeavePreview } from './actions'
 import Countdown from '../timesheet/Countdown'
+import LimitedText from '@/components/LimitedText'
 
 /**
  * new      — a new request (Submit / Save as draft)
@@ -51,7 +52,7 @@ export default function LeaveForm({
   const v = state.values ?? req ?? { type: '', start_date: '', end_date: '', half: 'none', reason: '' }
   return (
     // remount with the submitted values after a server-side error
-    <Inner key={state.attempt} today={today} id={req?.id} v={v} originalDates={req} serverErrors={state.errors} message={state.message} action={action} pending={pending} approver={approver} mode={mode} editUntil={editUntil ?? null} />
+    <Inner key={state.attempt} today={today} id={req?.id} v={v} serverErrors={state.errors} message={state.message} action={action} pending={pending} approver={approver} mode={mode} editUntil={editUntil ?? null} />
   )
 }
 
@@ -59,7 +60,6 @@ function Inner({
   today,
   id,
   v,
-  originalDates,
   serverErrors,
   message,
   action,
@@ -70,7 +70,6 @@ function Inner({
 }: {
   today: string
   id?: string
-  originalDates?: Pick<LeaveFormValues, 'start_date' | 'end_date'>
   v: Record<string, string> | LeaveFormValues
   serverErrors: FieldErrors
   message?: string
@@ -81,7 +80,6 @@ function Inner({
   editUntil: string | null
 }) {
   const isPendingEdit = mode === 'pending'
-  const allowsOriginalDates = isPendingEdit || mode === 'changes'
   // The countdown reaching zero disables saving here; the database refuses late edits regardless.
   const [expired, setExpired] = useState(() => isPendingEdit && (!editUntil || new Date(editUntil).getTime() <= Date.now()))
   useEffect(() => {
@@ -103,23 +101,32 @@ function Inner({
   const [lastIntent, setLastIntent] = useState<'draft' | 'pending'>('pending')
   const errors: FieldErrors = checked ? clientErrors : serverErrors
   const uid = id ?? 'new'
-  const keepPastDates = allowsOriginalDates && start === originalDates?.start_date && end === originalDates?.end_date
+  const formRef = useRef<HTMLFormElement>(null)
 
-  const canPreview = Object.hasOwn(LEAVE_LABEL, type) && isIsoDate(start) && isIsoDate(end) && end >= start
-    && (half === 'none' || end === start)
-  const selection = JSON.stringify([type, start, end, half, id])
-  const [quote, setQuote] = useState<{ selection: string; result: Awaited<ReturnType<typeof leavePreview>> }>()
+  // Live preview: working days in MY schedule, balance per year, who else is off (read-only).
+  const [preview, setPreview] = useState<LeavePreview | null>(null)
+  const [previewing, setPreviewing] = useState(false)
+  const seq = useRef(0)
   useEffect(() => {
-    if (!canPreview) return
-    let cancelled = false
-    const timer = setTimeout(() => {
-      void leavePreview(type, start, end, half, id)
-        .then((result) => { if (!cancelled) setQuote({ selection, result }) })
-        .catch(() => { if (!cancelled) setQuote({ selection, result: null }) })
-    }, 250)
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [canPreview, selection, type, start, end, half, id])
-  const result = quote?.selection === selection ? quote.result : undefined
+    if (!type || !start || !end || end < start) {
+      setPreview(null)
+      return
+    }
+    const n = ++seq.current
+    setPreviewing(true)
+    const t = setTimeout(() => {
+      previewLeave({ type, start_date: start, end_date: end, half, exclude: id })
+        .then((p) => { if (n === seq.current) setPreview(p) })
+        .catch(() => { if (n === seq.current) setPreview({ ok: false, error: 'The preview could not be loaded. Your request will still be checked when you submit.' }) })
+        .finally(() => { if (n === seq.current) setPreviewing(false) })
+    }, 350)
+    return () => clearTimeout(t)
+  }, [type, start, end, half, id])
+
+  // after a refused submission, put the cursor on the first field to fix
+  useEffect(() => {
+    if (hasErrors(serverErrors)) focusFirstInvalid(formRef.current, serverErrors)
+  }, [serverErrors])
 
   function changeStart(value: string) {
     setStart(value)
@@ -133,33 +140,31 @@ function Inner({
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
-    const intent = submitter?.value === 'draft' && !isPendingEdit ? 'draft' : 'pending'
-    const found = validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent, keepPastDates })
+    const intent = submitter?.value === 'draft' ? 'draft' : 'pending'
+    const found = validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent })
     setLastIntent(intent)
     setClientErrors(found)
     setChecked(true)
     if (hasErrors(found)) {
       e.preventDefault()
-      const first = Object.keys(found)[0]
-      const control = e.currentTarget.elements.namedItem(first)
-      if (control instanceof HTMLElement) control.focus()
+      focusFirstInvalid(e.currentTarget, found)
     }
   }
 
   function onChange(e: FormEvent<HTMLFormElement>) {
     if (checked || hasErrors(serverErrors)) {
-      setClientErrors(validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent: lastIntent, keepPastDates }))
+      setClientErrors(validateLeave(readLeave(new FormData(e.currentTarget)), { today, intent: lastIntent }))
       setChecked(true)
     }
   }
 
   return (
-    <form action={action} onSubmit={onSubmit} onChange={onChange} noValidate>
+    <form ref={formRef} action={action} onSubmit={onSubmit} onChange={onChange} noValidate aria-busy={pending}>
       {id && <input type="hidden" name="id" value={id} />}
       {message && !checked && <Notice kind="bad">{message}</Notice>}
       <div className="frow">
         <Field label="Leave type" required error={errors.type} htmlFor={`lt-${uid}`}>
-          <select id={`lt-${uid}`} name="type" value={type} onChange={(e) => setType(e.target.value)} required aria-invalid={Boolean(errors.type)}>
+          <select id={`lt-${uid}`} name="type" value={type} onChange={(e: ChangeEvent<HTMLSelectElement>) => setType(e.target.value)} required aria-invalid={Boolean(errors.type)}>
             <option value="" disabled>Choose…</option>
             {(Object.keys(LEAVE_LABEL) as LeaveType[]).map((t) => <option key={t} value={t}>{LEAVE_LABEL[t]}</option>)}
           </select>
@@ -169,7 +174,7 @@ function Inner({
             id={`ls-${uid}`}
             type="date"
             name="start_date"
-            min={keepPastDates ? start : today}
+            min={today}
             value={start}
             onChange={(e: ChangeEvent<HTMLInputElement>) => changeStart(e.target.value)}
             required
@@ -198,29 +203,12 @@ function Inner({
         </Field>
       </div>
       <Field label="Reason for leave" required error={errors.reason} htmlFor={`lr-${uid}`}>
-        <textarea id={`lr-${uid}`} name="reason" defaultValue={v.reason} maxLength={REASON_MAX} required aria-invalid={Boolean(errors.reason)} />
+        <LimitedText id={`lr-${uid}`} name="reason" defaultValue={v.reason} max={REASON_MAX} required aria-invalid={Boolean(errors.reason)} />
       </Field>
+      <PreviewPanel preview={preview} loading={previewing} />
       <p className="hint-line" style={{ marginBottom: 10 }}>
-        Leave uses your working schedule and company holidays. Your balance and overlapping requests are checked when you submit. {approver.blocked ? null : approver.sentence}
+        Only your scheduled working days count; your non-working days and company holidays are not deducted. Your balance and overlapping requests are checked again when you submit. {approver.blocked ? null : approver.sentence}
       </p>
-      {canPreview && <div className="hint-line" aria-live="polite" style={{ marginBottom: 10 }}>
-        {result === undefined ? 'Checking your dates…' : result === null ? 'Leave preview is unavailable. Verify your dates and try again.' : (
-          <>
-            {result.years.every((y) => y.requested === 0) && <p>The selected dates or session have no scheduled working time.</p>}
-            <ul>
-              {result.years.map((y) => (
-                <li key={y.leave_year}>
-                  <b>{y.leave_year}</b> · {y.requested} days requested · {y.allocated ?? 'Unlimited'} entitlement ·
-                  {' '}{y.used ?? 'Unavailable'} used · {y.pending} pending · {y.allocated === null ? 'Unlimited' : y.remaining ?? 'Unavailable'} projected remaining
-                </li>
-              ))}
-            </ul>
-            {result.clash.affected > 0 && (
-              <p>{result.clash.affected} colleagues overlap these dates. {result.clash.approved} approved · {result.clash.pending} pending.</p>
-            )}
-          </>
-        )}
-      </div>}
       {approver.blocked && (
         <Notice kind="warn" title={isPendingEdit ? 'You cannot change this request' : 'You cannot submit leave yet'}>
           {approver.sentence}{isPendingEdit ? '' : ' You can save a draft meanwhile.'}
@@ -235,21 +223,60 @@ function Inner({
           </p>
         )
       )}
-      <div className="row">
+      <div className="row form-actions">
         {isPendingEdit ? (
-          <button className="btn primary" type="submit" name="intent" value="edit_pending" disabled={pending || approver.blocked || expired}>
+          <button className="btn primary" type="submit" name="intent" value={'edit_pending' satisfies LeaveIntent} disabled={pending || approver.blocked || expired} aria-busy={pending || undefined}>
             {pending ? 'Saving…' : 'Save changes'}
           </button>
         ) : (
           <>
-            <button className="btn primary" type="submit" name="intent" value={mode === 'changes' ? 'resubmit' : 'submit'} disabled={pending || approver.blocked}>
+            <button className="btn primary" type="submit" name="intent" value={(mode === 'changes' ? 'resubmit' : 'submit') satisfies LeaveIntent} disabled={pending || approver.blocked} aria-busy={pending || undefined}>
               {pending ? 'Sending…' : mode === 'changes' ? 'Resubmit for approval' : 'Submit request'}
             </button>
-            <button className="btn" type="submit" name="intent" value="draft" disabled={pending}>Save as draft</button>
+            <button className="btn" type="submit" name="intent" value={'draft' satisfies LeaveIntent} disabled={pending}>Save as draft</button>
           </>
         )}
         {id && <Link className="btn" href="/leave">{isPendingEdit ? 'Close' : 'Cancel'}</Link>}
       </div>
     </form>
+  )
+}
+
+/** Read-only summary of what the request would consume (never decides anything). */
+function PreviewPanel({ preview, loading }: { preview: LeavePreview | null; loading: boolean }) {
+  if (!preview) return loading ? <p className="hint-line muted" aria-live="polite">Calculating working days…</p> : null
+  if (!preview.ok) return preview.error ? <Notice kind="warn">{preview.error}</Notice> : null
+  const over = (preview.years ?? []).filter((y) => !y.unlimited && (y.remaining_after ?? 0) < 0)
+  return (
+    <div className="leave-preview" aria-live="polite">
+      <p className="sm" style={{ margin: 0 }}>
+        <b>{n1(preview.days ?? 0)} working day{preview.days === 1 ? '' : 's'}</b> in your schedule
+        {loading ? <span className="muted xs"> · updating…</span> : null}
+      </p>
+      {preview.zeroSession && <p className="ferr sm">This session has no scheduled working time in your schedule, so it cannot be taken as half-day leave.</p>}
+      {(preview.nonWorking?.length ?? 0) > 0 && <p className="muted xs" style={{ margin: '4px 0 0' }}>Not counted — your non-working days: {preview.nonWorking!.length}</p>}
+      {(preview.holidays?.length ?? 0) > 0 && (
+        <p className="muted xs" style={{ margin: '4px 0 0' }}>Not counted — company holidays: {preview.holidays!.map((h) => `${h.name} (${h.date})`).join(', ')}</p>
+      )}
+      <ul className="list" style={{ marginTop: 6 }}>
+        {(preview.years ?? []).map((y) => (
+          <li className="li" key={y.year}>
+            <div className="grow sm">
+              {y.year}: {n1(y.requested)} day{y.requested === 1 ? '' : 's'} requested
+              {y.unlimited ? ' · no annual limit for this type' : ` · ${n1(y.allocated ?? 0)} allowed, ${n1(y.approved)} approved, ${n1(y.pending)} pending · ${n1(y.remaining_after ?? 0)} left after this request`}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {over.length > 0 && <p className="ferr sm" role="alert">Not enough balance in {over.map((y) => y.year).join(' and ')}. Submitting will be refused; you can still save a draft.</p>}
+      {preview.clashError && <p className="muted xs">{preview.clashError}</p>}
+      {preview.clash && preview.clash.affected > 0 && (
+        <p className="sm" style={{ margin: '6px 0 0' }}>
+          Heads-up: {preview.clash.affected} colleague{preview.clash.affected === 1 ? '' : 's'} on your team {preview.clash.affected === 1 ? 'is' : 'are'} off or awaiting approval on these dates
+          {' '}({preview.clash.members.map((m) => `${m.name}, ${fmtRange(m.start_date, m.end_date)}${m.status === 'pending' ? ' — pending' : ''}`).join('; ')}). This never blocks your request.
+        </p>
+      )}
+      {preview.clash && preview.clash.affected === 0 && <p className="muted xs" style={{ margin: '4px 0 0' }}>No one else on your team is off on these dates.</p>}
+    </div>
   )
 }

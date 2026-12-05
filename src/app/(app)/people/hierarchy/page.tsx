@@ -38,7 +38,7 @@ export default async function HierarchyPage({ searchParams }: { searchParams: SP
     if (!route) return null
     const options = approvers.filter((a) => a.role === route && a.id !== p.id)
     return (
-      <form action={assignApprover} className="inline-form">
+      <form action={assignApprover} className="inline-form hierarchy-assignment">
         <input type="hidden" name="id" value={p.id} />
         <input type="hidden" name="return_to" value={returnTo} />
         <label className="sr" htmlFor={`ra-${p.id}`}>Assigned {ROUTE_LABEL[route]} for {p.full_name}</label>
@@ -99,7 +99,7 @@ export default async function HierarchyPage({ searchParams }: { searchParams: SP
               return (
                 <Card
                   key={a.id}
-                  title={<>{a.full_name} <span className="muted sm">· {ROLE_LABEL[a.role]}</span></>}
+                  title={<h2>{a.full_name} <span className="muted sm">· {ROLE_LABEL[a.role]}</span></h2>}
                   action={imp?.pending ? <Badge label={`${imp.pending} waiting`} tone="amber" /> : undefined}
                 >
                   {reports.length === 0 ? (

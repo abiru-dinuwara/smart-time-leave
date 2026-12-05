@@ -1,16 +1,16 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import type { Tone } from '@/lib/types'
 
-const AVC = ['#1D3A8A', '#0E7466', '#7A3E9D', '#9A4A06', '#1F6F8B', '#A33A55', '#3D5A80']
+const AVATAR_TONES = ['blue', 'teal', 'violet', 'amber', 'cyan', 'rose', 'slate']
 
 export function Avatar({ name, large }: { name: string; large?: boolean }) {
   const initials = name.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase()
   let h = 0
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return (
-    <span className={`av${large ? ' l' : ''}`} style={{ background: AVC[h % AVC.length] }} aria-hidden="true">
+    <span className={`av av-${AVATAR_TONES[h % AVATAR_TONES.length]}${large ? ' l' : ''}`} aria-hidden="true">
       {initials}
     </span>
   )
@@ -19,13 +19,13 @@ export function Avatar({ name, large }: { name: string; large?: boolean }) {
 /** Person with avatar, name and a secondary line. */
 export function Person({ name, sub }: { name: string; sub?: ReactNode }) {
   return (
-    <div className="person">
+    <span className="person">
       <Avatar name={name} />
-      <div className="grow">
-        <div className="pn">{name}</div>
-        {sub && <div className="muted xs">{sub}</div>}
-      </div>
-    </div>
+      <span className="grow">
+        <span className="pn">{name}</span>
+        {sub && <span className="muted xs">{sub}</span>}
+      </span>
+    </span>
   )
 }
 
@@ -50,15 +50,15 @@ export function Tag({ children, tone }: { children: ReactNode; tone?: 'primary' 
   return <span className={`tag${tone ? ` tag-${tone}` : ''}`}>{children}</span>
 }
 
-export function PageHead({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, sub, children, className }: { title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div className="phead">
+    <header className={`phead${className ? ` ${className}` : ''}`}>
       <div className="grow">
         <h1>{title}</h1>
         {sub && <p>{sub}</p>}
       </div>
       {children && <div className="pact">{children}</div>}
-    </div>
+    </header>
   )
 }
 
@@ -81,9 +81,12 @@ export function Stat({
     <>
       <div className="stat-top">
         <span className="l">{label}</span>
-        {icon && <span className="stat-ic"><Icon name={icon} size={16} /></span>}
+        {icon && <span className="stat-ic" data-icon={icon}><Icon name={icon} size={16} /></span>}
       </div>
-      <div className="v">{value}</div>
+      <div className="v">
+        {value}
+        {href && <Icon name="right" size={16} />}
+      </div>
       {sub && <div className="s">{sub}</div>}
     </>
   )
@@ -163,6 +166,14 @@ export function Tabs({ items, current }: { items: { key: string; label: string; 
   )
 }
 
+export function TableScroll({ label, children, bordered }: { label: string; children: ReactNode; bordered?: boolean }) {
+  return (
+    <div className={`tw${bordered ? ' bordered' : ''}`} tabIndex={0} role="region" aria-label={label}>
+      {children}
+    </div>
+  )
+}
+
 /** Server-rendered pagination. `hrefFor(page)` builds each link so all filters are kept. */
 export function Pager({ page, pageSize, total, hrefFor }: { page: number; pageSize: number; total: number; hrefFor: (p: number) => string }) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
@@ -211,6 +222,8 @@ export function CardSkeleton({ title }: { title?: string }) {
   )
 }
 
+type FieldControlProps = { id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' | 'grammar' | 'spelling' }
+
 export function Field({
   label,
   hint,
@@ -226,18 +239,27 @@ export function Field({
   htmlFor?: string
   children: ReactNode
 }) {
+  const id = useId()
+  const detailId = error || hint ? `${id}-detail` : undefined
+  const control = isValidElement<FieldControlProps>(children) ? children : null
+  const fieldId = htmlFor ?? control?.props.id ?? id
+  const describedBy = [control?.props['aria-describedby'], detailId].filter(Boolean).join(' ')
   return (
     <div className={`fld${error ? ' has-err' : ''}`}>
-      <label htmlFor={htmlFor}>
+      <label htmlFor={fieldId}>
         {label}
         {required && <span className="req" aria-hidden="true"> *</span>}
         {required && <span className="sr"> (required)</span>}
       </label>
-      {children}
+      {control ? cloneElement(control, {
+        id: fieldId,
+        'aria-describedby': describedBy || undefined,
+        'aria-invalid': error ? true : control.props['aria-invalid'],
+      }) : children}
       {error ? (
-        <span className="ferr" role="alert"><Icon name="alert" size={13} /> {error}</span>
+        <span id={detailId} className="ferr" role="alert"><Icon name="alert" size={13} /> {error}</span>
       ) : (
-        hint && <span className="hint">{hint}</span>
+        hint && <span id={detailId} className="hint">{hint}</span>
       )}
     </div>
   )

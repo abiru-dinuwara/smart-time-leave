@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
-import { Badge, Empty, Pager, Tag } from '@/components/ui'
+import { TableScroll, Badge, Empty, Pager, Tag } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { entryMinutes, fmtDate, fmtDateTime, fmtMinutes, isIsoDate } from '@/lib/dates'
 import { ENTRY_STATUS_LABEL, roleLabel, waitingLabel, type EntryStatus, type StoredRole, type StoredRoute } from '@/lib/types'
@@ -110,7 +110,7 @@ export default async function TimesheetHistory({
         {sheets.length === 0 ? (
           <Empty title="No timesheets yet" icon="clock">Submitted daily timesheets and their approval decisions will appear here.</Empty>
         ) : (
-          <div className="tw">
+          <TableScroll label="Timesheet history">
             <table>
               <thead>
                 <tr>
@@ -180,7 +180,7 @@ export default async function TimesheetHistory({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         <Pager page={page} pageSize={PAGE_SIZE} total={count ?? 0} hrefFor={(p) => qs({ page: p })} />
       </section>

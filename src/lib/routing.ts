@@ -38,10 +38,30 @@ export async function approverInfo(ctx: Pick<AppContext, 'supabase' | 'profile'>
       sentence: `You do not have an assigned ${level} yet, so requests cannot be submitted. ${fix}`,
     }
   }
-  const { data, error } = await ctx.supabase.from('profiles').select('full_name, active, role').eq('id', ctx.profile.manager_id).maybeSingle()
-  if (error) throw new Error('The assigned approver could not be loaded.')
-  const m = data as { full_name: string; active: boolean; role: string } | null
-  if (!m?.active) {
+  // my_approver() (update 0011) answers for the caller's own approver whatever that
+  // person's role, so the result never depends on what RLS lets this user read (BUG-DB-09).
+  const { data, error } = await ctx.supabase.rpc('my_approver')
+  if (error) {
+    return {
+      route,
+      level,
+      approverName: null,
+      blocked: false,
+      sentence: `Your assigned ${level} could not be looked up right now. Submitting still works; the database routes the request.`,
+    }
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as { approver_id: string | null; full_name: string | null; active: boolean | null; role: string | null } | undefined
+  const m = row?.approver_id ? { full_name: row.full_name ?? '', active: Boolean(row.active), role: row.role ?? '' } : null
+  if (!m) {
+    return {
+      route,
+      level,
+      approverName: null,
+      blocked: true,
+      sentence: `You do not have an assigned ${level} yet, so requests cannot be submitted. ${fix}`,
+    }
+  }
+  if (!m.active) {
     return {
       route,
       level,

@@ -6,7 +6,7 @@ import { adminAuthConfigured } from '@/lib/supabase/admin'
 import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, ROUTE_LABEL, isAppRole, roleLabel, routeForRole, type AppRole, type Profile } from '@/lib/types'
 import { createUser, updatePerson } from './actions'
 import PersonForm from './PersonForm'
-import { PROFILE_COLS, PeopleTabs, loadApproverImpact, loadApproverOptions, type RoutingIssue } from './shared'
+import { PROFILE_COLS, PeopleTabs, loadApproverImpact, loadApproverOptions, type AccountImpact, type RoutingIssue } from './shared'
 
 export const metadata = { title: 'People' }
 
@@ -34,22 +34,14 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
   if (roleFilter) query = query.eq('role', roleFilter)
   if (status) query = query.eq('active', status === 'active')
 
-  const [peopleRes, approvers, issuesRes, impact, nameRes, ownedRes] = await Promise.all([
+  const [{ data }, approvers, issuesRes, impact, nameRes] = await Promise.all([
     query,
     loadApproverOptions(supabase),
     supabase.rpc('approval_routing_issues'),
-    isAdmin ? loadApproverImpact(supabase) : Promise.resolve(new Map<string, { reports: number; pending: number }>()),
+    isAdmin ? loadApproverImpact(supabase) : Promise.resolve(new Map<string, AccountImpact>()),
     supabase.from('profiles').select('id, full_name, role'),
-    isAdmin ? supabase.from('projects').select('pm_id, code').not('pm_id', 'is', null).order('code') : Promise.resolve({ data: [], error: null }),
   ])
-  if ([peopleRes, issuesRes, nameRes, ownedRes].some((r) => r.error)) throw new Error('People Management could not be loaded.')
-  const owned = new Map<string, string[]>()
-  for (const project of ownedRes.data ?? []) {
-    const list = owned.get(project.pm_id) ?? []
-    list.push(project.code)
-    owned.set(project.pm_id, list)
-  }
-  const people = (peopleRes.data ?? []) as Profile[]
+  const people = (data ?? []) as Profile[]
   const names = new Map(((nameRes.data ?? []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((p) => [p.id, p]))
   const issues = (issuesRes.data ?? []) as RoutingIssue[]
   const noApprover = issues.filter((i) => i.issue === 'no_approver')
@@ -130,65 +122,66 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
       {people.length === 0 ? (
         <section className="card"><Empty title="No accounts found" icon="users">Try a different search or filter.</Empty></section>
       ) : (
-        people.map((p) => {
-          const route = routeForRole(p.role)
-          const approver = p.manager_id ? names.get(p.manager_id) : undefined
-          const validApprover = Boolean(route && approver && approver.role === route)
-          return (
-            <div className="card" key={p.id} style={{ marginBottom: 12 }}>
-              <details className="form">
-                <summary>
-                  <div className="row between">
-                    <div className="row">
-                      <Avatar name={p.full_name} />
-                      <div>
-                        <b>{p.full_name}</b> {p.id === profile.id && <span className="muted sm">(you)</span>}
-                        <div className="muted sm">
-                          {p.email} · {p.position ?? 'No position'}{p.department ? ` · ${p.department}` : ''}
-                          {route
-                            ? ` · approver: ${approver ? `${approver.full_name} (${roleLabel(approver.role)})${validApprover ? '' : ' — invalid'}` : `no ${ROUTE_LABEL[route]} assigned`}`
-                            : ' · no approver (not applicable)'}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="row">
-                      <Badge label={roleLabel(p.role)} tone={roleTone(p.role)} />
-                      {route && !validApprover && p.active && <Badge label="No valid approver" tone="amber" />}
-                      {!p.active && <Badge label="Deactivated" tone="red" />}
-                    </div>
-                  </div>
+        <div className="card flush people-list">
+          {people.map((p) => {
+            const route = routeForRole(p.role)
+            const approver = p.manager_id ? names.get(p.manager_id) : undefined
+            const validApprover = Boolean(route && approver && approver.role === route)
+            return (
+              <details className="person-record" key={p.id}>
+                <summary className="person-summary">
+                  <span className="person">
+                    <Avatar name={p.full_name} />
+                    <span className="grow">
+                      <strong>{p.full_name}</strong> {p.id === profile.id && <span className="muted sm">(you)</span>}
+                      <span className="person-meta muted sm">
+                        {p.email} · {p.position ?? 'No position'}{p.department ? ` · ${p.department}` : ''}
+                        {route
+                          ? ` · approver: ${approver ? `${approver.full_name} (${roleLabel(approver.role)})${validApprover ? '' : ' — invalid'}` : `no ${ROUTE_LABEL[route]} assigned`}`
+                          : ' · no approver (not applicable)'}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="row person-status">
+                    <Badge label={roleLabel(p.role)} tone={roleTone(p.role)} />
+                    {route && !validApprover && p.active && <Badge label="No valid approver" tone="amber" />}
+                    {!p.active && <Badge label="Deactivated" tone="red" />}
+                  </span>
+                  <Icon name="right" size={16} />
                 </summary>
-                {!isAdmin ? (
-                  <div style={{ marginTop: 10 }}>
-                    <KV
-                      items={[
-                        ['Role', ROLE_LONG_LABEL[p.role]],
-                        ['Employee no.', p.emp_no ?? '—'],
-                        ['Team', p.team ?? '—'],
-                        ['Tracks time', p.tracks_time ? 'Yes' : 'No'],
-                        ['Status', p.active ? 'Active' : 'Deactivated'],
-                      ]}
-                    />
-                  </div>
-                ) : p.id === profile.id ? (
-                  <form action={updatePerson} style={{ marginTop: 10 }}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <input type="hidden" name="return_to" value={returnTo} />
-                    <p className="muted sm">You can change your own name only. Your role and account status can be changed by another System Administrator.</p>
-                    <div className="frow">
-                      <div className="fld"><label htmlFor={`self-${p.id}`}>Full name</label><input id={`self-${p.id}`} name="full_name" defaultValue={p.full_name} required maxLength={120} /></div>
+                <div className="person-record-body">
+                  {!isAdmin ? (
+                    <div style={{ marginTop: 10 }}>
+                      <KV
+                        items={[
+                          ['Role', ROLE_LONG_LABEL[p.role]],
+                          ['Employee no.', p.emp_no ?? '—'],
+                          ['Team', p.team ?? '—'],
+                          ['Tracks time', p.tracks_time ? 'Yes' : 'No'],
+                          ['Status', p.active ? 'Active' : 'Deactivated'],
+                        ]}
+                      />
                     </div>
-                    <button className="btn primary" type="submit">Save</button>
-                  </form>
-                ) : (
-                  <div style={{ marginTop: 10 }}>
-                    <PersonForm mode="edit" person={p} approvers={approvers} impact={impact.get(p.id)} ownedProjects={owned.get(p.id)} action={updatePerson} returnTo={returnTo} />
-                  </div>
-                )}
+                  ) : p.id === profile.id ? (
+                    <form action={updatePerson} style={{ marginTop: 10 }}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <input type="hidden" name="return_to" value={returnTo} />
+                      <p className="muted sm">You can change your own name only. Your role and account status can be changed by another System Administrator.</p>
+                      <div className="frow">
+                        <div className="fld"><label htmlFor={`self-${p.id}`}>Full name</label><input id={`self-${p.id}`} name="full_name" defaultValue={p.full_name} required maxLength={120} /></div>
+                      </div>
+                      <button className="btn primary" type="submit">Save</button>
+                    </form>
+                  ) : (
+                    <div style={{ marginTop: 10 }}>
+                      <PersonForm mode="edit" person={p} approvers={approvers} impact={impact.get(p.id)} action={updatePerson} returnTo={returnTo} />
+                    </div>
+                  )}
+                </div>
               </details>
-            </div>
-          )
-        })
+            )
+          })}
+        </div>
       )}
     </>
   )

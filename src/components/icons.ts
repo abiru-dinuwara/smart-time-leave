@@ -9,6 +9,7 @@ export const ICONS: Record<string, string> = {
   "bell": "<path d=\"M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8\"/><path d=\"M10 20a2 2 0 004 0\"/>",
   "check": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>",
   "users": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6\"/><circle cx=\"17\" cy=\"9\" r=\"2.5\"/><path d=\"M17 14c2.6 0 4.5 1.8 4.5 4.5\"/>",
+  "user": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6\"/>",
   "chart": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>",
   "folder": "<path d=\"M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z\"/>",
   "settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1\"/>",

@@ -9,6 +9,28 @@ import { isIsoDate } from '@/lib/dates'
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const DECISIONS = ['approved', 'rejected', 'changes'] as const
 const LABEL: Record<(typeof DECISIONS)[number], string> = { approved: 'approved', rejected: 'rejected', changes: 'sent back for changes' }
+const NOTE_MAX = 500
+
+/** A comment is never shortened: too long is an error the approver can fix (update 0011). */
+function readNote(f: FormData, path: string) {
+  const note = text(f, 'note')
+  if (note.length > NOTE_MAX) back(path, 'error', `The comment must be ${NOTE_MAX} characters or fewer (${note.length} entered). Nothing was decided.`)
+  return note
+}
+
+/**
+ * The server-generated version of the request the approver reviewed (update 0011).
+ * Required: without it the database refuses the decision, so a missing value is
+ * reported here instead of being silently replaced.
+ */
+function readRevision(f: FormData, path: string) {
+  const raw = text(f, 'revision')
+  const n = Number(raw)
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(n) || n < 1) {
+    back(path, 'error', 'The reviewed version of this request is missing. Refresh the page, review it again and then decide.')
+  }
+  return n
+}
 
 /**
  * Approve / reject / request changes on a leave request.
@@ -23,12 +45,12 @@ export async function decideLeave(formData: FormData) {
   const id = text(formData, 'id')
   const decision = text(formData, 'decision') as (typeof DECISIONS)[number]
   if (!DECISIONS.includes(decision) || !UUID_RE.test(id)) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note')
-  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
+  const note = readNote(formData, path)
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows why.')
-  const p_expected = text(formData, 'revision')
-  if (!UUID_RE.test(p_expected)) back(path, 'error', 'Refresh the approval page and review the latest request.')
-  const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note, p_expected })
+  // The version this approver reviewed. If the requester edited the request inside its
+  // 30-minute window after the page loaded, the database refuses the decision (update 0011).
+  const revision = readRevision(formData, path)
+  const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note, p_revision: revision })
   if (error) back(path, 'error', error.message)
   revalidatePath('/', 'layout')
   back(path, 'ok', `Leave request ${LABEL[decision]}. The requester has been notified.`)
@@ -42,12 +64,10 @@ export async function decideTimesheet(formData: FormData) {
   const user = text(formData, 'user')
   const date = text(formData, 'date')
   if (!DECISIONS.includes(decision) || !isIsoDate(date) || !UUID_RE.test(user)) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note')
-  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
+  const note = readNote(formData, path)
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows what to fix.')
-  const p_expected = text(formData, 'revision')
-  if (!UUID_RE.test(p_expected)) back(path, 'error', 'Refresh the approval page and review the latest timesheet.')
-  const { error } = await supabase.rpc('decide_timesheet_day', { p_user: user, p_date: date, p_decision: decision, p_note: note, p_expected })
+  const revision = readRevision(formData, path)
+  const { error } = await supabase.rpc('decide_timesheet_day', { p_user: user, p_date: date, p_decision: decision, p_note: note, p_revision: revision })
   if (error) back(path, 'error', error.message)
   revalidatePath('/', 'layout')
   back(path, 'ok', `Timesheet ${LABEL[decision]}. The requester has been notified.`)
@@ -65,8 +85,7 @@ export async function decideCancellation(formData: FormData) {
   const id = text(formData, 'id')
   const decision = text(formData, 'decision')
   if (!UUID_RE.test(id) || (decision !== 'approved' && decision !== 'rejected')) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note')
-  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
+  const note = readNote(formData, path)
   if (decision === 'rejected' && !note) back(path, 'error', 'Please add a note so the employee knows why the cancellation was refused.')
   const { error } = await supabase.rpc('decide_leave_cancellation', { p_id: id, p_decision: decision, p_note: note })
   if (error) back(path, 'error', friendly(error.message))
@@ -85,11 +104,10 @@ export async function resolveConflict(formData: FormData) {
   const id = text(formData, 'id')
   const action = text(formData, 'action')
   if (!UUID_RE.test(id) || !['accepted', 'timesheet_corrected', 'other'].includes(action)) back(path, 'error', 'Invalid request.')
-  const note = text(formData, 'note')
-  if (note.length > 500) back(path, 'error', 'Keep the decision note to 500 characters or fewer.')
+  const note = readNote(formData, path)
   if (!note) back(path, 'error', 'Please add a note explaining how the conflict was resolved.')
   const { error } = await supabase.rpc('resolve_time_leave_conflict', { p_id: id, p_action: action, p_note: note })
   if (error) back(path, 'error', friendly(error.message))
   revalidatePath('/', 'layout')
-  back(path, 'ok', 'Conflict marked resolved. The employee has been notified.')
+  back(path, 'ok', action === 'accepted' ? 'Exception recorded: the logged work stands alongside the leave. The employee has been notified.' : 'Conflict marked resolved. The employee has been notified.')
 }

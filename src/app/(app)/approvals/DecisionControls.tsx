@@ -9,7 +9,8 @@ export default function DecisionControls({ uid, what, who }: { uid: string; what
     <>
       <div className="fld">
         <label htmlFor={`note-${uid}`}>Decision comment</label>
-        <textarea id={`note-${uid}`} name="note" rows={2} maxLength={500} placeholder="Required when rejecting or requesting changes. The requester will see this." />
+        <textarea id={`note-${uid}`} name="note" rows={2} maxLength={500} aria-describedby={`note-${uid}-hint`} />
+        <span id={`note-${uid}-hint`} className="hint">Required when rejecting or requesting changes. The requester will see this.</span>
       </div>
       <div className="row decide-row">
         <ConfirmButton

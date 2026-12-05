@@ -156,9 +156,14 @@ export interface TeamAvailabilityRow {
 
 /** Shape of public.team_leave_clash(...) jsonb (0006). Minimal info — never leave reasons. */
 export interface TeamClash {
+  /** distinct PEOPLE (by id, update 0011) */
   affected: number
+  /** requests */
   approved: number
   pending: number
+  /** distinct people with approved / pending requests (update 0011) */
+  approved_people?: number
+  pending_people?: number
   members: { name: string; status: 'approved' | 'pending'; start_date: string; end_date: string; half: 'AM' | 'PM' | null }[]
 }
 
@@ -241,7 +246,7 @@ export const LEAVE_EDIT_WINDOW_MIN = 30
 export interface LeaveBalanceRow {
   type: LeaveType
   allocated: number | null
-  used: number | null
+  used: number
   pending: number
   remaining: number | null
 }

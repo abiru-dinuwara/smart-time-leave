@@ -32,21 +32,17 @@ The rules (leave balance, overlaps, who can see what) are enforced **in the data
 
 Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 
-### UPDATE 0011 staging
-
-The 0011 application requires migration 0011. Follow [the release and staging guide](docs/UPDATE-0011.md), including review of the read-only verification report before upgrading from 0010. The [QA register](docs/UPDATE-0011-QA-REGISTER.md) and [test results](docs/UPDATE-0011-TEST-RESULTS.md) record the partial release and its verification limitations.
-
 ### Step 1 — Create the database
 
 1. In Supabase click **New project**. Choose a name, a strong database password (save it) and the region closest to your staff.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0010_restore_admin_and_leave_editing.sql`. Run `0008`, `0009` and `0010` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0011_qa_validation_integrity.sql`. Run `0008`, `0009`, `0010` and `0011` as **separate runs** (0009 needs the role values that 0008 adds).
 
-> **Using the UPDATE 0011 app?** Complete staging verification, then apply migration 0011 after 0010. Coordinate the app and schema versions because approval RPC signatures have changed.
->
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
+>
+> **Upgrading to update 0011?** Follow **docs/UPDATE-0011.md → §12 Deployment prerequisites**: back up, run the read-only `supabase/tests/verify_0011_supabase.sql` preflight, rehearse on staging, then apply only 0011 and deploy the 0011 app build at the same time (the leave and timesheet approval functions changed signature, so the 0010 app cannot approve after 0011). 0011 stops, changing nothing, if 0010 is missing or 0011 is already applied. It creates and promotes no account.
 >
 > **Upgrading to update 0010?** Follow **docs/UPDATE-0010.md → Deployment**. 0010 refuses to run (changing nothing) until 0009 is applied, and it promotes nobody: the System Administrator is provisioned afterwards.
 >
@@ -111,7 +107,7 @@ No password is stored in the code, the migrations or this README.
 - [ ] Use a strong password for every System Administrator, CEO, CHRO and HR account.
 - [ ] Try each role once with a test account (employee, team leader, PM, manager, HR, CHRO, CEO, System Administrator) and check that the menus and data look right.
 - [ ] Decide who is allowed to see people's leave and hours, and tell staff. Managers see the people assigned to them, HR and the CHRO see everyone (and the organisation-wide approval history), the CEO sees organisation totals and the employee overview, the System Administrator sees accounts and the audit log (no leave or timesheet content), and Project Managers see hours logged on their own projects.
-- [ ] Run `supabase/tests/verify_0010_supabase.sql` and fix every *review* row: each person needs a valid assigned approver, and at least one active CEO and one active System Administrator must exist.
+- [ ] Run `supabase/tests/verify_0011_supabase.sql` and fix every *review* row: each person needs a valid assigned approver, and at least one active CEO and one active System Administrator must exist.
 
 ## 4. How the code is organised
 
@@ -127,6 +123,10 @@ docs/UPDATE-0005.md    what changed in the role-routing / history / projects upd
 docs/UPDATE-0006.md    what changed in the schedule / sync / conflicts / cancellation update
 docs/UPDATE-0008.md    seven-role hierarchy, approval routing, legacy migration and deployment steps
 docs/UPDATE-0010.md    System Administrator restored, CEO corrections, 30-minute pending-leave editing, no deletion
+docs/UPDATE-0011.md    QA, validation and business-logic hardening (release notes, deployment, recovery)
+docs/UPDATE-0011-QA-REGISTER.md       status of every audit item
+docs/UPDATE-0011-POLICY-DECISIONS.md  business rules awaiting a decision (not implemented)
+docs/UPDATE-0011-TEST-RESULTS.md      actual test runs for update 0011
 scripts/provision-admin.mjs  trusted-operator tool to provision the primary System Administrator
 ```
 
@@ -157,17 +157,21 @@ Add future database changes as new numbered migrations. Apply `0007_atomic_leave
 | "Time can only be logged for today, or a recent working day…" | Back-dating is off (today only) or the chosen day is outside the window / not a working day / already reviewed. The System Administrator sets the window in **System Settings → Default working schedule**. |
 | "…overlaps approved leave" when logging time | You are on approved leave for that session. Log work outside the leave session, or ask your approver to cancel the leave first. |
 | An employee wants to cancel approved leave | They open **My Leave**, use **Request cancellation** on the (future) approved request; their approver approves it under **Approvals → Cancellations**. The balance is released only when approved. |
+| "This leave request was edited by the requester after you opened it" / "This timesheet was changed by the employee after you opened it" | Working as designed (update 0011). Reload Approvals and review the current version before deciding. |
+| "This timesheet has work that overlaps approved leave…" when approving | Resolve the work/leave conflict first (Approvals → Conflicts): the employee corrects the entry, or the approver accepts it as an exception. |
+| "The working days for this request changed after it was submitted…" when approving leave | A schedule or holiday changed since the request was sent. Request changes so the employee resubmits; the days are recalculated. |
+| A save says a text is too long | Nothing is cut off any more (update 0011). Shorten the text to the limit shown and save again. |
 | A "work/leave conflict" appears | Someone logged work on a day they also have approved leave. An authorised approver resolves it under **Approvals → Conflicts**; no time entry or leave is deleted. |
 
 ## 6. Checking the database and running the tests
 
-**Check that a migration is installed (safe, read-only):** in Supabase open **SQL Editor → New query**, paste all of `supabase/tests/verify_0005_supabase.sql` (or `verify_0006_supabase.sql` for the schedule / sync / conflict update, `verify_0008_supabase.sql` for the seven-role hierarchy, or `verify_0010_supabase.sql` for the final eight-role schema) and click **Run**. Every row should show `ok = true`; the *info* rows list things to act on (for example, people without an active line manager, or open work/leave conflicts).
+**Check that a migration is installed (safe, read-only):** in Supabase open **SQL Editor → New query**, paste all of `supabase/tests/verify_0005_supabase.sql` (or `verify_0006_supabase.sql` for the schedule / sync / conflict update, `verify_0008_supabase.sql` for the seven-role hierarchy, `verify_0010_supabase.sql` for the eight-role schema, or `verify_0011_supabase.sql` for update 0011 — it also works before 0011 as a preflight) and click **Run**. Every row should show `ok = true`; the *info* rows list things to act on (for example, people without an active line manager, or open work/leave conflicts).
 
 > The other files in `supabase/tests/` (`00_…` to `92_…`) are **local test files**. They use `psql` commands and create fake users, so they must never be run in the Supabase SQL Editor. Each one stops itself if it detects a Supabase database.
 
 **Permission tests (optional, for developers):**
 
-`supabase/tests/` checks role permissions, the approval hierarchy (including the legacy-account and pending-request migration and fresh installs at the 0009 and 0010 stages), the System Administrator and CEO permissions, pending-leave editing and deletion rules, two-session concurrency, working schedules, back-dating, leave and timesheet sync, cancellation, balances, availability and atomic policy saves. Run it against a **local PostgreSQL 15+** server with a role that can create test databases:
+`supabase/tests/` checks role permissions, the approval hierarchy (including the legacy-account and pending-request migration and fresh installs at the 0009, 0010 and 0011 stages), the System Administrator and CEO permissions, pending-leave editing and deletion rules, two-session concurrency, working schedules, back-dating, leave and timesheet sync, cancellation, balances, availability and atomic policy saves, and the update 0011 validation, revision-checked approval, leave snapshot, dashboard and privacy rules. Run it against a **local PostgreSQL 15+** server with a role that can create test databases:
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_local_tests.sh

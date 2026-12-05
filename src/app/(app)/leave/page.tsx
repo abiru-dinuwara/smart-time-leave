@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { requirePersonalWorkflow } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
-import { Badge, Bar, Card, Empty, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
+import { TableScroll, Badge, Bar, Card, Empty, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
+import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import Countdown from '../timesheet/Countdown'
 import SubmitButton from '@/components/SubmitButton'
@@ -58,8 +59,9 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
   }
 
   // Overview: balances + the requests that still need attention or are coming up.
-  const [balRes, reqRes, cancelRes, clashRes, approver] = await Promise.all([
+  const [balRes, balNextRes, reqRes, cancelRes, clashRes, approver] = await Promise.all([
     supabase.rpc('leave_balance', { p_user: profile.id, p_year: year }),
+    supabase.rpc('leave_balance', { p_user: profile.id, p_year: year + 1 }),
     supabase
       .from('leave_requests')
       .select(REQ_COLS)
@@ -71,8 +73,15 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
     supabase.rpc('team_leave_clash', { p_start: today, p_end: addDays(today, 45), p_half: 'none' }),
     approverInfo(ctx),
   ])
-  if ([balRes, reqRes, cancelRes, clashRes].some((r) => r.error)) throw new Error('Leave data could not be loaded.')
   const balances = (balRes.data ?? []) as LeaveBalanceRow[]
+  // next year's balance is shown as soon as anything is booked or requested in it (BUG-LV-05)
+  const balancesNext = ((balNextRes.data ?? []) as LeaveBalanceRow[]).filter((b) => b.used + b.pending > 0)
+  const loadErrors = [
+    balRes.error && 'leave balances',
+    reqRes.error && 'your requests',
+    cancelRes.error && 'cancellation requests',
+    clashRes.error && 'team availability',
+  ].filter(Boolean) as string[]
   const requests = (reqRes.data ?? []) as unknown as Req[]
   const cancelRows = (cancelRes.data ?? []) as { leave_request_id: string; status: string; decision_note: string | null; created_at: string }[]
   const pendingCancel = new Set(cancelRows.filter((c) => c.status === 'pending').map((c) => c.leave_request_id))
@@ -113,14 +122,20 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error) ?? editRefused ?? undefined} />
       {tabs}
+      {loadErrors.length > 0 && (
+        <Notice kind="bad">Some information could not be loaded ({loadErrors.join(', ')}). What is shown below may be incomplete — refresh to try again.</Notice>
+      )}
 
-      <div className="stats">
-        {balances.filter((b) => b.type !== 'unpaid').map((b) => (
-          <div className="stat" key={b.type}>
-            <div className="stat-top"><span className="l">{LEAVE_LABEL[b.type]} · {year}</span></div>
-            <div className="v">{b.allocated == null ? 'Unlimited' : b.remaining == null ? 'Unavailable' : <>{n1(b.remaining)}<small> days left</small></>}</div>
-            <div className="s">{b.allocated == null ? 'No limit' : b.used == null ? 'Historical balance needs review' : `${n1(b.used)} used · ${n1(b.pending)} pending · of ${n1(b.allocated)}`}</div>
-            {b.allocated && b.used !== null ? <div style={{ marginTop: 8 }}><Bar value={(b.used + b.pending) / b.allocated} tone={(b.remaining ?? 0) <= 0 ? 'r' : undefined} label={`${LEAVE_LABEL[b.type]} used`} /></div> : null}
+      <div className="stats leave-balances" aria-label="Leave balances">
+        {[...balances.map((b) => ({ ...b, y: year })), ...balancesNext.map((b) => ({ ...b, y: year + 1 }))].filter((b) => b.allocated != null || b.used + b.pending > 0).map((b) => (
+          <div className="stat" key={`${b.type}-${b.y}`}>
+            <div className="stat-top">
+              <span className="l">{LEAVE_LABEL[b.type]} · {b.y}</span>
+              <span className="stat-ic"><Icon name="leave" size={16} /></span>
+            </div>
+            <div className="v">{b.remaining == null ? 'Unlimited' : <>{n1(b.remaining)}<small> days left</small></>}</div>
+            <div className="s">{b.allocated == null ? `No annual limit · ${n1(b.used)} used · ${n1(b.pending)} pending` : `${n1(b.used)} used · ${n1(b.pending)} pending · of ${n1(b.allocated)}`}</div>
+            {b.allocated ? <div style={{ marginTop: 8 }}><Bar value={(b.used + b.pending) / b.allocated} tone={(b.remaining ?? 0) <= 0 ? 'r' : undefined} label={`${LEAVE_LABEL[b.type]} used or pending`} /></div> : null}
           </div>
         ))}
       </div>
@@ -129,46 +144,47 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
         <Notice kind="warn" title="A request needs your changes">Use <b>Edit &amp; resubmit</b> below.</Notice>
       )}
 
-      {clash && (
-        <Card title="Who else on your team is off soon" className="mb" action={<span className="muted sm">next 45 days</span>}>
-          {clash.affected === 0 ? (
-            <p className="muted sm">No one on your team has booked or requested leave in the next 45 days. Check here before you request time off.</p>
-          ) : (
+      <div className={`grid leave-workspace mb${clash ? ' with-team-leave' : ''}`}>
+        <section className="card leave-compose" aria-label="Leave request form">
+          {editing ? (
             <>
-              <p className="hint-line" style={{ marginBottom: 8 }}>
-                {clash.affected} colleague{clash.affected === 1 ? '' : 's'} on your team {clash.affected === 1 ? 'is' : 'are'} away or awaiting approval soon. This is a heads-up only — it never blocks your request.
-              </p>
-              <ul className="list">
-                {clash.members.map((m, i) => (
-                  <li className="li" key={i}>
-                    <div className="grow">
-                      <div className="t sm">{m.name}</div>
-                      <div className="muted xs">{fmtRange(m.start_date, m.end_date)}{m.half ? ` · ${m.half === 'AM' ? 'morning' : 'afternoon'}` : ''}</div>
-                    </div>
-                    <Badge label={m.status === 'approved' ? 'Approved' : 'Pending'} tone={m.status === 'approved' ? 'green' : 'amber'} />
-                  </li>
-                ))}
-              </ul>
+              <div className="ch"><h2>{editMode === 'pending' ? 'Edit pending request' : 'Edit request'}</h2></div>
+              {editMode === 'pending' && <p className="muted sm" style={{ marginBottom: 8 }}>{waitingLabel(approver.route, approver.approverName)}</p>}
+              {editing.decision_note && editMode !== 'pending' && <Notice kind="info">{editing.decider?.full_name ?? 'Your approver'} said: “{editing.decision_note}”</Notice>}
+              <LeaveForm today={today} req={toForm(editing)} approver={approver} mode={editMode} editUntil={editing.edit_until} />
             </>
+          ) : (
+            <details className="form" open={Boolean(one(sp.error))}>
+              <summary className="btn primary"><Icon name="plus" size={16} /> New leave request</summary>
+              <LeaveForm today={today} approver={approver} />
+            </details>
           )}
-        </Card>
-      )}
-
-      <section className="card" style={{ marginBottom: 16 }}>
-        {editing ? (
-          <>
-            <div className="ch"><h2>{editMode === 'pending' ? 'Edit pending request' : 'Edit request'}</h2></div>
-            {editMode === 'pending' && <p className="muted sm" style={{ marginBottom: 8 }}>{waitingLabel(approver.route, approver.approverName)}</p>}
-            {editing.decision_note && editMode !== 'pending' && <Notice kind="info">{editing.decider?.full_name ?? 'Your approver'} said: “{editing.decision_note}”</Notice>}
-            <LeaveForm today={today} req={toForm(editing)} approver={approver} mode={editMode} editUntil={editing.edit_until} />
-          </>
-        ) : (
-          <details className="form" open={Boolean(one(sp.error))}>
-            <summary className="btn primary">+ New leave request</summary>
-            <LeaveForm today={today} approver={approver} />
-          </details>
+        </section>
+        {clash && (
+          <Card title="Team leave" className="team-leave" action={<span className="muted sm">next 45 days</span>}>
+            {clash.affected === 0 ? (
+              <p className="muted sm">No one on your team has booked or requested leave in the next 45 days. Check here before you request time off.</p>
+            ) : (
+              <>
+                <p className="hint-line" style={{ marginBottom: 8 }}>
+                  {clash.affected} colleague{clash.affected === 1 ? '' : 's'} on your team {clash.affected === 1 ? 'is' : 'are'} away or awaiting approval in the next 45 days. When you choose dates in the form, it shows who is off on exactly those dates. This is a heads-up only — it never blocks your request.
+                </p>
+                <ul className="list">
+                  {clash.members.map((m, i) => (
+                    <li className="li" key={i}>
+                      <div className="grow">
+                        <div className="t sm">{m.name}</div>
+                        <div className="muted xs">{fmtRange(m.start_date, m.end_date)}{m.half ? ` · ${m.half === 'AM' ? 'morning' : 'afternoon'}` : ''}</div>
+                      </div>
+                      <Badge label={m.status === 'approved' ? 'Approved' : 'Pending'} tone={m.status === 'approved' ? 'green' : 'amber'} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </Card>
         )}
-      </section>
+      </div>
 
       <section className="card flush">
         <div className="ch">
@@ -178,7 +194,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
         {requests.length === 0 ? (
           <Empty title="Nothing active" icon="leave">Drafts, pending and upcoming approved leave appear here. Use “New leave request” to get started.</Empty>
         ) : (
-          <div className="tw">
+          <TableScroll label="Active and upcoming leave requests">
             <table>
               <thead>
                 <tr><th scope="col">Dates</th><th scope="col">Type</th><th scope="col" className="num">Days</th><th scope="col">Status</th><th scope="col">Approval</th><th scope="col"><span className="sr">Actions</span></th></tr>
@@ -246,7 +262,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
     </>

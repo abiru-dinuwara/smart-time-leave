@@ -33,10 +33,30 @@ export async function loadApproverOptions(supabase: SupabaseClient): Promise<App
   return (data ?? []) as ApproverOption[]
 }
 
-/** Reports + waiting requests per approver (admin only). */
-export async function loadApproverImpact(supabase: SupabaseClient) {
-  const { data } = await supabase.rpc('admin_approver_impact')
-  return new Map(((data ?? []) as { approver_id: string; reports: number; pending_requests: number }[]).map((r) => [r.approver_id, { reports: r.reports, pending: r.pending_requests }]))
+export interface AccountImpact {
+  reports: number
+  /** pending leave + submitted timesheets of the people reporting to this person */
+  pending: number
+  cancellations: number
+  conflicts: number
+  /** active projects this person manages as Project Manager */
+  projects: number
+  /** this person's own unresolved leave / timesheets */
+  ownOpen: number
 }
+
+/** What changing or deactivating each account would affect (admin only, update 0011: admin_account_impacts). */
+export async function loadApproverImpact(supabase: SupabaseClient): Promise<Map<string, AccountImpact>> {
+  const { data } = await supabase.rpc('admin_account_impacts')
+  return new Map(
+    ((data ?? []) as { profile_id: string; direct_reports: number; report_pending_requests: number; report_pending_cancellations: number; report_open_conflicts: number; owned_active_projects: number; own_open_requests: number }[]).map((r) => [
+      r.profile_id,
+      { reports: r.direct_reports, pending: r.report_pending_requests, cancellations: r.report_pending_cancellations, conflicts: r.report_open_conflicts, projects: r.owned_active_projects, ownOpen: r.own_open_requests },
+    ]),
+  )
+}
+
+/** True when a change to this account needs the administrator's explicit confirmation. */
+export const isDisruptive = (i: AccountImpact | undefined) => Boolean(i && (i.reports > 0 || i.projects > 0 || i.ownOpen > 0))
 
 export const byName = (a: Pick<Profile, 'full_name'>, b: Pick<Profile, 'full_name'>) => a.full_name.localeCompare(b.full_name)

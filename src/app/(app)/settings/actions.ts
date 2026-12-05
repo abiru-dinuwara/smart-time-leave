@@ -7,6 +7,15 @@ import { hhmmToMin, isIsoDate } from '@/lib/dates'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
+const NOTE_MAX = 300
+const NAME_MAX = 120
+
+/** Optional note: never shortened — too long is an error the person can fix (update 0011). */
+function note(f: FormData, k: string, path = '/settings') {
+  const v = text(f, k)
+  if (v.length > NOTE_MAX) back(path, 'error', `The note must be ${NOTE_MAX} characters or fewer (${v.length} entered). Nothing was saved.`)
+  return v
+}
 
 /** Read the chosen ISO weekdays (1=Mon … 7=Sun) from the schedule form. */
 function readWorkDays(f: FormData): number[] {
@@ -36,19 +45,38 @@ function readSchedule(f: FormData): { ok: true; days: number[]; dayStart: number
   return { ok: true, days, dayStart, breakStart, breakEnd, dayEnd }
 }
 
+/**
+ * Leave allowances (HR / CHRO). Every type needs an explicit choice (BUG-FM-01):
+ * a number of days, or the "No annual limit" box. A blank box is an error, never
+ * "unlimited". Reductions that leave people over their allowance need an explicit
+ * acknowledgement; approved leave is never changed (BUG-ST-07, POL-09).
+ */
 export async function savePolicies(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
-  const policies = (Object.keys(LEAVE_LABEL) as LeaveType[]).map((type) => {
-    const raw = text(formData, `days_${type}`)
+  const policies: { type: LeaveType; days_per_year: number | null; note: string }[] = []
+  for (const type of Object.keys(LEAVE_LABEL) as LeaveType[]) {
     const unlimited = formData.get(`unlimited_${type}`) === 'on'
-    const days = unlimited ? null : Number(raw)
-    if (!unlimited && (raw === '' || days === null || !Number.isFinite(days) || days < 0 || days > 365)) {
-      back('/settings', 'error', `Enter an allowance for ${LEAVE_LABEL[type]}, or select Unlimited leave.`)
+    const raw = text(formData, `days_${type}`)
+    let days: number | null = null
+    if (unlimited) {
+      if (raw !== '') back('/settings', 'error', `${LEAVE_LABEL[type]}: either enter a number of days or tick "No annual limit" — not both. Nothing was saved.`)
+    } else {
+      if (raw === '') back('/settings', 'error', `${LEAVE_LABEL[type]}: enter the allowance in days, or tick "No annual limit". Nothing was saved.`)
+      days = Number(raw)
+      if (!Number.isFinite(days) || days < 0 || days > 365 || days * 2 !== Math.trunc(days * 2)) {
+        back('/settings', 'error', `${LEAVE_LABEL[type]}: enter 0–365 days in whole or half days. Nothing was saved.`)
+      }
     }
-    const note = text(formData, `note_${type}`)
-    if (note.length > 300) back('/settings', 'error', `Keep the ${LEAVE_LABEL[type]} note to 300 characters or fewer.`)
-    return { type, days_per_year: days, unlimited, note }
-  })
+    policies.push({ type, days_per_year: days, note: note(formData, `note_${type}`) })
+  }
+  if (formData.get('ack_impact') !== 'on') {
+    const { data: impact, error: impErr } = await supabase.rpc('leave_policy_impact', { p_policies: policies })
+    if (impErr) back('/settings', 'error', `The effect of this change could not be checked (${impErr.message}). Nothing was saved.`)
+    const rows = (impact ?? []) as { type: LeaveType; year: number; proposed: number; employees_over: number; max_committed: number }[]
+    if (rows.length) {
+      back('/settings', 'error', `Nothing was saved. With these allowances ${rows.map((r) => `${r.employees_over} person(s) would already be over their ${LEAVE_LABEL[r.type]} allowance in ${r.year} (up to ${r.max_committed} days approved or pending)`).join('; ')}. Their approved leave would not change, but new requests would be refused. Tick "I understand" and save again to apply it.`)
+    }
+  }
   const { error } = await supabase.rpc('save_leave_policies', { p_policies: policies })
   if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
@@ -59,7 +87,16 @@ export async function addHoliday(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
   const date = text(formData, 'holiday_date')
   const name = text(formData, 'name')
-  if (!isIsoDate(date) || !name || name.length > 120) back('/settings', 'error', 'Enter a valid date and a holiday name of at most 120 characters.')
+  if (!isIsoDate(date) || !name) back('/settings', 'error', 'Enter a date and a name.')
+  if (name.length > NAME_MAX) back('/settings', 'error', `The holiday name must be ${NAME_MAX} characters or fewer (${name.length} entered). Nothing was saved.`)
+  // BUG-ST-06: show what the holiday touches before it is added
+  if (formData.get('ack_impact') !== 'on') {
+    const { data: impact } = await supabase.rpc('holiday_change_impact', { p_dates: [date] })
+    const i = ((impact ?? []) as { approved_leave: number; pending_leave: number; approved_timesheets: number; logged_entries: number }[])[0]
+    if (i && i.approved_leave + i.pending_leave + i.approved_timesheets + i.logged_entries > 0) {
+      back('/settings', 'error', `Nothing was saved. ${date} already has ${i.approved_leave} approved and ${i.pending_leave} pending leave request(s), ${i.approved_timesheets} approved timesheet(s) and ${i.logged_entries} logged time entr(ies). Approved leave keeps its recorded days; pending requests will need changes before they can be approved. Tick "I understand" and add it again to continue.`)
+    }
+  }
   const { error } = await supabase.from('holidays').insert({ holiday_date: date, name })
   if (error) back('/settings', 'error', error.message)
   revalidatePath('/', 'layout')
@@ -68,8 +105,9 @@ export async function addHoliday(formData: FormData) {
 
 export async function deleteHoliday(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
-  const { error } = await supabase.from('holidays').delete().eq('id', text(formData, 'id'))
+  const { data, error } = await supabase.from('holidays').delete().eq('id', text(formData, 'id')).select('id')
   if (error) back('/settings', 'error', error.message)
+  if (!data?.length) back('/settings', 'error', 'That holiday was not found, or you are not allowed to remove it. Nothing was changed.')
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Holiday removed.')
 }
@@ -77,16 +115,20 @@ export async function deleteHoliday(formData: FormData) {
 /** Technical organisation settings (System Administrator only, update 0010). Audited in the database. */
 export async function saveOrg(formData: FormData) {
   const { supabase } = await requireAdmin()
-  const orgName = text(formData, 'org_name')
-  if (!orgName || orgName.length > 120) back('/settings', 'error', 'Enter a company name of at most 120 characters.')
   const tz = text(formData, 'timezone')
+  // BUG-FM-03: the name is required and never shortened or replaced by a default
+  const orgName = text(formData, 'org_name')
+  if (!orgName) back('/settings', 'error', 'Enter the organisation name. Nothing was saved.')
+  if (orgName.length > NAME_MAX) back('/settings', 'error', `The organisation name must be ${NAME_MAX} characters or fewer (${orgName.length} entered). Nothing was saved.`)
+  if (!tz) back('/settings', 'error', 'Enter a time zone, for example Asia/Colombo. Nothing was saved.')
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz })
   } catch {
     back('/settings', 'error', 'That time zone is not valid. Example: Asia/Colombo')
   }
-  const hours = Number(text(formData, 'hours_per_day'))
-  if (!Number.isFinite(hours) || hours < 1 || hours > 24) back('/settings', 'error', 'Hours per day must be between 1 and 24.')
+  const hoursRaw = text(formData, 'hours_per_day')
+  const hours = Number(hoursRaw)
+  if (hoursRaw === '' || !Number.isFinite(hours) || hours < 1 || hours > 24) back('/settings', 'error', 'Hours per day must be between 1 and 24.')
   const domain = text(formData, 'allowed_email_domain').replace(/^@/, '').toLowerCase()
   if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) back('/settings', 'error', 'Enter a domain such as mycompany.com, or leave it empty.')
   const { data: saved, error } = await supabase
@@ -94,7 +136,7 @@ export async function saveOrg(formData: FormData) {
     .update({ org_name: orgName, hours_per_day: hours, timezone: tz, allowed_email_domain: domain || null })
     .eq('id', true)
     .select('id')
-  if (error) back('/settings', 'error', error.message)
+  if (error) back('/settings', 'error', friendly(error.message))
   if (!saved?.length) back('/settings', 'error', 'Only an active System Administrator can change these settings.')
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Organisation settings saved.')
@@ -105,9 +147,10 @@ export async function saveSchedule(formData: FormData) {
   const { supabase } = await requireAdmin()
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
-  const rawBackdate = text(formData, 'timesheet_backdate_days')
-  const backdate = Number(rawBackdate)
-  if (!rawBackdate || !Number.isInteger(backdate) || backdate < 0 || backdate > 30) back('/settings', 'error', 'Back-dating must be a whole number of working days between 0 and 30.')
+  // BUG-FM-02: a blank box is an error, not 0
+  const backdateRaw = text(formData, 'timesheet_backdate_days')
+  const backdate = Number(backdateRaw)
+  if (backdateRaw === '' || !Number.isInteger(backdate) || backdate < 0 || backdate > 30) back('/settings', 'error', 'Back-dating must be a whole number of working days between 0 and 30.')
   const { data: saved, error } = await supabase
     .from('org_settings')
     .update({
@@ -134,8 +177,15 @@ export async function setEmployeeSchedule(formData: FormData) {
   if (!user || !isIsoDate(from)) back('/settings', 'error', 'Choose an employee and an effective date.')
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
-  const note = text(formData, 'note')
-  if (note.length > 300) back('/settings', 'error', 'Keep the schedule note to 300 characters or fewer.')
+  const scheduleNote = note(formData, 'note')
+  // BUG-ST-01: a past effective date rewrites history — show what it touches and require an explicit yes
+  if (formData.get('ack_history') !== 'on') {
+    const { data: impact } = await supabase.rpc('schedule_change_impact', { p_user: user, p_from: from })
+    const i = impact as { historical: boolean; approved_leave: number; pending_leave: number; timesheets: number } | null
+    if (i?.historical) {
+      back('/settings', 'error', `Nothing was saved. ${from} is in the past: this would change the schedule used for ${i.timesheets} submitted or reviewed timesheet(s) and ${i.approved_leave} approved / ${i.pending_leave} pending leave request(s) from that date. Approved leave keeps its recorded days. Tick "This is a historical correction" and save again to continue.`)
+    }
+  }
   const { error } = await supabase.rpc('set_employee_schedule', {
     p_user: user,
     p_effective_from: from,
@@ -144,11 +194,11 @@ export async function setEmployeeSchedule(formData: FormData) {
     p_break_start: s.breakStart,
     p_break_end: s.breakEnd,
     p_day_end: s.dayEnd,
-    p_note: note,
+    p_note: scheduleNote,
   })
   if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
-  back('/settings', 'ok', 'Employee schedule override saved.')
+  back('/settings', 'ok', 'Employee schedule saved. Leave already approved keeps its recorded days; check "Leave to reconcile" below for pending or approved requests whose days now differ.')
 }
 
 export async function clearEmployeeSchedule(formData: FormData) {

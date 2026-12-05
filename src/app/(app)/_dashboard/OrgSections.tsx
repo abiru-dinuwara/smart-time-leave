@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { AppContext, ApprovalCounts } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
-import { Badge, Bar, Card, Empty, Notice, Person, Stat } from '@/components/ui'
+import { TableScroll, Badge, Bar, Card, Empty, Notice, Person, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { addDays, fmtDate, fmtRange, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/types'
@@ -10,9 +10,12 @@ import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/type
 /** Shape returned by public.org_overview() (migration 0005). Totals only — no reasons or entry details. */
 export interface OrgOverview {
   active_employees: number
+  /** people with a personal timesheet/leave workflow (update 0011) */
+  workforce?: number
+  /** fully absent today (schedule-aware, update 0011) */
   away_today: number
-  partial_today: number
-  available_minutes_today: number
+  /** on a half day today (update 0011) */
+  partial_today?: number
   by_department: { department: string; headcount: number; away_today: number }[]
   by_role: Partial<Record<AppRole, number>>
   leave: { pending: number; approved: number; rejected: number; changes: number; approved_days: number }
@@ -49,7 +52,6 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
     supabase.rpc('approval_routing_issues'),
   ])
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
-  if ([awayRes, recent, issuesRes].some((r) => r.error)) throw new Error('Organisation dashboard data could not be loaded.')
   const away = (awayRes.data ?? []) as unknown as { id: string; type: LeaveType; start_date: string; end_date: string; employee: { full_name: string; department: string | null } | null }[]
   const decided = recent.rows.filter((r) => r.decided_at).slice(0, 6)
   const lvDecided = o.leave.approved + o.leave.rejected + o.leave.changes
@@ -59,10 +61,10 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
   const stuck = issues.filter((i) => i.issue === 'pending_without_approver').length
 
   return (
-    <>
-      <h2 className="section-h">{counts ? 'HR oversight' : 'HR overview'} <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
+    <section className="dashboard-section" aria-labelledby="hr-overview">
+      <h2 className="section-h" id="hr-overview">{counts ? 'HR oversight' : 'HR overview'} <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
       <div className="stats">
-        <Stat label="Active employees" value={o.active_employees} sub={`${o.away_today} away · ${o.partial_today} on half-day leave`} icon="users" href="/team" />
+        <Stat label="Active employees" value={o.active_employees} sub={`${o.away_today} away today${o.partial_today ? ` · ${o.partial_today} on a half day` : ''}`} icon="users" href="/team" />
         {counts ? (
           <>
             <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned Managers and HR" icon="leave" href="/approvals" />
@@ -113,7 +115,7 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
           {o.by_department.length === 0 ? (
             <Empty title="No employees yet" icon="users" />
           ) : (
-            <div className="tw">
+            <TableScroll label="Departments">
               <table className="compact">
                 <thead><tr><th scope="col">Department</th><th scope="col" className="num">People</th><th scope="col" className="num">On leave today</th><th scope="col" style={{ width: '35%' }}>Share</th></tr></thead>
                 <tbody>
@@ -127,7 +129,7 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
         </Card>
       </div>
@@ -151,7 +153,7 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
           {decided.length === 0 ? <Empty title="No decisions yet" icon="history" /> : <ApprovalTable rows={decided} tz={org.timezone} compact />}
         </Card>
       </div>
-    </>
+    </section>
   )
 }
 
@@ -161,8 +163,8 @@ export async function CeoApprovalsSection({ ctx, counts }: { ctx: AppContext; co
   const recent = await fetchApprovalRecords(supabase, { sort: 'decided', dir: 'desc' }, { limit: 8 })
   const decisions = recent.rows.filter((r) => r.decided_at && r.approver_id === profile.id).slice(0, 5)
   return (
-    <>
-      <h2 className="section-h">CHRO approvals</h2>
+    <section className="dashboard-section" aria-labelledby="chro-approvals">
+      <h2 className="section-h" id="chro-approvals">CHRO approvals</h2>
       <div className="stats">
         <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned CHRO" icon="leave" href="/approvals" />
         <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="from your assigned CHRO" icon="clock" href="/approvals?tab=timesheets" />
@@ -171,7 +173,7 @@ export async function CeoApprovalsSection({ ctx, counts }: { ctx: AppContext; co
       <Card title="My recent approval decisions" flush action={<Link className="btn s ghost" href="/approvals/history">Full history</Link>}>
         {decisions.length === 0 ? <Empty title="No decisions yet" icon="history" /> : <ApprovalTable rows={decisions} tz={org.timezone} compact />}
       </Card>
-    </>
+    </section>
   )
 }
 
@@ -185,7 +187,6 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
   ])
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
   const hours = new Map(((hoursRes.data ?? []) as { project_id: string; approved_hours: number }[]).map((h) => [h.project_id, Number(h.approved_hours)]))
-  if (projRes.error || hoursRes.error) throw new Error('Organisation project data could not be loaded.')
   const projects = ((projRes.data ?? []) as { id: string; code: string; name: string; deadline: string | null; planned_hours: number; prior_hours: number }[])
     .map((p) => {
       const actual = Number(p.prior_hours) + (hours.get(p.id) ?? 0)
@@ -200,14 +201,16 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
   if (o.projects.over_budget) insights.push({ tone: 'warn', text: `${o.projects.over_budget} project${o.projects.over_budget === 1 ? ' has' : 's have'} used more hours than planned.` })
   const pending = o.leave.pending + o.timesheets.pending
   if (pending) insights.push({ tone: 'info', text: `${pending} request${pending === 1 ? ' is' : 's are'} waiting for approval (${o.leave.pending} leave, ${o.timesheets.pending} timesheets).` })
-  const awayPct = pct(o.away_today, o.active_employees)
-  insights.push({ tone: awayPct >= 20 ? 'warn' : 'ok', text: `${o.away_today} of ${o.active_employees} people (${awayPct}%) are fully away today. ${o.partial_today} are on half-day leave.` })
+  // measured against the people who actually take leave (not the CEO / System Administrator)
+  const base = o.workforce ?? o.active_employees
+  const awayPct = pct(o.away_today, base)
+  insights.push({ tone: awayPct >= 20 ? 'warn' : 'ok', text: `${o.away_today} of ${base} people (${awayPct}%) are away for the whole day today${o.partial_today ? `; ${o.partial_today} more are on a half day` : ''}.` })
   if (!o.projects.overdue && !o.projects.over_budget) insights.push({ tone: 'ok', text: 'All active projects are on schedule and within planned hours.' })
   const roles = (Object.entries(o.by_role) as [AppRole, number][]).sort((a, b) => b[1] - a[1])
 
   return (
-    <>
-      <h2 className="section-h">{title} <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
+    <section className="dashboard-section" aria-labelledby="leadership-overview">
+      <h2 className="section-h" id="leadership-overview">{title} <span className="muted sm">· {fmtDate(today, { month: 'long', year: 'numeric' })}</span></h2>
       <div className="stats">
         <Stat label="Employees" value={o.active_employees} sub={`${o.by_department.length} department${o.by_department.length === 1 ? '' : 's'}`} icon="users" />
         <Stat label="Active projects" value={o.projects.active} sub={`${o.projects.overdue} overdue · ${o.projects.over_budget} over plan`} tone={o.projects.overdue ? 'warn' : undefined} icon="folder" href="/projects" />
@@ -230,7 +233,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
           {projects.length === 0 ? (
             <Empty title="No active projects" icon="folder" />
           ) : (
-            <div className="tw">
+            <TableScroll label="Projects by effort used">
               <table className="compact">
                 <thead><tr><th scope="col">Project</th><th scope="col" style={{ minWidth: 150 }}>Effort</th><th scope="col">Deadline</th></tr></thead>
                 <tbody>
@@ -246,7 +249,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
         </Card>
       </div>
@@ -275,6 +278,6 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
           </ul>
         </Card>
       </div>
-    </>
+    </section>
   )
 }

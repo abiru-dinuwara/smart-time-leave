@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
-import { Card, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
+import { TableScroll, Card, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
 import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, type AppRole } from '@/lib/types'
 import { PeopleTabs } from '../shared'
 
@@ -53,7 +53,7 @@ export default async function RolesPage({ searchParams }: { searchParams: SP }) 
       </Notice>
 
       <Card title="Roles in use" flush className="mb">
-        <div className="tw">
+        <TableScroll label="Roles in use">
           <table>
             <thead><tr><th scope="col">Role</th><th scope="col">Requests approved by</th><th scope="col" className="num">Active</th><th scope="col" className="num">Inactive</th><th scope="col"><span className="sr">People</span></th></tr></thead>
             <tbody>
@@ -68,11 +68,11 @@ export default async function RolesPage({ searchParams }: { searchParams: SP }) 
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </Card>
 
       <Card title="Permission matrix" flush>
-        <div className="tw">
+        <TableScroll label="Permission matrix">
           <table>
             <thead>
               <tr>
@@ -93,7 +93,7 @@ export default async function RolesPage({ searchParams }: { searchParams: SP }) 
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </Card>
     </>
   )

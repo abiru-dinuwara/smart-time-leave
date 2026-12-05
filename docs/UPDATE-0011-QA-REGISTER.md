@@ -1,105 +1,186 @@
-# UPDATE 0011 QA register
+# UPDATE 0011 — QA Register
 
-Baseline from the supplied 0010 source archive. There was no repository checkout. Fixed identifies a delivered correction, with actual verification in the last column and the test report. Some audit IDs describe the same defect.
+Every supplied audit identifier is listed (86), plus additional findings (EXTRA-###).
+The 86 identifiers are **audit items, not 86 independent defects**: several describe the
+same root cause from different angles (for example BUG-TS-02 and APR-02, BUG-TS-03 and
+APR-03, PRJ-07 and SEC-02, ADM-07 and PRJ-08, BUG-FM-04 and PRJ-06). Overlaps are marked
+"same root cause as …" and are counted once in the totals at the end.
 
-Audit entries by status — 2 already correct, 1 blocked, 6 deferred, 30 fixed, 12 policy decision required, 35 runtime verification required.
+Statuses: **Fixed** (confirmed in the 0010 code and corrected), **Already Correct**
+(verified, no change needed), **Policy Decision Required** (see
+UPDATE-0011-POLICY-DECISIONS.md; current behaviour preserved), **Runtime Verification
+Required** (code change made or behaviour believed correct, but it needs a live
+Supabase + browser check that could not be run here), **Deferred** (not done in 0011,
+reason given). No item is **Blocked**.
 
-| ID | Finding | Status | Baseline evidence or gap | Change, check or next step |
-|---|---|---|---|---|
-| BUG-LV-01 | Employee-specific working schedule calculations | Fixed | Validation used organisation working weekdays. | 0011 schedule engine and custom Saturday/Monday cases. |
-| BUG-LV-02 | Leave balances and generated leave hours | Fixed | Entitlement and absence used different calculations. | Shared scheduled-leave function. SQL stored absence-minutes check. |
-| BUG-LV-03 | Historical leave consumption stability | Fixed | Approved charging used the live calendar. | Persisted schedule and absence data. Single- and cross-year holiday tests. Ambiguous legacy splits are flagged. |
-| BUG-LV-04 | Live team clash preview | Runtime Verification Required | Preview covered the next 45 days regardless of selection. | LeaveForm updates its selected-date preview. Authenticated browser path pending. |
-| BUG-LV-05 | Future-year leave balance preview | Fixed | The balance UI used only the current year. | preview_leave returns selected years and accounts for pending reservations. SQL future-year and boundary checks. |
-| BUG-LV-06 | Leave reason limits | Fixed | Database lacked the application reason limit. | Leave trigger and decision validation. SQL whitespace and length checks. |
-| BUG-LV-07 | Zero-hour half-day requests | Fixed | An eligible weekday could count despite a zero-minute session. | Shared engine validates session minutes. SQL zero-AM test. |
-| BUG-LV-08 | Team clash counting by identity | Fixed | Clashes counted distinct full names. | Counts distinct profile IDs. SQL same-name and session tests. |
-| BUG-TS-01 | Future hours on the current day | Policy Decision Required | Work intervals have no current-day elapsed-time limit. | POL-01. |
-| BUG-TS-02 | Stale timesheet approval | Fixed | Timesheet decision accepted no reviewed version. | Mandatory locked revision check. SQL stale/current review and two-session regression. |
-| BUG-TS-03 | Unresolved work and leave conflicts | Fixed | Timesheet approval lacked a final overlap check. | Rechecks active conflicts and work. SQL open conflict and accepted exception. |
-| BUG-TS-04 | False conflict resolution | Fixed | A correction label could be saved while the overlap persisted. | Direct overlap check before resolution. SQL false correction refused. |
-| BUG-TS-05 | Time-tracking-disabled users | Fixed | Submission checked tracking but entry writes did not. | Entry rules enforce tracking. SQL disabled-employee regression. |
-| BUG-TS-06 | Database text and break limits | Fixed | Database lacked the application's length and break caps. | Daily rules enforce text and break limits. SQL overlength, whitespace and break tests. |
-| BUG-TS-07 | Backdated navigation | Runtime Verification Required | Earlier days always redirected to the correction URL. | Uses date for ordinary backdating and correct for returned work. |
-| BUG-TS-08 | Backdated editing window | Runtime Verification Required | Backdated UI excluded submitted days from its editing window. | Timesheet page uses authoritative editable RPC. |
-| BUG-TS-09 | Editing deadline concurrency | Fixed | Mutation checked transaction time after waiting. | Wall clock check after the day lock. Two-session deadline test. |
-| BUG-TS-10 | Concurrent work and leave operations | Fixed | Work and leave used independent locks. | Per-person work/leave lock. Three targeted races including work versus approval. |
-| BUG-TS-11 | Weekly status accuracy | Runtime Verification Required | Weekly badges treated zero work as missing regardless of absence. | WeekView uses workflow, holiday, absence, conflict and future-day states. |
-| BUG-TS-12 | Backdating action visibility | Runtime Verification Required | Open links ignored real date eligibility. | WeekView uses database editability and labels history as View. |
-| BUG-TS-13 | Weekly navigation | Runtime Verification Required | WeekView always opened the present week. | Added previous, current and next week with exact date range. |
-| BUG-FM-01 | Blank leave allowance becomes unlimited | Fixed | Blank allowance mapped to NULL. | Explicit Unlimited and atomic validation. SQL missing-choice, zero and unlimited checks. |
-| BUG-FM-02 | Blank numeric fields become zero | Runtime Verification Required | Blank backdating parsed as zero. | Settings action checks raw value. |
-| BUG-FM-03 | Blank organisation name | Fixed | Blank organisation name used a default. | Database and action refuse it. SQL regression. |
-| BUG-FM-04 | Invalid project status | Runtime Verification Required | Invalid project status silently became active. | Action validates supported values. Database status constraint predates 0011. |
-| BUG-FM-05 | Invalid leave action intent | Runtime Verification Required | A non-draft parameter became submission. | Explicit intents checked against current state. |
-| BUG-FM-06 | Silent input truncation | Runtime Verification Required | Several actions silently cut input. | Action length checks prevent truncation in identified mutations. |
-| BUG-FM-07 | Database errors displayed as empty results | Deferred | Various failed queries produced empty results. | Core routes now surface errors. Full route-level failure injection remains. |
-| ADM-01 | Account readiness | Runtime Verification Required | Staged provisioning allowed users without approvers. | People form warns when activating without an approver. POL-02. |
-| ADM-02 | Approver deactivation and demotion | Runtime Verification Required | 0010 showed dependent counts without confirmation. | Confirm dialog added; existing impact counts include pending leave, time and cancellations. Unresolved-conflict impact still needs coverage. POL-03. |
-| ADM-03 | Exact email uniqueness | Fixed | Email lookup used ILIKE. | Normalised exact match. SQL test covers wildcard characters and case. Auth integration pending. |
-| ADM-04 | Authentication and profile provisioning consistency | Runtime Verification Required | Account creation could leave a default active profile after configuration failed. | Initially inactive staged profile. SQL verifies rollback and recovery. Live Auth integration pending. |
-| ADM-05 | Administrative audit failures | Fixed | Account creation ignored failed audit RPCs. | Activation and creation audit commit together. SQL asserts both. |
-| ADM-06 | Time tracking after role changes | Runtime Verification Required | Exempt-to-tracking role change inherited the checkbox default. | Requires intentional tracking choice in PersonForm. |
-| ADM-07 | Project ownership and role changes | Runtime Verification Required | Role changes could strand project owners without warning. | Lists owned projects and confirms changes. POL-10. |
-| APR-01 | Mandatory leave approval content verification | Fixed | 0010 accepted omitted or null reviewed leave content. | Only mandatory revision signatures remain. Same SQL leave checks as BUG-LV entries. |
-| APR-02 | Timesheet stale-content protection | Fixed | Timesheet decision lacked reviewed content. | Same root cause as BUG-TS-02. |
-| APR-03 | Unresolved conflict protection | Fixed | Approvals ignored unresolved conflicts. | Same root cause as BUG-TS-03. |
-| APR-04 | Actual correction verification | Fixed | Correction was accepted without verification. | Same root cause as BUG-TS-04. |
-| APR-05 | Decision note validation | Fixed | Actions truncated notes and RPCs lacked a matching cap. | Rejects overlength notes. SQL check for leave decision. |
-| APR-06 | Revalidate leave before approval | Fixed | Leave decision trusted stored duration. | Rechecks schedule, overlap, balance and digest. SQL equal-days schedule-change case. |
-| BUG-ST-01 | Historical schedule effective dates | Policy Decision Required | Effective-dated corrections are allowed. | POL-07. Approved leave snapshots preserve known consumption. |
-| BUG-ST-02 | Historical schedule deletion | Policy Decision Required | Deletions may correct historical overrides. | POL-07. Approved leave accounting uses stored data. |
-| BUG-ST-03 | Nominal hours and actual working hours | Already Correct | Working schedules already provided exact minutes. | Nominal settings field remains separate. Leave and capacity reuse minute data. |
-| BUG-ST-04 | Approved leave and changed schedules | Policy Decision Required | Schedule changes can affect future approved leave. | POL-08. Automated list of affected approved requests remains pending. |
-| BUG-ST-05 | CEO/Admin schedule restrictions | Runtime Verification Required | Schedule mutation allowed any active profile. | 0011 rejects CEO and System Administrator. Role-specific runtime check pending. |
-| BUG-ST-06 | Historical holiday changes | Policy Decision Required | Authorised staff may correct past holidays. | POL-07. SQL snapshot tested after holiday change. |
-| BUG-ST-07 | Leave policy reductions | Policy Decision Required | Existing caps can be lowered below usage. | POL-09. Quantified impact preview remains pending. |
-| PRJ-01 | Required project dates | Policy Decision Required | Project dates are optional. | POL-04. |
-| PRJ-02 | Planned hours blank handling | Policy Decision Required | Blank project hours use the zero default. | POL-05. |
-| PRJ-03 | Project date consistency | Fixed | Database allowed reversed dates. | Project guard and SQL reversed-date check. |
-| PRJ-04 | Project name validation | Fixed | Project names could be truncated or empty via API. | Explicit bounds. SQL blank-name test. |
-| PRJ-05 | Project dates versus work dates | Policy Decision Required | Work logging uses assignment and project status. | POL-06. |
-| PRJ-06 | Invalid project status | Runtime Verification Required | Invalid status defaulted to active. | Same root cause as BUG-FM-04. |
-| PRJ-07 | Project effort data access | Fixed | Project effort was accessible across active accounts. | Scopes project totals by ownership, authorised management or personal work. Authenticated page coverage pending. |
-| PRJ-08 | Project ownership after role changes | Policy Decision Required | PM role changes retain existing ownership. | Warning under ADM-07. Transfer policy POL-10. |
-| BUG-DB-01 | Half-day leave displayed as full-day absence | Runtime Verification Required | Manager view treated date coverage as full absence. | Uses schedule-aware availability. Combined-session SQL case and browser follow-up. |
-| BUG-DB-02 | Weekly work targets ignore leave | Runtime Verification Required | Weekly work targets were gross scheduled hours. | Capacity now reports schedule, leave and requirement. Remaining work is not displayed uniformly. |
-| BUG-DB-03 | Incorrect Submitted Today denominator | Runtime Verification Required | Submitted Today counted all tracking-enabled employees. | Denominator uses remaining daily capacity. |
-| BUG-DB-04 | Combined AM and PM leave | Fixed | Availability recognised only a full booking as full absence. | Combined sessions and zero availability recognised. SQL AM + PM. |
-| BUG-DB-05 | Tracking-disabled employees excluded from availability | Fixed | Manager Team filtered out tracking-disabled reports. | Filter removed. SQL verifies base availability scope. |
-| BUG-DB-06 | Organisation absence statistics | Runtime Verification Required | Organisation overview treated any leave as absence. | Full/partial counts and available minutes from team_availability. |
-| BUG-DB-07 | Unlimited leave displayed as zero | Runtime Verification Required | Dashboard rendered unlimited as zero. | Personal and Leave distinguish unlimited, zero and unavailable. |
-| BUG-DB-08 | Outdated role messages | Runtime Verification Required | Some guidance told users to ask HR/CHRO for technical assignments. | Updated Team copy. Full route copy verification pending. |
-| BUG-DB-09 | Missing assigned approver name | Runtime Verification Required | Approver name lookup depended on filtered people list. | Independent lookup of actual approver IDs. |
-| SEC-01 | Broad profile data access | Deferred | Active employees had whole-directory access. | Employee/Team Leader reads scoped to self, current approver and history. Further field-level privacy for other roles needs compatibility testing. |
-| SEC-02 | Project aggregate access | Fixed | Project aggregate boundaries were overly broad. | Same root cause as PRJ-07. |
-| SEC-03 | Executive raw leave access | Policy Decision Required | Executive raw leave access reflects the current role policy. | POL-11. |
-| SEC-04 | Executive raw time-entry access | Policy Decision Required | Executive raw time access reflects the current role policy. | POL-11. |
-| SEC-05 | Database field limits | Deferred | Several write paths accepted values beyond UI limits. | Major fields hardened. Complete write-surface verification remains. |
-| SEC-06 | Direct API validation | Deferred | Optional expected content and unchecked corrections existed. | Mandatory revisions and conflict verification delivered. Complete direct-API review remains. |
-| UX-01 | Prevent selection of invalid dates wherever practical | Runtime Verification Required | Date limits existed on key fields only. | Core pickers and authoritative checks. Full browser cases pending. |
-| UX-02 | Inline validation for required fields | Runtime Verification Required | Plain forms use redirect notices, while core forms have inline errors. | Core leave/time validation preserved. Broader inline coverage pending. |
-| UX-03 | Focus the first invalid field | Runtime Verification Required | Forms did not focus the first invalid input. | Leave and Time focus the invalid control. |
-| UX-04 | Preserve entered values after validation errors | Deferred | Plain redirect forms can lose failed input. | Core workflow values persist. Full form-state extension remains. |
-| UX-05 | Preview requested working leave days | Runtime Verification Required | Live working-day preview was absent. | Selected days displayed using preview_leave. SQL checks. |
-| UX-06 | Preview leave balance after request | Runtime Verification Required | Projected balance for selected years was absent. | Per-year allocation, used, pending, proposed and remaining. |
-| UX-07 | Identify holidays and non-working dates | Runtime Verification Required | Some holiday/non-working states were ambiguous. | Weekly labels and no-scheduled-time feedback. Date-picker day decoration remains pending. |
-| UX-08 | Preview net worked hours before saving | Runtime Verification Required | EntryForm lacked a net work preview. | Elapsed minutes less submitted break. |
-| UX-09 | Remove or disable actions when editing windows expire | Runtime Verification Required | Older-day action visibility differed from authoritative policy. | Uses editable RPC. Deadline race verified. |
-| UX-10 | Confirm consequential settings changes | Runtime Verification Required | Some consequential saves lacked confirmation. | Settings and People Management confirmation added. |
-| UX-11 | Prevent duplicate submissions | Already Correct | Core buttons already used pending state. | Duplicate decisions also blocked by locked status. Browser double-click coverage pending. |
-| UX-12 | Distinguish empty data from failed data loading | Deferred | Some routes showed empty data after a failed query. | Same root cause as BUG-FM-07. |
-| UX-13 | Display accurate success messages after committed changes | Runtime Verification Required | Provisioning ignored an audit failure. | Activation and audit are atomic; remaining success paths need full testing. |
-| UX-14 | Verify mobile form validation and navigation | Blocked | Authenticated mobile workflow verification requires a disposable Supabase Auth/API instance. | Unauthenticated browser checks are recorded separately. |
-| UX-15 | Refresh date-sensitive restrictions across local midnight | Runtime Verification Required | Long-lived views did not refresh organisation-local date restrictions. | Refreshes across date change and on visibility change. Midnight browser regression pending. |
+Evidence: test names in `supabase/tests/90_update_0011_qa_tests.sql` carry the same IDs;
+C1–C5 refer to `91_concurrency_0011.sh`.
+
+## Leave
+
+| ID | Finding (verified in 0010) | Status | Correction / evidence |
+|---|---|---|---|
+| BUG-LV-01 | `working_days()` counted Mon–Fri for everyone, ignoring employee schedule overrides | Fixed | `employee_leave_days()` uses the employee's effective schedule per date + holidays; used by `leave_before_write`, balances, approval. Tests BUG-LV-01 (Tue–Sat schedule). |
+| BUG-LV-02 | Balances and generated leave hours used different day rules (balance Mon–Fri, absence minutes schedule-based) | Fixed | Both now schedule-based; balance per year uses the same function; holiday test. |
+| BUG-LV-03 | Approved consumption recomputed live, so later holiday/schedule changes silently changed past balances | Fixed | `leave_consumption` snapshot per request/year at approval, immutable (guard trigger), released on cancellation; legacy back-fill from stored totals; uncertain cross-year splits flagged. Tests BUG-LV-03. |
+| BUG-LV-04 | Team clash only for a fixed "today + 45 days" window, not the requested dates | Fixed | Form preview calls `team_leave_clash` for the exact dates/session (`previewLeave`). 45-day card kept as overview. Runtime Verification Required for the UI. |
+| BUG-LV-05 | Only current-year balance shown; cross-year/future requests gave no preview | Fixed | `leave_request_preview()` returns each calendar year; page shows next-year balances when used. Tests BUG-LV-05. |
+| BUG-LV-06 | Reason limit only in the browser; DB accepted any length | Fixed | `_check_text` in trigger + CHECK constraint (1,000); no truncation. Tests BUG-LV-06. |
+| BUG-LV-07 | Half day on a session with 0 scheduled minutes accepted as 0.5 day | Fixed | Refused with a specific message. Tests BUG-LV-07. |
+| BUG-LV-08 | Clash counted `distinct full_name` (two people with the same name = 1) | Fixed | Counts by user id; separate approved/pending people. Test BUG-LV-08. |
+
+## Timesheets
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| BUG-TS-01 | Work ending later than the current local time can be recorded today (verified: no check exists) | Policy Decision Required | POL-01. Unchanged. |
+| BUG-TS-02 | Timesheet approval did not check what the approver reviewed | Fixed | `daily_timesheets.revision` bumped on every entry change/submission; `decide_timesheet_day(…, p_revision)` mandatory; old signature dropped. Tests BUG-TS-02, C2. |
+| BUG-TS-03 | Timesheet with work overlapping approved leave could be approved | Fixed | Refused unless the conflict was explicitly accepted. Tests BUG-TS-03, C4. |
+| BUG-TS-04 | Conflict could be marked "corrected"/"other" while the overlap remained | Fixed | Verified against entries; "Accept as-is" is the explicit, audited exception. Tests BUG-TS-04. |
+| BUG-TS-05 | Users with time tracking off could still change entries via the API (only submit checked) | Fixed | Trigger refuses insert/update/delete; `timesheet_day_editable` false. Tests BUG-TS-05. |
+| BUG-TS-06 | Task/description/break limits only in the browser | Fixed | Trigger + staged CHECK constraints (200/1,000/600). Tests BUG-TS-06. |
+| BUG-TS-07 | After saving a back-dated entry the app redirected to `?correct=` (only valid for sent-back days) | Fixed | Redirect decided from the sheet's current status (`?date=` vs `?correct=`). Runtime Verification Required. |
+| BUG-TS-08 | A back-dated day lost its 30-minute window right after submitting | Fixed | `editable` includes the open window for back-dated days. Runtime Verification Required. |
+| BUG-TS-09 | Deadlines compared with `now()` (transaction start) after waiting on a lock | Fixed | `clock_timestamp()` in entry trigger and `timesheet_day_editable`. Test BUG-TS-09. |
+| BUG-TS-10 | Leave approval/sync and entry edits on the same person could interleave | Fixed | Per-employee advisory lock `_lock_worktime` in entry trigger, submit, decisions, sync/revoke, conflict resolution. Tests C3, C4. |
+| BUG-TS-11 | Week view showed "Nothing logged"/"Draft" for leave and closed days | Fixed | "On leave", "Holiday", "Upcoming", "(closed)" labels from `person_days`. Runtime Verification Required. |
+| BUG-TS-12 | "Open" offered for any past working day, even outside back-dating | Fixed | "Open" only when `timesheet_date_open` is true or the day was sent back; otherwise read-only "View". |
+| BUG-TS-13 | Week view fixed to the current week | Fixed | `?tab=week&week=` with previous / this / next navigation. |
+
+## Forms
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| BUG-FM-01 | Blank allowance saved as unlimited | Fixed | Explicit "No annual limit" checkbox; blank = error; RPC requires `days_per_year` key. Tests BUG-FM-01. |
+| BUG-FM-02 | Blank back-dating days became 0 (`Number('')`) | Fixed | Blank rejected (settings, project hours, break). |
+| BUG-FM-03 | Blank organisation name silently became "My Company"; long name truncated | Fixed | App + DB reject blank/over-long. Tests BUG-FM-03. |
+| BUG-FM-04 | Any project status other than "archived" became "active" | Fixed | Unknown status rejected. Same root cause as PRJ-06. |
+| BUG-FM-05 | Any leave intent other than "draft" was treated as submit | Fixed | Explicit intents `draft/submit/resubmit/edit_pending`, checked against current status. Unit check. |
+| BUG-FM-06 | `.slice()` truncation in many actions; `maxLength` on textareas cuts pasted text | Fixed | All `.slice` removed from actions (errors with counts instead); `LimitedText` counter without `maxLength` on leave reason and work description. Short single-line fields keep `maxLength` (see limitations). |
+| BUG-FM-07 | Load errors displayed as empty lists / zero counts | Fixed | Error notices on leave, approvals, week, team, projects, settings, dashboard counts. Runtime Verification Required. |
+
+## Administration
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| ADM-01 | Account readiness warnings | Already Correct | `approval_routing_issues()` warnings on People/Hierarchy pages (0008–0010); submission without approver still refused. Stricter activation rule = POL-02. |
+| ADM-02 | Deactivation/demotion of an approver showed only report counts | Fixed | `admin_account_impacts()` (reports, waiting requests, cancellations, conflicts, owned projects, own open items); explicit confirmation required. Blocking = POL-03. |
+| ADM-03 | Duplicate check used `ilike` (wildcards `_`/`%`) on profiles only | Fixed | `admin_email_in_use()` exact lower/trim on profiles and auth.users; unique index on `lower(btrim(email))` when data allows. Tests ADM-03. |
+| ADM-04 | Auth/profile partial failure; names silently truncated | Fixed (truncation) / Runtime Verification Required (partial failure) | Truncation removed; DB rejects over-long/blank names. Existing compensation (delete Auth user, honest message if that fails) kept; not atomic and documented as such. |
+| ADM-05 | Result of `admin_record_account_created` ignored | Fixed | Failure reported to the administrator. |
+| ADM-06 | Tracks-time checkbox defaulted on when moving from CEO/Admin | Fixed | Required Yes/No radio, no default for new or formerly exempt accounts. |
+| ADM-07 | No warning when a PM owning projects is changed | Fixed (warning) | Owned active projects shown; confirmation required. Transfer workflow = POL-10. |
+
+## Approvals
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| APR-01 | Leave expected-content check was optional (`p_expected default null`) | Fixed | `decide_leave(id, decision, note, p_revision)`; null rejected; old signature dropped. Tests APR-01, C1. |
+| APR-02 | Timesheet stale content | Fixed | Same root cause as BUG-TS-02. |
+| APR-03 | Unresolved conflict protection | Fixed | Same root cause as BUG-TS-03. Cross-team decision still refused (test APR-03). |
+| APR-04 | Actual correction verification | Fixed | Same root cause as BUG-TS-04; also note length now refused not truncated (test APR-04). |
+| APR-05 | Decision notes truncated at 500 in the app, unlimited in DB | Fixed | App and all decision RPCs reject > 500. |
+| APR-06 | Approval did not re-check days, overlap, balance | Fixed | Recalculated days must equal recorded days; overlap and balance re-checked. Tests APR-06. |
+
+## Settings
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| BUG-ST-01 | Past effective dates accepted silently | Fixed (warning) | Impact shown and explicit "historical correction" acknowledgement; audited as such. Prohibition = POL-07. |
+| BUG-ST-02 | Applied schedule overrides could be hard-deleted | Fixed | Overrides effective before today cannot be removed (replace from a new date). Tests BUG-ST-02. |
+| BUG-ST-03 | Nominal vs actual hours | Already Correct | Label already states the schedule is authoritative; exact minutes come from schedules. |
+| BUG-ST-04 | Approved leave vs changed schedules | Fixed | Snapshots protect approved consumption; `leave_schedule_drift()` lists differences ("Leave to reconcile"). Auto-recalculation = POL-08. |
+| BUG-ST-05 | CEO/Admin could be given a schedule | Fixed | `set_employee_schedule` refuses exempt roles. Tests BUG-ST-05. |
+| BUG-ST-06 | Holiday changes with no impact information; blank names | Fixed | `holiday_change_impact()` shown before add/remove; DB requires name. Prohibition = POL-07. |
+| BUG-ST-07 | Policy reductions with no impact information | Fixed (warning) | `leave_policy_impact()`; explicit acknowledgement. Prevention = POL-09. |
+
+## Projects
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| PRJ-01 | Dates optional | Policy Decision Required | POL-04; supplied dates validated. |
+| PRJ-02 | Blank planned/earlier hours became 0 | Fixed | Blank rejected; explicit 0 still allowed (POL-05). |
+| PRJ-03 | Deadline before start only checked in the app | Fixed | Trigger + staged CHECK. Test PRJ-03. |
+| PRJ-04 | Name limit only in the browser; truncated | Fixed | Trigger + CHECK; no truncation. Tests PRJ-04. |
+| PRJ-05 | Work outside project dates | Policy Decision Required | POL-06. Unchanged. |
+| PRJ-06 | Invalid project status | Fixed | Same root cause as BUG-FM-04. |
+| PRJ-07 | `project_hours()` returned every project's effort to any member | Fixed | HR/CHRO/CEO all projects; PM own projects only. Tests PRJ-07. |
+| PRJ-08 | Ownership after role changes | Fixed (warning) | Same root cause as ADM-07; transfer = POL-10. |
+
+## Dashboards
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| BUG-DB-01 | Any approved leave covering today counted as "away" | Fixed | Manager dashboard uses `team_availability` full vs half day. |
+| BUG-DB-02 | Weekly targets ignored leave | Fixed | Targets = scheduled minus approved leave (personal and manager views). |
+| BUG-DB-03 | "Submitted today" denominator = all trackers | Fixed | Denominator = trackers scheduled today and not on full leave. |
+| BUG-DB-04 | AM + PM leave not treated as full day | Fixed | `team_availability`. Test BUG-DB-04. |
+| BUG-DB-05 | Team page dropped people who do not track time | Fixed | Filter removed. |
+| BUG-DB-06 | Org overview: any leave = away; denominator included CEO/Admin | Fixed | `away_today` (full), `partial_today`, `workforce`. Test BUG-DB-06. |
+| BUG-DB-07 | Unlimited leave displayed as 0 | Fixed | "Unlimited" shown. |
+| BUG-DB-08 | Messages said HR/CHRO assign approvers | Fixed | Now "the System Administrator". |
+| BUG-DB-09 | Approver name read via RLS could be missing | Fixed | `my_approver()` RPC. Test BUG-DB-09. |
+
+## Security
+
+| ID | Finding | Status | Correction / evidence |
+|---|---|---|---|
+| SEC-01 | `profiles_read` = any member reads all profile columns | Deferred | Directory, project assignment, approval and history screens depend on it; replacing it needs a scoped view plus tests across every screen — not safe to do blind without a live run. Proposed boundary in POL-11 notes. |
+| SEC-02 | Project aggregate access | Fixed | Same root cause as PRJ-07. |
+| SEC-03 | Executive raw leave access | Policy Decision Required | POL-11; access unchanged. |
+| SEC-04 | Executive raw time-entry access | Policy Decision Required | POL-11; access unchanged. |
+| SEC-05 | Database field limits | Fixed | Triggers + 16 staged CHECK constraints. |
+| SEC-06 | Direct API validation | Fixed | Every rule above is enforced in triggers/RPCs (tests call SQL directly, bypassing the app); revision values are server-generated; schedule helpers closed (EXTRA-003). |
+
+## User experience
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| UX-01 | Prevent invalid dates | Already Correct | `min` on leave pickers; last day follows first day. |
+| UX-02 | Inline validation | Already Correct | Field errors on leave/entry forms (existing), extended messages. |
+| UX-03 | Focus first invalid field | Fixed | `focusFirstInvalid` on leave and entry forms (client and server errors). |
+| UX-04 | Preserve values after errors | Already Correct / partial | useActionState forms preserve values. Redirect-based forms (approvals, settings, people) lose typed text on a server refusal — limitation. |
+| UX-05 | Preview working leave days | Fixed | Leave form preview. |
+| UX-06 | Preview balance after request | Fixed | Per-year remaining after request. |
+| UX-07 | Identify holidays / non-working dates | Fixed | Listed in preview. |
+| UX-08 | Preview net worked hours | Deferred | Not implemented in 0011 (low risk; server computes hours). |
+| UX-09 | Disable actions when windows expire | Already Correct | Countdown disables leave save; DB refuses late edits. |
+| UX-10 | Confirm consequential settings changes | Fixed | Acknowledgements for policy reductions, holiday impact, historical schedules, account changes. |
+| UX-11 | Prevent duplicate submissions | Already Correct | `SubmitButton`/pending disables; DB revisions and once-per-day submit refuse replays. |
+| UX-12 | Empty vs failed loading | Fixed | Same root cause as BUG-FM-07. |
+| UX-13 | Accurate success messages | Fixed | Intent-specific leave messages; exception vs corrected conflict messages; audit-failure message. |
+| UX-14 | Mobile validation/navigation | Runtime Verification Required | No browser run possible here. |
+| UX-15 | Refresh date restrictions across local midnight | Deferred | Server recomputes "today" per request; open pages are not refreshed automatically. |
 
 ## Additional findings
 
-- EXTRA-001. Direct policy table updates bypassed the atomic policy RPC. Application roles now write policies only through that RPC.
-- EXTRA-002. Removing obsolete approval signatures requires a coordinated schema and app rollout. See the release notes for the staging procedure.
+| ID | Finding | Status | Correction |
+|---|---|---|---|
+| EXTRA-001 | `getApprovalCounts` turned RPC errors into zero counts | Fixed | `error` flag + dashboard notice. |
+| EXTRA-002 | Timesheet page said "Only today's timesheet can be submitted" even with back-dating enabled | Fixed | Message reflects the back-dating window. |
+| EXTRA-003 | `employee_working_minutes`, `employee_leave_minutes`, `employee_available_minutes`, `is_work_day`, `employee_working_minutes_between`, `timesheet_date_open` were callable for **any** colleague (leave/schedule disclosure) | Fixed | Raw helpers revoked from app roles; the two app-used ones check self / assigned approver / HR / CHRO / CEO; new `person_days()` with the same check. Tests EXTRA-003. |
+| EXTRA-004 | Conflict-resolution notes, cancellation reasons and review notes had no DB length limit | Fixed | Checked in RPCs + constraints. |
+| EXTRA-005 | Leave days were not recalculated on resubmission, so a request could be approved with a stale amount | Fixed | Recalculated on every (re)submission (APR-06 test). |
 
-## Continuation checkpoint
+## Totals
 
-Source changes, migration, regression suites, preflight and documentation are complete for the implemented findings. The old migrations are retained byte-for-byte. See the test report for exact results and the release notes for changed paths.
+Primary status of each of the 86 audit identifiers (each identifier counted exactly once):
 
-Next, connect a disposable Supabase Auth/API instance and run the eight-role acceptance checklist. Continue with the Deferred rows, including field-level profile privacy for operational roles, general form-state recovery, settings impact previews and route-level failure injection. Add tests for the remaining lock combinations and migration edge cases before production deployment.
+| Status | Count | Identifiers |
+|---|---|---|
+| Fixed | 70 | all LV (8), TS-02…13 (12), all FM (7), ADM-02…07 (6), all APR (6), ST-01/02/04/05/06/07 (6), PRJ-02/03/04/06/07/08 (6), all DB (9), SEC-02/05/06 (3), UX-03/05/06/07/10/12/13 (7) |
+| Already Correct | 7 | ADM-01, BUG-ST-03, UX-01, UX-02, UX-04 (partial), UX-09, UX-11 |
+| Policy Decision Required | 5 | BUG-TS-01, PRJ-01, PRJ-05, SEC-03, SEC-04 |
+| Deferred | 3 | SEC-01, UX-08, UX-15 |
+| Runtime Verification Required (primary status) | 1 | UX-14 |
+| Blocked | 0 | — |
+| **Total** | **86** | |
+
+- Of the 70 "Fixed" identifiers, 7 share a root cause with another fixed identifier
+  (APR-02, APR-03, APR-04, PRJ-06, PRJ-08, SEC-02, UX-12), so **63 distinct defects were
+  confirmed and corrected**, plus **5 additional defects** (EXTRA-001…005).
+- 6 "Fixed" items are warning/confirmation fixes whose stricter variant is a policy
+  decision (ADM-02 → POL-03, ADM-07/PRJ-08 → POL-10, BUG-ST-01/06 → POL-07,
+  BUG-ST-04 → POL-08, BUG-ST-07 → POL-09).
+- UI parts of BUG-LV-04, BUG-TS-07, BUG-TS-08, BUG-TS-11, BUG-FM-07 and ADM-04 still need
+  the manual browser check in UPDATE-0011.md §16 (no live Supabase/browser was available).

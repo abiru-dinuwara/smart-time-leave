@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
-import { Badge, Empty, Pager } from '@/components/ui'
+import { TableScroll, Badge, Empty, Pager } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDate, fmtDateTime, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, LEAVE_STATUS_LABEL, roleLabel, waitingLabel, type StoredRole, type LeaveRequest, type LeaveStatus, type LeaveType } from '@/lib/types'
@@ -96,7 +96,7 @@ export default async function LeaveHistory({
         {rows.length === 0 ? (
           <Empty title="No leave requests found" icon="leave">Your leave requests and every approval decision will appear here.</Empty>
         ) : (
-          <div className="tw">
+          <TableScroll label="Leave history">
             <table>
               <thead>
                 <tr>
@@ -158,7 +158,7 @@ export default async function LeaveHistory({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         <Pager page={page} pageSize={PAGE_SIZE} total={count ?? 0} hrefFor={(p) => qs({ page: p })} />
       </section>

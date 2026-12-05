@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
-import { Empty, PageHead, Pager, one, type SP } from '@/components/ui'
+import { TableScroll, Empty, PageHead, Pager, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDateTime, isIsoDate } from '@/lib/dates'
 
@@ -106,7 +106,7 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
         ) : logs.length === 0 ? (
           <Empty title={filtered ? 'No matching entries' : 'Nothing recorded yet'} icon="history" />
         ) : (
-          <div className="tw">
+          <TableScroll label="Audit log entries">
             <table>
               <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Details</th></tr></thead>
               <tbody>
@@ -120,7 +120,7 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         <Pager page={page} pageSize={PAGE_SIZE} total={count ?? 0} hrefFor={href} />
       </section>

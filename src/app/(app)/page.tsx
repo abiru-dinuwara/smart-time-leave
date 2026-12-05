@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { getApprovalCounts, requireContext } from '@/lib/auth'
 import { Icon } from '@/components/Icon'
-import { CardSkeleton, PageHead } from '@/components/ui'
+import { CardSkeleton, Notice, PageHead } from '@/components/ui'
 import { fmtDateLong } from '@/lib/dates'
 import { ROLE_LABEL } from '@/lib/types'
 import AdminSection from './_dashboard/AdminSection'
@@ -46,7 +46,7 @@ export default async function Dashboard() {
   if (role === 'admin') {
     return (
       <>
-        <PageHead title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`} />
+        <PageHead className="dashboard-head" title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`} />
         <Suspense fallback={<SectionFallback title="System administration" />}>
           <AdminSection ctx={ctx} />
         </Suspense>
@@ -58,13 +58,14 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHead title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`}>
-        {personal && profile.tracks_time && <Link className="btn" href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
-        {personal && <Link className="btn" href="/leave"><Icon name="leave" size={15} /> Request leave</Link>}
+      <PageHead className="dashboard-head" title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`}>
+        {personal && profile.tracks_time && <Link className={isApprover && counts.total > 0 ? 'btn' : 'btn primary'} href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
+        {personal && <Link className={!profile.tracks_time && !(isApprover && counts.total > 0) ? 'btn primary' : 'btn'} href="/leave"><Icon name="leave" size={15} /> Request leave</Link>}
         {isApprover && counts.total > 0 && (
           <Link className="btn primary" href="/approvals"><Icon name="check" size={15} /> Review {counts.total} approval{counts.total === 1 ? '' : 's'}</Link>
         )}
       </PageHead>
+      {isApprover && counts.error && <Notice kind="bad">Your approval counts could not be loaded, so the numbers below may show 0. Open Approvals to see what is waiting.</Notice>}
 
       {(role === 'hr' || role === 'chro') && (
         <Suspense fallback={<SectionFallback title={role === 'chro' ? 'HR oversight' : 'HR overview'} />}>

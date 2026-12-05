@@ -1,12 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { UUID_RE } from '@/lib/approval-records'
 import { requirePersonalWorkflow } from '@/lib/auth'
-import type { TeamClash } from '@/lib/types'
-import { isIsoDate } from '@/lib/dates'
 import { back, friendly } from '@/lib/flash'
-import { field, hasErrors, readLeave, validateLeave, type FormState } from '@/lib/validation'
+import { HALF_VALUES, REASON_MAX, field, hasErrors, isLeaveIntent, readLeave, tooLong, validateLeave, type FormState, type LeaveIntent } from '@/lib/validation'
+import { isIsoDate } from '@/lib/dates'
+import { UUID_RE } from '@/lib/approval-records'
+import { LEAVE_LABEL, type TeamClash } from '@/lib/types'
 
 /**
  * Create / edit a leave request, either as a draft or submitted for approval.
@@ -22,33 +22,41 @@ import { field, hasErrors, readLeave, validateLeave, type FormState } from '@/li
 export async function saveLeave(prev: FormState, formData: FormData): Promise<FormState> {
   const { supabase, profile, today } = await requirePersonalWorkflow()
   const id = field(formData, 'id')
-  const intent = field(formData, 'intent')
+  const rawIntent = field(formData, 'intent')
   const input = readLeave(formData)
   const values: Record<string, string> = { ...input }
   const fail = (message: string, errors: FormState['errors'] = {}): FormState => ({ errors, message, values, attempt: prev.attempt + 1 })
 
-  if (!['draft', 'submit', 'edit_pending', 'resubmit'].includes(intent) || (id && !UUID_RE.test(id))) {
-    return fail('Choose a valid leave action.')
-  }
-  let current: { status: string; start_date: string; end_date: string } | null = null
+  // The action is never guessed (BUG-FM-05): every button sends an explicit intent.
+  if (!isLeaveIntent(rawIntent)) return fail('Choose Save as draft or Submit. Nothing was saved.')
+  const intent: LeaveIntent = rawIntent
+
+  // The intent must match the request as it is NOW in the database.
+  let current: { status: string } | null = null
   if (id) {
-    const result = await supabase.from('leave_requests').select('status, start_date, end_date').eq('id', id).eq('user_id', profile.id).maybeSingle()
-    if (result.error) return fail('The leave request could not be loaded. Try again.')
-    if (!result.data) return fail('This leave request is no longer available.')
-    current = result.data
+    const { data, error } = await supabase.from('leave_requests').select('status').eq('id', id).eq('user_id', profile.id).maybeSingle()
+    if (error) return fail(`Your request could not be loaded (${error.message}). Nothing was saved.`)
+    current = data as { status: string } | null
+    if (!current) return fail('That leave request was not found. Nothing was saved.')
   }
-  const pendingEdit = intent === 'edit_pending'
-  const allowed = current
-    ? current.status === 'pending' ? pendingEdit
-      : current.status === 'changes' ? ['draft', 'resubmit'].includes(intent)
-      : current.status === 'draft' && ['draft', 'submit'].includes(intent)
-    : ['draft', 'submit'].includes(intent)
-  if (!allowed) return fail('This leave request changed. Reopen it to see the actions available.')
-  const status = intent === 'draft' ? 'draft' : 'pending'
-  const keepPastDates = Boolean(current && ['pending', 'changes'].includes(current.status)
-    && current.start_date === input.start_date && current.end_date === input.end_date)
-  const errors = validateLeave(input, { today, intent: status, keepPastDates })
-  if (hasErrors(errors)) return fail('Please fix the highlighted fields.', errors)
+  const status = current?.status ?? 'new'
+  const allowed: Record<LeaveIntent, string[]> = {
+    draft: ['new', 'draft', 'changes'],
+    submit: ['new', 'draft'],
+    resubmit: ['changes'],
+    edit_pending: ['pending'],
+  }
+  if (!allowed[intent].includes(status)) {
+    return fail(status === 'pending'
+      ? 'This request has already been submitted. Reload the page to edit it within its 30-minute window. Nothing was saved.'
+      : status === 'new'
+        ? 'Choose Save as draft or Submit. Nothing was saved.'
+        : `This request is ${status} and cannot be changed this way. Reload the page. Nothing was saved.`)
+  }
+
+  const dbStatus = intent === 'draft' ? 'draft' : 'pending'
+  const errors = validateLeave(input, { today, intent: dbStatus })
+  if (hasErrors(errors)) return fail('Please fix the highlighted fields. Nothing was saved.', errors)
 
   const row = {
     type: input.type,
@@ -56,25 +64,72 @@ export async function saveLeave(prev: FormState, formData: FormData): Promise<Fo
     end_date: input.end_date,
     half: input.half,
     reason: input.reason,
-    status,
+    status: dbStatus,
   }
 
-  if (id && current) {
-    const { data, error } = await supabase.from('leave_requests').update(row).eq('id', id).eq('user_id', profile.id).eq('status', current.status).select('id')
+  if (id) {
+    const { data, error } = await supabase.from('leave_requests').update(row).eq('id', id).eq('user_id', profile.id).select('id')
     if (error) return fail(friendly(error.message))
     if (!data?.length) {
-      return fail(pendingEdit
+      return fail(intent === 'edit_pending'
         ? 'The 30-minute editing window has closed, or your approver has already decided this request. Nothing was changed.'
-        : 'This request can no longer be edited.')
+        : 'This request can no longer be edited. Nothing was changed.')
     }
   } else {
     const { error } = await supabase.from('leave_requests').insert({ ...row, user_id: profile.id })
     if (error) return fail(friendly(error.message))
   }
   revalidatePath('/', 'layout')
-  back('/leave', 'ok', pendingEdit
-    ? 'Changes saved. Your request is still pending and your approver has been told it was updated.'
-    : intent === 'draft' ? 'Draft saved.' : 'Leave request sent for approval. You will be notified of the decision.')
+  back('/leave', 'ok', {
+    edit_pending: 'Changes saved. Your request is still pending and your approver has been told it was updated.',
+    draft: 'Draft saved. It has not been sent for approval.',
+    submit: 'Leave request sent for approval. You will be notified of the decision.',
+    resubmit: 'Leave request resubmitted for approval.',
+  }[intent])
+}
+
+export interface LeavePreview {
+  ok: boolean
+  error?: string
+  days?: number
+  zeroSession?: boolean
+  nonWorking?: string[]
+  holidays?: { date: string; name: string }[]
+  years?: { year: number; unlimited: boolean; allocated: number | null; approved: number; pending: number; requested: number; remaining_after: number | null }[]
+  clash?: TeamClash | null
+  clashError?: string
+}
+
+/**
+ * Live, read-only preview while the form is filled in (BUG-LV-04/05, UX-05/06/07):
+ * the working days in the requester's OWN schedule, the balance of every calendar
+ * year touched, and colleagues off on exactly these dates. Nothing is saved; the
+ * database repeats every check on submit.
+ */
+export async function previewLeave(input: { type: string; start_date: string; end_date: string; half: string; exclude?: string }): Promise<LeavePreview> {
+  const { supabase } = await requirePersonalWorkflow()
+  const half = (HALF_VALUES as readonly string[]).includes(input.half) ? input.half : null
+  if (!Object.hasOwn(LEAVE_LABEL, input.type) || !isIsoDate(input.start_date) || !isIsoDate(input.end_date) || !half) {
+    return { ok: false }
+  }
+  const exclude = input.exclude && UUID_RE.test(input.exclude) ? input.exclude : null
+  const [pv, cl] = await Promise.all([
+    supabase.rpc('leave_request_preview', { p_type: input.type, p_start: input.start_date, p_end: input.end_date, p_half: half, p_exclude: exclude }),
+    supabase.rpc('team_leave_clash', { p_start: input.start_date, p_end: input.end_date, p_half: half }),
+  ])
+  if (pv.error) return { ok: false, error: `The working days could not be calculated: ${friendly(pv.error.message)}` }
+  const d = pv.data as { error: string | null; days: number; zero_session: boolean; non_working: string[]; holidays: { date: string; name: string }[]; years: LeavePreview['years'] }
+  if (d.error) return { ok: false, error: d.error }
+  return {
+    ok: true,
+    days: Number(d.days),
+    zeroSession: d.zero_session,
+    nonWorking: d.non_working,
+    holidays: d.holidays,
+    years: d.years,
+    clash: cl.error ? null : (cl.data as TeamClash),
+    clashError: cl.error ? 'Team availability could not be loaded.' : undefined,
+  }
 }
 
 /**
@@ -100,30 +155,10 @@ export async function cancelLeave(formData: FormData) {
 export async function requestLeaveCancellation(formData: FormData) {
   const { supabase } = await requirePersonalWorkflow()
   const reason = field(formData, 'reason')
-  if (reason.length > 1000) back('/leave', 'error', 'Keep the cancellation reason to 1000 characters or fewer.')
   if (!reason) back('/leave', 'error', 'Please give a reason for cancelling this leave.')
+  if (reason.length > REASON_MAX) back('/leave', 'error', `${tooLong('The reason', REASON_MAX, reason.length)} Nothing was sent.`)
   const { error } = await supabase.rpc('request_leave_cancellation', { p_leave: field(formData, 'id'), p_reason: reason })
   if (error) back('/leave', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
   back('/leave', 'ok', 'Cancellation request sent to your approver. The leave stays approved until they decide.')
-}
-
-type LeavePreviewYear = {
-  leave_year: number
-  allocated: number | null
-  used: number | null
-  pending: number
-  requested: number
-  remaining: number | null
-}
-
-export async function leavePreview(type: string, start: string, end: string, half: string, id?: string) {
-  const { supabase } = await requirePersonalWorkflow()
-  if (!isIsoDate(start) || !isIsoDate(end) || end < start || (id && !UUID_RE.test(id))) return null
-  const [balance, clash] = await Promise.all([
-    supabase.rpc('preview_leave', { p_type: type, p_start: start, p_end: end, p_half: half, p_edit: id || null }),
-    supabase.rpc('team_leave_clash', { p_start: start, p_end: end, p_half: half }),
-  ])
-  if (balance.error || clash.error) return null
-  return { years: (balance.data ?? []) as LeavePreviewYear[], clash: clash.data as TeamClash }
 }
