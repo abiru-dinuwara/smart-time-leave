@@ -1,68 +1,51 @@
+import 'server-only'
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseConfig } from './config'
+import {
+  classifyAuthError,
+  diagnose,
+  scrub,
+  selectKey,
+  statusMessage,
+  type AdminAuthStatus,
+  type AdminDiagnostics,
+  type AuthErrorCategory,
+} from './admin-config'
 
 /**
- * SERVER-ONLY privileged Supabase Auth client (update 0010).
+ * SERVER-ONLY privileged Supabase Auth client (update 0010, hardened in update 0012).
  *
  * Used for exactly one thing: creating a Supabase Authentication account when an
- * active System Administrator adds a user in People Management. It deliberately
- * returns ONLY `auth.admin` — never a database client — so the service-role key can
- * never be used for timesheets, leave, approvals or any other table access. All
- * profile changes (role, approver, details) are made afterwards with the signed-in
- * administrator's own session, under row-level security and the database triggers.
+ * active System Administrator adds a user in People Management. It returns ONLY
+ * `auth.admin`, never a database client, so the privileged key cannot be used for
+ * timesheets, leave, approvals or any other table. Profile changes (role, approver,
+ * status) are made afterwards with the signed-in administrator's own session, under
+ * row-level security and the database triggers.
  *
- * The key is read from SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY). It has no
- * NEXT_PUBLIC_ prefix, so Next.js never bundles it into browser code. Import this
- * module only from Server Actions / server components.
+ * `import 'server-only'` makes the build fail if this module is ever imported into
+ * browser code. The client is created with its own key, no cookies, no stored
+ * session and no token refresh, so it is completely separate from the signed-in
+ * user's session and can never replace the administrator's session.
+ *
+ * Key variables and precedence: see admin-config.ts (SUPABASE_SERVICE_ROLE_KEY, then
+ * SUPABASE_SECRET_KEY). Values are never logged, returned or shown.
  */
 
-function rawServiceKey(): string {
-  return (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '').trim()
+export type { AdminAuthStatus, AdminDiagnostics, AuthErrorCategory }
+
+/** What this running deployment sees (names and facts only). */
+export function adminDiagnostics(): AdminDiagnostics {
+  const config = getSupabaseConfig()
+  return diagnose(process.env, Boolean(config), config?.url)
 }
 
-function isServiceKey(key: string): boolean {
-  if (key.startsWith('sb_secret_')) return true
-  if (key.startsWith('sb_publishable_')) return false
-  try {
-    const payload = JSON.parse(Buffer.from(key.split('.')[1] ?? '', 'base64url').toString())
-    return payload.role === 'service_role'
-  } catch {
-    return false
-  }
-}
-
-function readServiceKey(): string | null {
-  const key = rawServiceKey()
-  return key && isServiceKey(key) ? key : null
-}
-
-/**
- * Why in-app account creation is (not) available — never the key itself (STLA-104/108,
- * update 0012). 'missing': no server-only key is set; 'invalid': a value is set but it is
- * not a secret / service-role key (for example the publishable key was pasted);
- * 'no_public_config': the public Supabase URL / key are not configured.
- */
-export type AdminAuthStatus = 'ok' | 'missing' | 'invalid' | 'no_public_config'
 export function adminAuthStatus(): AdminAuthStatus {
-  if (typeof window !== 'undefined') return 'missing'
-  if (!getSupabaseConfig()) return 'no_public_config'
-  const key = rawServiceKey()
-  if (!key) return 'missing'
-  return isServiceKey(key) ? 'ok' : 'invalid'
+  return adminDiagnostics().status
 }
 
-/** What to tell the System Administrator when account creation is unavailable. Contains no secret. */
-export function adminAuthMessage(status: AdminAuthStatus): string {
-  switch (status) {
-    case 'invalid':
-      return 'Account creation is not available: the server-only key in SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) is not a Supabase secret / service-role key — it may be the publishable key. The deployment owner must set the secret key from Supabase → Project Settings → API keys and redeploy.'
-    case 'no_public_config':
-      return 'Account creation is not available: the Supabase URL and publishable key are not configured on this server.'
-    case 'missing':
-      return 'Account creation is not configured on this server (no server-only SUPABASE_SERVICE_ROLE_KEY is set). The deployment owner can add it and redeploy; until then, create the account in Supabase → Authentication → Users, then set its role here.'
-    default:
-      return ''
-  }
+export function adminAuthMessage(status?: AdminAuthStatus): string {
+  const d = adminDiagnostics()
+  return status && status !== d.status ? statusMessage({ ...d, status }) : statusMessage(d)
 }
 
 /** True when in-app account creation is configured on this server. */
@@ -76,12 +59,72 @@ export function adminAuthConfigured(): boolean {
  * Administrator before calling this.
  */
 export function createAuthAdmin() {
-  if (typeof window !== 'undefined') throw new Error('The privileged Supabase client is server-only.')
+  if (adminAuthStatus() !== 'ok') return null
   const config = getSupabaseConfig()
-  const key = readServiceKey()
-  if (!config || !key) return null
-  const client = createClient(config.url, key, {
+  const selected = selectKey(process.env)
+  if (!config || !selected) return null
+  const client = createClient(config.url, selected.key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { 'X-Client-Info': 'smart-time-leave-admin' } },
   })
   return client.auth.admin
+}
+
+export interface ProbeResult {
+  ok: boolean
+  category: 'ok' | 'not_configured' | AuthErrorCategory
+  message: string
+}
+
+/**
+ * Live check that the key is accepted by THIS project's Supabase Auth (reads one
+ * user id page; changes nothing). Distinguishes "configured" from "actually works".
+ */
+export async function probeAdminAuth(): Promise<ProbeResult> {
+  const d = adminDiagnostics()
+  if (d.status !== 'ok') return { ok: false, category: 'not_configured', message: statusMessage(d) }
+  const admin = createAuthAdmin()
+  if (!admin) return { ok: false, category: 'not_configured', message: statusMessage(d) }
+  try {
+    const { error } = await admin.listUsers({ page: 1, perPage: 1 })
+    if (!error) return { ok: true, category: 'ok', message: `Supabase Authentication accepted the key from ${d.source}. Account creation is ready.` }
+    const category = classifyAuthError(error)
+    logAdminFailure('probe', category, error)
+    return { ok: false, category, message: authErrorMessage(category, error.message) }
+  } catch (e) {
+    const err = e as Error
+    const category = classifyAuthError({ message: err.message, name: err.name })
+    logAdminFailure('probe', category, err)
+    return { ok: false, category, message: authErrorMessage(category, err.message) }
+  }
+}
+
+/** A safe, specific explanation for a Supabase Auth admin failure. */
+export function authErrorMessage(category: AuthErrorCategory | 'not_configured', raw?: string): string {
+  switch (category) {
+    case 'duplicate':
+      return 'An account with this email already exists in Supabase Authentication. Nothing was created.'
+    case 'weak_password':
+      return 'Supabase Authentication refused the password under its password policy (length or strength). Choose a stronger initial password. Nothing was created.'
+    case 'invalid_email':
+      return 'Supabase Authentication refused the email address. Check it and try again. Nothing was created.'
+    case 'invalid_credentials':
+      return 'Supabase Authentication rejected the server key (invalid, revoked, or from a different project). The deployment owner must set the secret key of THIS project in SUPABASE_SERVICE_ROLE_KEY and redeploy. Nothing was created.'
+    case 'database_refused':
+      return 'Supabase refused to create the profile for this account. If System Settings limits sign-ups to one email domain, use an address in that domain. Nothing was created.'
+    case 'rate_limited':
+      return 'Supabase Authentication is rate-limiting requests. Wait a minute and try again. Nothing was created.'
+    case 'unreachable':
+      return 'The server could not reach Supabase Authentication (network error). Try again; if it persists, check NEXT_PUBLIC_SUPABASE_URL. Nothing was created.'
+    case 'not_configured':
+      return adminAuthMessage()
+    default:
+      return `Supabase Authentication returned an error: ${scrub(raw ?? 'unknown error')}. Nothing was created.`
+  }
+}
+
+/** Server log line for the deployment owner: category and safe text only, never keys or passwords. */
+export function logAdminFailure(step: string, category: string, err: unknown) {
+  const msg = err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : String(err)
+  console.error(`[account-creation] step=${step} category=${category} message=${scrub(msg)}`)
 }

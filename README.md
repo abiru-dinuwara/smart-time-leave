@@ -53,7 +53,7 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 ### Step 2 — Connect the app
 
 1. In Supabase open **Project Settings → API**. Copy the **Project URL** and the **publishable key**.
-2. In this folder, copy `.env.local.example` to `.env.local` and paste the two values in. For older projects with an `anon` key, use `NEXT_PUBLIC_SUPABASE_ANON_KEY` in place of `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+2. In this folder, copy `.env.example` to `.env.local` and paste the two values in. For older projects with an `anon` key, use `NEXT_PUBLIC_SUPABASE_ANON_KEY` in place of `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 3. In a terminal inside this folder run:
 
 ```bash
@@ -63,7 +63,7 @@ npm run dev
 
 4. Open http://localhost:3000. You should see the sign-in page.
 
-> The app itself only needs the public key. **Optional:** to let the System Administrator create accounts from People Management, set the server-only `SUPABASE_SERVICE_ROLE_KEY` (never with a `NEXT_PUBLIC_` prefix, never committed). Without it, create accounts in Supabase → Authentication → Users and assign their role in the app.
+> The app itself only needs the public key. **To let the System Administrator create accounts in People Management**, set the server-only `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`; the first takes precedence). Never use a `NEXT_PUBLIC_` prefix, never commit it. Then redeploy and use People Management → *Account-creation setup* → **Test setup with Supabase**. Vercel steps and troubleshooting: **docs/UPDATE_0012_ACCOUNT_CREATION.md**. Without the key, create accounts in Supabase → Authentication → Users and assign their role in the app.
 
 ### Step 3 — Provision the System Administrator (trusted operator step)
 
@@ -130,11 +130,13 @@ docs/UPDATE_0012_QA_REPORT.md         status of every update 0012 QA item, tests
 docs/UPDATE_0012_MIGRATION_GUIDE.md   deploying 0012, verification, rollback
 docs/UPDATE_0012_CHANGE_SUMMARY.md    every file changed in update 0012
 docs/UPDATE_0012_ENVIRONMENT_CONFIGURATION.md  environment variables (placeholders), account-creation key
+docs/UPDATE_0012_ACCOUNT_CREATION.md  in-app account creation: root cause, Vercel setup, verification
 docs/UPDATE-0011.md    QA, validation and business-logic hardening (release notes, deployment, recovery)
 docs/UPDATE-0011-QA-REGISTER.md       status of every audit item
 docs/UPDATE-0011-POLICY-DECISIONS.md  business rules awaiting a decision (not implemented)
 docs/UPDATE-0011-TEST-RESULTS.md      actual test runs for update 0011
 scripts/provision-admin.mjs  trusted-operator tool to provision the primary System Administrator
+scripts/verify-account-creation.mjs  staging check of the account-creation key (live probe, optional temporary-user round trip)
 ```
 
 Add future database changes as new numbered migrations. Apply `0007_atomic_leave_policies.sql` before saving leave policies with this app version. It saves the full policy form in one database transaction.

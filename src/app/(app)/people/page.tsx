@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
 import { Avatar, Badge, Empty, Flash, KV, Notice, PageHead, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { adminAuthMessage, adminAuthStatus } from '@/lib/supabase/admin'
+import { adminDiagnostics } from '@/lib/supabase/admin'
+import { statusMessage } from '@/lib/supabase/admin-config'
+import AccountSetupPanel from './AccountSetupPanel'
 import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, ROUTE_LABEL, isAppRole, roleLabel, routeForRole, type AppRole, type Profile } from '@/lib/types'
 import { createUser, updatePerson } from './actions'
 import PersonForm from './PersonForm'
@@ -48,7 +50,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
   const stuck = issues.filter((i) => i.issue === 'pending_without_approver')
   const filtered = Boolean(q || roleFilter || status)
   const returnTo = '/people'
-  const authStatus = adminAuthStatus()
+  const diag = isAdmin ? adminDiagnostics() : null
+  const authStatus = diag?.status
   const canCreate = isAdmin && authStatus === 'ok'
 
   return (
@@ -111,10 +114,11 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
               <PersonForm mode="create" approvers={approvers} action={createUser} returnTo="/people?create=1" />
             </details>
           ) : (
-            <Notice title="Adding someone new" kind={authStatus === 'invalid' ? 'warn' : 'info'}>
-              {adminAuthMessage(authStatus)} Accounts created in Supabase → Authentication → Users → Add user appear below as an Employee; then assign the role and approver here.
+            <Notice title="Account creation is not available yet" kind="warn">
+              {diag && statusMessage(diag)}
             </Notice>
           )}
+          {diag && <AccountSetupPanel d={diag} open={!canCreate || one(sp.setup) === '1'} />}
         </section>
       )}
 

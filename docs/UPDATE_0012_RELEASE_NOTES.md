@@ -24,6 +24,13 @@ QA remediation, security hardening and system stability. No new modules, no rede
 * **Timesheet week navigation (STLA-073).** Browse past weeks and up to a year ahead, or jump to the week of any
   date. Future days are view-only. The heading shows the exact date range. A week out of range shows a message
   instead of silently jumping back.
+* **In-app account creation (STLA-104 / 108).** The System Administrator creates and configures accounts entirely
+  in People Management: name, email, initial password (show / hide), employee number, department, role,
+  approver and active status. The approver is checked before anything is created. The saved account is
+  verified, and a failed setup removes only the new sign-in. When creation is unavailable, a setup panel shows
+  what this deployment actually sees (variable present / empty / wrong kind / wrong project / similar names),
+  and **Test setup with Supabase** checks the key live. Values are never shown. See
+  `UPDATE_0012_ACCOUNT_CREATION.md`.
 * **Clearer messages:** duplicate project codes, account-creation configuration (missing vs. wrong key, never the
   key itself), and actions that need a pending database update.
 

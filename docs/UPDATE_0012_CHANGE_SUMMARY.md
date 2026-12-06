@@ -25,15 +25,23 @@ Baseline: the supplied `smart-time-leave.zip` (git HEAD `bc4d766`). All changes 
 | `src/app/(app)/timesheet/WeekView.tsx` | Week navigation: past weeks and up to 52 weeks ahead (view-only), "Go to week" date picker, exact range heading, notice instead of a silent reset. |
 | `src/lib/nav.ts`, `src/components/AppShell.tsx`, `src/app/globals.css` | "My Profile" in the sidebar for all roles and in the account menu. Two CSS lines reuse the existing menu tokens. |
 | `src/lib/flash.ts` | Missing-function / schema-cache errors mapped to "needs a database update". |
-| `src/lib/supabase/admin.ts` | `adminAuthStatus()` / `adminAuthMessage()`: missing vs. invalid key vs. missing public config, never exposing the key. `adminAuthConfigured()` kept. |
+| `src/lib/supabase/admin-config.ts` | **New.** Pure key detection and diagnostics (precedence, paste clean-up, key kind, empty / absent, project match, similar names, `NEXT_PUBLIC_` exposure), status messages, Supabase Auth error classification, redaction. Never returns values. |
+| `src/lib/supabase/admin.ts` | `server-only`. Privileged client created only when the status is ok, with no session / refresh / cookies. `adminDiagnostics()`, live `probeAdminAuth()`, `authErrorMessage()`, safe server logging. `adminAuthConfigured()` kept. |
+| `src/app/(app)/people/actions.ts` (account creation) | Status at creation. Approver validated before creation. Specific Supabase errors. Read-back verification. Compensation limited to the new sign-in. Success only after audit. New `testAccountCreationSetup` action. |
+| `src/app/(app)/people/PersonForm.tsx` | Show / hide password, active checkbox when creating. |
+| `src/app/(app)/people/AccountSetupPanel.tsx` | **New.** Setup panel built from the running deployment and the Test button (admin only). |
+| `src/lib/supabase/admin-auth.test.ts` | **New.** Real-SDK checks against a local Auth admin stand-in. |
+| `supabase/tests/95_account_provisioning_tests.sql` | **New.** 37 provisioning checks (wired into `run_local_tests.sh`). |
+| `scripts/verify-account-creation.mjs` | **New.** Staging check: key, live probe, optional temporary-user round trip including sign-in. |
+| `docs/UPDATE_0012_ACCOUNT_CREATION.md` | **New.** Root cause, fix, Vercel setup, verification. |
 | `src/app/(app)/people/actions.ts`, `src/app/(app)/people/page.tsx` | Use the new status and messages. |
-| `src/lib/update-0012.test.ts` | **New.** Unit checks for the message mapping and key status. |
+| `src/lib/update-0012.test.ts` | **New.** Unit checks for the message mapping, key detection / diagnostics and Auth error classification. |
 
 ## Configuration and documentation
 
 | File | Change |
 |---|---|
-| `.env.local.example` | **New.** Placeholders only (it was referenced by the README but missing). |
+| `.env.example` | **New.** Placeholders only, with key precedence and Vercel notes (the README referenced a missing example file). |
 | `docs/UPDATE_0012_RELEASE_NOTES.md`, `docs/UPDATE_0012_QA_REPORT.md`, `docs/UPDATE_0012_MIGRATION_GUIDE.md`, `docs/UPDATE_0012_CHANGE_SUMMARY.md`, `docs/UPDATE_0012_ENVIRONMENT_CONFIGURATION.md` | **New.** |
 | `README.md` | Migration list through 0012, upgrade note, test command. |
 

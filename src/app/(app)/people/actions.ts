@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { back } from '@/lib/flash'
 import { UUID_RE } from '@/lib/approval-records'
-import { adminAuthMessage, adminAuthStatus, createAuthAdmin } from '@/lib/supabase/admin'
+import { adminAuthMessage, adminDiagnostics, authErrorMessage, createAuthAdmin, logAdminFailure, probeAdminAuth } from '@/lib/supabase/admin'
+import { classifyAuthError } from '@/lib/supabase/admin-config'
 import { isAppRole, routeForRole, type AppRole } from '@/lib/types'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -105,63 +106,128 @@ export async function assignApprover(formData: FormData) {
   back(path, 'ok', managerId ? 'Approver assigned. Any waiting requests moved to the new approver.' : 'Approver removed.')
 }
 
+/** Same rule as the form: 12–128 characters. Supabase Auth may add its own policy on top. */
+const PASSWORD_MIN = 12
+const PASSWORD_MAX = 128
+
 /**
- * Create a user account (System Administrator only).
- *  1. requireAdmin() re-checks in the database that the caller is an ACTIVE admin.
- *  2. The Supabase Auth account is created server-side with the privileged Auth
- *     client (service-role key, server-only). The database trigger creates the
- *     linked profile as an ordinary Employee — sign-up metadata never sets a role.
- *  3. Role, approver and details are then set with the ADMINISTRATOR'S OWN session,
- *     so RLS, the hierarchy validation and the audit trail all apply.
- *  4. If step 3 fails, the just-created Auth account is removed again, so no
- *     half-configured account is left behind.
+ * Create a user account entirely in the app (System Administrator only, update 0012).
+ *  1. requireAdmin(): signed in AND an active System Administrator in the database.
+ *  2. Configuration: a valid privileged key for THIS project (names/kinds only are reported).
+ *  3. Every field is validated; the approver must be an active person with the role the
+ *     new account's role reports to; the email must be unused (profiles AND Auth users).
+ *  4. The Supabase Auth account is created server-side with auth.admin.createUser()
+ *     (email confirmed, metadata = name only). The existing database trigger creates
+ *     the linked profile as an ordinary Employee; no second profile is written.
+ *  5. Role, approver, details, time tracking and status are set with the
+ *     ADMINISTRATOR'S OWN session (RLS, hierarchy validation and audit apply), then read
+ *     back and compared. The administrator's session is never touched.
+ *  6. If step 5 fails, ONLY the Auth account created in step 4 is removed again, so no
+ *     half-configured account remains. Existing accounts are never deleted or changed.
+ *  7. The creation is audited; success is reported only when every step succeeded.
  * The initial password goes straight to Supabase Auth; it is never stored or logged.
  */
 export async function createUser(formData: FormData) {
-  const { supabase } = await requireAdmin()
-  const path = returnPath(formData)
+  const { supabase, profile } = await requireAdmin()
+  const path = returnPath(formData, '/people?create=1')
+
+  const diag = adminDiagnostics()
+  if (diag.status !== 'ok') back(path, 'error', adminAuthMessage())
   const authAdmin = createAuthAdmin()
-  if (!authAdmin) {
-    back(path, 'error', adminAuthMessage(adminAuthStatus()) || 'Account creation is not available on this server.')
-  }
+  if (!authAdmin) back(path, 'error', adminAuthMessage())
 
   const email = text(formData, 'email').toLowerCase()
-  if (!EMAIL_RE.test(email) || email.length > 254) back(path, 'error', 'Enter a valid email address.')
+  if (!email) back(path, 'error', 'Enter the email address the person will sign in with. Nothing was created.')
+  if (!EMAIL_RE.test(email) || email.length > 254) back(path, 'error', 'Enter a valid email address (for example name@company.com). Nothing was created.')
   const password = String(formData.get('password') ?? '')
-  if (password.length < 12 || password.length > 128) back(path, 'error', 'The initial password must be 12–128 characters.')
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) back(path, 'error', `The initial password must be ${PASSWORD_MIN}–${PASSWORD_MAX} characters (${password.length} entered). Nothing was created.`)
   const account = readAccount(formData, path)
+  // Account status (policy POL-02: an account may be active without an approver; it then cannot submit)
+  const active = formData.get('active') === 'on'
+
+  // Approver: validated BEFORE anything is created (the database re-checks on save)
+  const route = routeForRole(account.role)
+  if (route && account.manager_id) {
+    const { data: ap, error: apErr } = await supabase.from('profiles').select('id, role, active, full_name').eq('id', account.manager_id).maybeSingle()
+    if (apErr) back(path, 'error', `The approver could not be checked (${apErr.message}). Nothing was created.`)
+    const a = ap as { role: AppRole; active: boolean; full_name: string } | null
+    if (!a) back(path, 'error', 'The selected approver does not exist. Reload the page and choose again. Nothing was created.')
+    if (!a.active) back(path, 'error', `The selected approver (${a.full_name}) is inactive. Choose an active person. Nothing was created.`)
+    if (a.role !== route) back(path, 'error', `The selected approver (${a.full_name}) cannot approve this role. Choose a person with the required approver role. Nothing was created.`)
+  }
 
   // ADM-03: exact, case-insensitive match (no LIKE wildcards), across profiles AND Auth users
   const { data: inUse, error: inUseErr } = await supabase.rpc('admin_email_in_use', { p_email: email })
   if (inUseErr) back(path, 'error', `The email address could not be checked (${inUseErr.message}). Nothing was created.`)
-  if (inUse) back(path, 'error', 'An account with this email already exists.')
+  if (inUse) back(path, 'error', `An account with ${email} already exists. Find it in the list below instead of creating a new one. Nothing was created.`)
 
-  const { data: created, error: createErr } = await authAdmin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { full_name: account.full_name },
-  })
-  if (createErr || !created?.user) {
-    const msg = createErr?.message ?? 'unknown error'
-    back(path, 'error', /database error/i.test(msg)
-      ? 'Supabase refused the account. If sign-ups are limited to one email domain (System Settings), use an address in that domain.'
-      : `The account could not be created: ${msg}`)
+  // Create the Auth account. Errors are classified outside the try block so the
+  // redirect thrown by back() is never caught here.
+  let created: Awaited<ReturnType<typeof authAdmin.createUser>> | null = null
+  let thrown: Error | null = null
+  try {
+    created = await authAdmin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: account.full_name },
+    })
+  } catch (e) {
+    thrown = e instanceof Error ? e : new Error(String(e))
   }
-  const uid = created.user.id
+  if (thrown) {
+    const category = classifyAuthError({ message: thrown.message, name: thrown.name })
+    logAdminFailure('create', category, thrown)
+    back(path, 'error', authErrorMessage(category, thrown.message))
+  }
+  if (!created || created.error || !created.data?.user) {
+    const createErr = created?.error ?? null
+    const category = classifyAuthError(createErr)
+    logAdminFailure('create', category, createErr ?? 'no user returned')
+    back(path, 'error', authErrorMessage(category, createErr?.message))
+  }
+  const uid = created.data.user.id
 
-  const { data: rows, error: upErr } = await supabase.from('profiles').update(account).eq('id', uid).select('id')
-  if (upErr || !rows?.length) {
-    const { error: delErr } = await authAdmin.deleteUser(uid)
-    back(path, 'error', delErr
-      ? `The account was created but its role could not be set (${upErr?.message ?? 'not allowed'}). It exists as an Employee with no approver — find ${email} below and correct it.`
-      : `The account could not be set up (${upErr?.message ?? 'not allowed'}). It was removed again; nothing was kept.`)
+  // Compensation: remove ONLY the Auth account created above (never an existing one).
+  async function undo(reason: string): Promise<never> {
+    const { error: delErr } = await authAdmin!.deleteUser(uid)
+    if (delErr) {
+      logAdminFailure('undo', classifyAuthError(delErr), delErr)
+      back(path, 'error', `The account for ${email} was created in Supabase Authentication but could not be fully configured (${reason}), and it could not be removed automatically. It is listed below as an Employee: correct its role, approver and status, or deactivate it.`)
+    }
+    back(path, 'error', `The account could not be configured (${reason}). The new sign-in was removed again; nothing was kept and no existing account was changed.`)
   }
+
+  const patch = { ...account, active }
+  const { data: rows, error: upErr } = await supabase.from('profiles').update(patch).eq('id', uid).select('id, role, manager_id, active, tracks_time')
+  if (upErr) {
+    logAdminFailure('configure', 'database', upErr)
+    await undo(/approver|role|CEO|admin/i.test(upErr.message) ? upErr.message : `database error: ${upErr.message}`)
+  }
+  const saved = (rows ?? [])[0] as { role: AppRole; manager_id: string | null; active: boolean; tracks_time: boolean } | undefined
+  if (!saved) {
+    logAdminFailure('configure', 'no_profile_row', 'profile not found or not updatable after sign-up')
+    await undo('the profile for the new sign-in was not found or could not be updated')
+  }
+  if (saved!.role !== patch.role || (saved!.manager_id ?? null) !== (patch.manager_id ?? null) || saved!.active !== patch.active || saved!.tracks_time !== patch.tracks_time) {
+    logAdminFailure('configure', 'verify_mismatch', 'saved profile differs from the requested configuration')
+    await undo('the saved role, approver or status did not match what was requested')
+  }
+
   // ADM-05: the audit entry is part of the result; a failure is reported, never hidden
-  const { error: auditErr } = await supabase.rpc('admin_record_account_created', { p_profile: uid, p_method: 'created with an initial password' })
+  const { error: auditErr } = await supabase.rpc('admin_record_account_created', { p_profile: uid, p_method: `created in the app by ${profile.full_name}` })
   revalidatePath('/', 'layout')
   if (auditErr) {
-    back(path, 'error', `The account for ${email} was created and configured, but the "account created" audit entry could not be written (${auditErr.message}). The role and approver changes were audited by the database. Record the creation manually if your policy requires it.`)
+    logAdminFailure('audit', 'database', auditErr)
+    back('/people', 'error', `The account for ${email} was created and configured, but the "account created" audit entry could not be written (${auditErr.message}). The role and approver changes were audited by the database. Record the creation manually if your policy requires it.`)
   }
-  back(path, 'ok', `Account created for ${email}. Share the initial password securely.`)
+  const approverNote = route ? (patch.manager_id ? 'with an approver' : 'without an approver (they can sign in but cannot submit requests until one is assigned)') : ''
+  back('/people', 'ok', `Account created for ${email}${approverNote ? ` ${approverNote}` : ''}; status ${active ? 'active — they can sign in now' : 'inactive — they cannot sign in until activated'}. Share the initial password securely.`)
+}
+
+/** Live check of the account-creation setup (System Administrator only). Changes nothing. */
+export async function testAccountCreationSetup() {
+  await requireAdmin()
+  const r = await probeAdminAuth()
+  back('/people?setup=1', r.ok ? 'ok' : 'error', r.message)
 }

@@ -280,7 +280,7 @@ What stays:
 - `supabase/tests/80_update_0010_admin_leave_tests.sql`, `81_fresh_install_0010_tests.sql`, `82_concurrency_0010.sh`, `verify_0010_supabase.sql` (new)
 - `supabase/tests/run_local_tests.sh`
 - `scripts/provision-admin.mjs` (new)
-- `.env.local.example`, `.gitignore`, `README.md`, this file
+- `.env.example`, `.gitignore`, `README.md`, this file
 
 Migrations 0001–0009 and test files 00–71 are **unchanged**.
 

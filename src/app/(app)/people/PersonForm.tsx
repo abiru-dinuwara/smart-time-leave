@@ -38,6 +38,7 @@ export default function PersonForm({
   const [role, setRole] = useState<AppRole>(person?.role ?? 'employee')
   const [managerId, setManagerId] = useState(person?.manager_id ?? '')
   const [active, setActive] = useState(person?.active ?? true)
+  const [showPassword, setShowPassword] = useState(false)
   const route = routeForRole(role)
   const options = route ? approvers.filter((a) => a.role === route && a.id !== person?.id) : []
   const uid = person?.id ?? 'new'
@@ -77,9 +78,16 @@ export default function PersonForm({
           </Field>
         )}
         {mode === 'create' && (
-          <Field label="Initial password" required hint="At least 12 characters. Share it securely; it is not stored by the app." htmlFor={`pp-${uid}`}>
-            <input id={`pp-${uid}`} type="password" name="password" minLength={12} maxLength={128} required autoComplete="new-password" />
-          </Field>
+          <div className="fld">
+            <label htmlFor={`pp-${uid}`}>Initial password<span className="req" aria-hidden="true"> *</span><span className="sr"> (required)</span></label>
+            <div className="row tight">
+              <input id={`pp-${uid}`} type={showPassword ? 'text' : 'password'} name="password" minLength={12} maxLength={128} required autoComplete="new-password" aria-describedby={`pp-${uid}-hint`} spellCheck={false} />
+              <button type="button" className="btn s ghost" onClick={() => setShowPassword((v) => !v)} aria-controls={`pp-${uid}`} aria-pressed={showPassword}>
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <span className="hint" id={`pp-${uid}-hint`}>12–128 characters. Supabase may also apply its own password rules. Share it securely; the app does not store it.</span>
+          </div>
         )}
       </div>
       <div className="frow">
@@ -124,9 +132,7 @@ export default function PersonForm({
             <label className="check"><input type="radio" name="tracks_time" value="no" defaultChecked={trackDefault === 'no'} /> No — leave only</label>
           </fieldset>
         )}
-        {mode === 'edit' && (
-          <label className="row"><input type="checkbox" name="active" checked={active} onChange={(e: ChangeEvent<HTMLInputElement>) => setActive(e.target.checked)} /> Active (can sign in)</label>
-        )}
+        <label className="row"><input type="checkbox" name="active" checked={active} onChange={(e: ChangeEvent<HTMLInputElement>) => setActive(e.target.checked)} /> Active (can sign in)</label>
       </div>
       {losesApproverDuty && impact && (
         <Notice kind="warn" title="This person is an assigned approver">

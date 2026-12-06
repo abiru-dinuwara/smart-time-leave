@@ -107,6 +107,7 @@ grep -q "UPDATE 0012 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
 rm -f "$errf"
 echo "OK: a second run of 0012 stops and changes nothing."
 "${D[@]}" -f 93_update_0012_tests.sql
+"${D[@]}" -f 95_account_provisioning_tests.sql   # in-app account creation, database side
 
 
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----

@@ -1,18 +1,21 @@
 # UPDATE 0012 — Environment Configuration
 
 Placeholders only. **Never** put real keys in the repository, in chat, in tickets or in screenshots.
-Template: `.env.local.example` (copy to `.env.local` for local development. `.env.local` is git-ignored).
+Template: `.env.example` (copy to `.env.local` for local development. `.env.local` is git-ignored).
 
 | Variable | Required | Where it runs | Value |
 |---|---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | browser + server | `https://YOUR-PROJECT-ID.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes (or the legacy anon key below) | browser + server | `YOUR-PUBLISHABLE-KEY` (`sb_publishable_…`) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Only for older projects without a publishable key | browser + server | `YOUR-LEGACY-ANON-KEY` |
-| `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`) | Optional: only for in-app account creation (STLA-104 / 108) | **server only** | `YOUR-SERVER-ONLY-SECRET-KEY` (`sb_secret_…` or the legacy `service_role` JWT) |
+| `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`) | **Required for in-app account creation** (STLA-104 / 108). Precedence: `SUPABASE_SERVICE_ROLE_KEY`, then `SUPABASE_SECRET_KEY` | **server only** | `YOUR-SERVER-ONLY-SECRET-KEY` (`sb_secret_…` or the legacy `service_role` JWT) |
 
 No new variable was added in update 0012.
 
 ## Account creation (STLA-104 / STLA-108)
+
+> Step-by-step Vercel setup, root cause analysis and the staging acceptance test: **`docs/UPDATE_0012_ACCOUNT_CREATION.md`**.
+> People Management now shows a setup panel built from the running deployment and a **Test setup with Supabase** button.
 
 The System Administrator's **Create account** button appears only when the server has a valid secret key. People
 Management now says which of these applies, without showing any key:
