@@ -21,11 +21,13 @@ fi
 fresh_db="${test_db}_fresh"
 fresh10_db="${test_db}_fresh10"
 fresh11_db="${test_db}_fresh11"
+fresh12_db="${test_db}_fresh12"
 cleanup() {
   "${P[@]}" -d postgres -c "drop database if exists $test_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh10_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh11_db" || true
+  "${P[@]}" -d postgres -c "drop database if exists $fresh12_db" || true
 }
 trap cleanup EXIT
 D=("${P[@]}" -d "$test_db")
@@ -92,13 +94,27 @@ echo "OK: a second run of 0011 stops and changes nothing."
 "${D[@]}" -f 90_update_0011_qa_tests.sql
 PSQL_DB="$test_db" bash 91_concurrency_0011.sh
 
+# ---- UPDATE 0012 ------------------------------------------------------------
+# Apply 0012 ON TOP of the populated 0011 database (realistic upgrade), check a
+# second run stops, then run the QA remediation suite.
+errf=$(mktemp)
+"${D[@]}" -f "$M/0012_qa_remediation_security_stability.sql" 2>"$errf" || { cat "$errf" >&2; exit 1; }
+grep "UPDATE 0012" "$errf" || true
+if "${D[@]}" -f "$M/0012_qa_remediation_security_stability.sql" >/dev/null 2>"$errf"; then
+  echo "FAIL: 0012 ran twice." >&2; exit 1
+fi
+grep -q "UPDATE 0012 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+echo "OK: a second run of 0012 stops and changes nothing."
+"${D[@]}" -f 93_update_0012_tests.sql
+
 
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -109,7 +125,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -119,7 +135,52 @@ done
 "${P[@]}" -d postgres -c "create database $fresh11_db"
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
-for m in "$M"/0*.sql; do "${H[@]}" -f "$m"; done
+for m in "$M"/0*.sql; do
+  case "$(basename "$m")" in 0012_*) continue ;; esac   # stop at 0011 for this historical suite
+  "${H[@]}" -f "$m"
+done
 "${H[@]}" -f 30_test_helpers.sql
 "${H[@]}" -f 92_fresh_install_0011_tests.sql
+# BUG-001 reproduction: at 0011 (with the five-day project visibility file) a
+# Project Manager's INSERT … RETURNING on projects is refused by RLS.
+pm=$("${H[@]}" -tA -c "insert into auth.users(id, email, raw_user_meta_data) values ('0b000000-0000-0000-0000-0000000000d9', 'pm-repro@fresh11.test', '{\"full_name\":\"Repro PM\"}'); select public.operator_set_role('0b000000-0000-0000-0000-0000000000d9', 'pm', '0b000000-0000-0000-0000-0000000000b1'); select 'ok'")
+errf=$(mktemp)
+if "${H[@]}" -c "select test.login('0b000000-0000-0000-0000-0000000000d9'); set role authenticated; insert into public.projects(code, name, pm_id) values ('REPRO', 'Repro', auth.uid()) returning id" >/dev/null 2>"$errf"; then
+  echo "NOTE: BUG-001 did not reproduce at 0011 on this PostgreSQL version." >&2
+else
+  grep -q "row-level security" "$errf" || { cat "$errf" >&2; exit 1; }
+  echo "OK: BUG-001 reproduced at 0011 (PM project INSERT … RETURNING refused by RLS)."
+fi
+rm -f "$errf"
+
+# ---- FRESH INSTALL through 0012 (every migration file) -----------------------
+"${P[@]}" -d postgres -c "create database $fresh12_db"
+J=("${P[@]}" -d "$fresh12_db")
+"${J[@]}" -f 00_supabase_stub.sql
+for m in "$M"/0*.sql; do "${J[@]}" -f "$m"; done
+"${J[@]}" -f 30_test_helpers.sql
+"${J[@]}" -f 92_fresh_install_0011_tests.sql   # 0011 behaviour still holds with 0012 applied
+"${J[@]}" -f 94_fresh_install_0012_tests.sql
+
+# ---- 0012 rollback round trip (recovery script) -------------------------------
+# rollback -> schema identical to before 0012 is not checkable here without a
+# pre-0012 copy, so check: apply rollback, re-apply 0012, schema identical to
+# the state before the rollback; and a rollback on an already rolled-back
+# database stops changing nothing.
+clean() { grep -v '^\\\(un\)\?restrict ' ; }
+pg_dump -s -d "$fresh12_db" | clean > "${fresh12_db}_a.sql"
+"${J[@]}" -f ../rollback/0012_rollback.sql
+[[ -z "$("${J[@]}" -tA -c "select 1 where to_regprocedure('public.remove_holiday(uuid,text,boolean)') is not null")" ]] || { echo "FAIL: rollback left 0012 in place." >&2; exit 1; }
+"${J[@]}" -f "$M/0012_qa_remediation_security_stability.sql" 2>/dev/null
+pg_dump -s -d "$fresh12_db" | clean > "${fresh12_db}_b.sql"
+if ! diff -q "${fresh12_db}_a.sql" "${fresh12_db}_b.sql" >/dev/null; then
+  diff "${fresh12_db}_a.sql" "${fresh12_db}_b.sql" | head -40 >&2; echo "FAIL: 0012 rollback + re-apply changed the schema." >&2; exit 1
+fi
+rm -f "${fresh12_db}_a.sql" "${fresh12_db}_b.sql"
+"${J[@]}" -f ../rollback/0012_rollback.sql >/dev/null 2>&1
+errf=$(mktemp)
+if "${J[@]}" -f ../rollback/0012_rollback.sql >/dev/null 2>"$errf"; then echo "FAIL: 0012 rollback ran twice." >&2; exit 1; fi
+grep -q "0012 ROLLBACK STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+echo "OK: 0012 rollback and re-apply round trip leaves the schema identical."
 echo "ALL DATABASE SUITES PASSED"

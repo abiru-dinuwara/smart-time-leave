@@ -22,8 +22,13 @@ export default async function WeekView({ ctx, week }: { ctx: Pick<AppContext, 's
   const { supabase, profile, today } = ctx
   const thisWeek = mondayOf(today)
   const requested = week && isIsoDate(week) ? mondayOf(week) : thisWeek
-  // future weeks beyond next week have nothing to log; keep navigation bounded
-  const weekStart = requested > addDays(thisWeek, 7) ? thisWeek : requested
+  // STLA-073 (update 0012): any past week and up to a year ahead can be VIEWED (e.g. to see
+  // approved leave). Future days stay read-only: nothing below offers "Open" for them, and
+  // the database still enforces the timesheet editing window. Outside that range the
+  // current week is shown with a message instead of silently jumping back.
+  const lastWeek = addDays(thisWeek, 7 * 52)
+  const outOfRange = requested > lastWeek
+  const weekStart = outOfRange ? thisWeek : requested
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const weekEnd = days[6]
   const pastDays = days.filter((d) => d < today)
@@ -60,8 +65,16 @@ export default async function WeekView({ ctx, week }: { ctx: Pick<AppContext, 's
       <nav className="row" aria-label="Choose a week" style={{ marginBottom: 12 }}>
         <Link className="btn s" href={`/timesheet?tab=week&week=${addDays(weekStart, -7)}`}>← Previous week</Link>
         {!isThisWeek && <Link className="btn s" href="/timesheet?tab=week">This week</Link>}
-        {weekStart < addDays(thisWeek, 7) && <Link className="btn s" href={`/timesheet?tab=week&week=${addDays(weekStart, 7)}`}>Next week →</Link>}
+        {weekStart < lastWeek && <Link className="btn s" href={`/timesheet?tab=week&week=${addDays(weekStart, 7)}`}>Next week →</Link>}
+        <form action="/timesheet" method="get" className="row tight">
+          <input type="hidden" name="tab" value="week" />
+          <label className="sr" htmlFor="week-jump">Go to the week containing a date</label>
+          <input id="week-jump" type="date" name="week" defaultValue={weekStart} max={addDays(lastWeek, 6)} />
+          <button type="submit" className="btn s ghost">Go to week</button>
+        </form>
       </nav>
+      {outOfRange && <Notice kind="info">That week is more than a year ahead, so this week is shown instead.</Notice>}
+      {weekStart > thisWeek && <p className="hint-line" style={{ marginBottom: 12 }}>Future days are shown for planning only — time can be logged on the day itself.</p>}
       {loadFailed && <Notice kind="bad">Some of this week could not be loaded. The figures below may be incomplete — refresh to try again.</Notice>}
       <div className="stats">
         <Stat label="Scheduled" value={fmtMinutes(totalScheduled)} sub={`${n1(totalScheduled / 60)}h across your working days`} icon="calendar" />
@@ -72,7 +85,7 @@ export default async function WeekView({ ctx, week }: { ctx: Pick<AppContext, 's
 
       <section className="card flush">
         <div className="ch">
-          <h2>Week of {fmtDate(weekStart, { day: 'numeric', month: 'short' })}</h2>
+          <h2>{fmtDate(weekStart, { weekday: 'short', day: 'numeric', month: 'short' })} – {fmtDate(weekEnd, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</h2>
           <span className="muted sm">{fmtMinutes(totalLogged)} logged of {fmtMinutes(totalScheduled)}</span>
         </div>
         <TableScroll label="Weekly time entries">

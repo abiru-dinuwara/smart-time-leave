@@ -38,9 +38,11 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0011_qa_validation_integrity.sql`. Run `0008`, `0009`, `0010` and `0011` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0012_qa_remediation_security_stability.sql`. Run `0008`, `0009`, `0010`, `0011` and `0012` as **separate runs** (0009 needs the role values that 0008 adds).
 
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
+>
+> **Upgrading to update 0012?** Follow **docs/UPDATE_0012_MIGRATION_GUIDE.md**: back up, run the read-only `supabase/tests/verify_0012_supabase.sql` preflight, rehearse on staging, apply only 0012, then deploy the 0012 app build straight away (historical schedule and holiday corrections now go through new database functions). 0012 stops, changing nothing, if 0011 is missing or 0012 is already applied. Results and open items: **docs/UPDATE_0012_QA_REPORT.md**.
 >
 > **Upgrading to update 0011?** Follow **docs/UPDATE-0011.md → §12 Deployment prerequisites**: back up, run the read-only `supabase/tests/verify_0011_supabase.sql` preflight, rehearse on staging, then apply only 0011 and deploy the 0011 app build at the same time (the leave and timesheet approval functions changed signature, so the 0010 app cannot approve after 0011). 0011 stops, changing nothing, if 0010 is missing or 0011 is already applied. It creates and promotes no account.
 >
@@ -123,6 +125,11 @@ docs/UPDATE-0005.md    what changed in the role-routing / history / projects upd
 docs/UPDATE-0006.md    what changed in the schedule / sync / conflicts / cancellation update
 docs/UPDATE-0008.md    seven-role hierarchy, approval routing, legacy migration and deployment steps
 docs/UPDATE-0010.md    System Administrator restored, CEO corrections, 30-minute pending-leave editing, no deletion
+docs/UPDATE_0012_RELEASE_NOTES.md     update 0012: QA remediation, security hardening, stability
+docs/UPDATE_0012_QA_REPORT.md         status of every update 0012 QA item, tests run, manual checks left
+docs/UPDATE_0012_MIGRATION_GUIDE.md   deploying 0012, verification, rollback
+docs/UPDATE_0012_CHANGE_SUMMARY.md    every file changed in update 0012
+docs/UPDATE_0012_ENVIRONMENT_CONFIGURATION.md  environment variables (placeholders), account-creation key
 docs/UPDATE-0011.md    QA, validation and business-logic hardening (release notes, deployment, recovery)
 docs/UPDATE-0011-QA-REGISTER.md       status of every audit item
 docs/UPDATE-0011-POLICY-DECISIONS.md  business rules awaiting a decision (not implemented)
@@ -165,13 +172,13 @@ Add future database changes as new numbered migrations. Apply `0007_atomic_leave
 
 ## 6. Checking the database and running the tests
 
-**Check that a migration is installed (safe, read-only):** in Supabase open **SQL Editor → New query**, paste all of `supabase/tests/verify_0005_supabase.sql` (or `verify_0006_supabase.sql` for the schedule / sync / conflict update, `verify_0008_supabase.sql` for the seven-role hierarchy, `verify_0010_supabase.sql` for the eight-role schema, or `verify_0011_supabase.sql` for update 0011 — it also works before 0011 as a preflight) and click **Run**. Every row should show `ok = true`; the *info* rows list things to act on (for example, people without an active line manager, or open work/leave conflicts).
+**Check that a migration is installed (safe, read-only):** in Supabase open **SQL Editor → New query**, paste all of `supabase/tests/verify_0005_supabase.sql` (or `verify_0006_supabase.sql` for the schedule / sync / conflict update, `verify_0008_supabase.sql` for the seven-role hierarchy, `verify_0010_supabase.sql` for the eight-role schema, `verify_0011_supabase.sql` for update 0011, or `verify_0012_supabase.sql` for update 0012 — both also work before their update as a preflight) and click **Run**. Every row should show `ok = true`; the *info* rows list things to act on (for example, people without an active line manager, or open work/leave conflicts).
 
 > The other files in `supabase/tests/` (`00_…` to `92_…`) are **local test files**. They use `psql` commands and create fake users, so they must never be run in the Supabase SQL Editor. Each one stops itself if it detects a Supabase database.
 
 **Permission tests (optional, for developers):**
 
-`supabase/tests/` checks role permissions, the approval hierarchy (including the legacy-account and pending-request migration and fresh installs at the 0009, 0010 and 0011 stages), the System Administrator and CEO permissions, pending-leave editing and deletion rules, two-session concurrency, working schedules, back-dating, leave and timesheet sync, cancellation, balances, availability and atomic policy saves, and the update 0011 validation, revision-checked approval, leave snapshot, dashboard and privacy rules. Run it against a **local PostgreSQL 15+** server with a role that can create test databases:
+`supabase/tests/` checks role permissions, the approval hierarchy (including the legacy-account and pending-request migration and fresh installs at the 0009, 0010, 0011 and 0012 stages), the System Administrator and CEO permissions, pending-leave editing and deletion rules, two-session concurrency, working schedules, back-dating, leave and timesheet sync, cancellation, balances, availability and atomic policy saves, the update 0011 validation, revision-checked approval, leave snapshot, dashboard and privacy rules, and the update 0012 project-creation, historical-correction, holiday, leave-policy audit and permission-isolation checks (plus a 0012 rollback round trip). Run it against a **local PostgreSQL 15+** server with a role that can create test databases:
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_local_tests.sh

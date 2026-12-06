@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
 import { Avatar, Badge, Empty, Flash, KV, Notice, PageHead, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { adminAuthConfigured } from '@/lib/supabase/admin'
+import { adminAuthMessage, adminAuthStatus } from '@/lib/supabase/admin'
 import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, ROUTE_LABEL, isAppRole, roleLabel, routeForRole, type AppRole, type Profile } from '@/lib/types'
 import { createUser, updatePerson } from './actions'
 import PersonForm from './PersonForm'
@@ -48,7 +48,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
   const stuck = issues.filter((i) => i.issue === 'pending_without_approver')
   const filtered = Boolean(q || roleFilter || status)
   const returnTo = '/people'
-  const canCreate = isAdmin && adminAuthConfigured()
+  const authStatus = adminAuthStatus()
+  const canCreate = isAdmin && authStatus === 'ok'
 
   return (
     <>
@@ -110,9 +111,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
               <PersonForm mode="create" approvers={approvers} action={createUser} returnTo="/people?create=1" />
             </details>
           ) : (
-            <Notice title="Adding someone new">
-              In-app account creation is switched off on this server (no server-only <code>SUPABASE_SERVICE_ROLE_KEY</code>). Create the account in
-              Supabase → Authentication → Users → Add user; it appears below as an Employee, then assign its role and approver here.
+            <Notice title="Adding someone new" kind={authStatus === 'invalid' ? 'warn' : 'info'}>
+              {adminAuthMessage(authStatus)} Accounts created in Supabase → Authentication → Users → Add user appear below as an Employee; then assign the role and approver here.
             </Notice>
           )}
         </section>

@@ -45,7 +45,15 @@ export async function createProject(formData: FormData) {
     })
     .select('id')
     .single()
-  if (error) back('/projects', 'error', error.message)
+  if (error) {
+    // BUG-001 / STLA-098 (update 0012): name the real problem instead of a generic message
+    if (error.code === '23505') back('/projects', 'error', `A project with the code ${code} already exists. Choose a different code. Nothing was saved.`)
+    if (error.code === '42501' || /row-level security/i.test(error.message)) {
+      back('/projects', 'error', 'The project could not be created: the database did not allow it for your account. If you are a Project Manager, ask your System Administrator to apply database update 0012. Nothing was saved.')
+    }
+    back('/projects', 'error', error.message)
+  }
+  if (!data) back('/projects', 'error', 'The project could not be confirmed after saving. Refresh the Projects page before trying again.')
   revalidatePath('/', 'layout')
   back(`/projects/${(data as { id: string }).id}`, 'ok', `Project ${code} created. Now assign the team members who will log time on it.`)
 }

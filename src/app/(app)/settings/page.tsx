@@ -5,6 +5,7 @@ import { fmtDateY, fmtMinutes, minToHHMM } from '@/lib/dates'
 import { LEAVE_LABEL, WEEKDAY_LONG, WEEKDAY_SHORT, type EmployeeSchedule, type LeaveType } from '@/lib/types'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
+import PolicyAllowance from '@/components/PolicyAllowance'
 import { addHoliday, clearEmployeeSchedule, deleteHoliday, saveOrg, savePolicies, saveSchedule, setEmployeeSchedule } from './actions'
 
 export const metadata = { title: 'Settings' }
@@ -139,12 +140,7 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
             const unlimited = policies.has(t) && policies.get(t)!.days_per_year == null
             return (
               <div className="frow" key={t}>
-                <Field label={LEAVE_LABEL[t]} hint="Days per year (whole or half days), or tick No annual limit" htmlFor={`pd-${t}`}>
-                  <input id={`pd-${t}`} type="number" step="0.5" min="0" max="365" name={`days_${t}`} defaultValue={policies.get(t)?.days_per_year ?? ''} />
-                </Field>
-                <div className="fld">
-                  <label className="check"><input type="checkbox" name={`unlimited_${t}`} defaultChecked={unlimited} /> No annual limit</label>
-                </div>
+                <PolicyAllowance type={t} label={LEAVE_LABEL[t]} days={policies.get(t)?.days_per_year ?? null} unlimited={unlimited} />
                 <Field label="Note" hint="Up to 300 characters" htmlFor={`pn-${t}`}><input id={`pn-${t}`} name={`note_${t}`} defaultValue={policies.get(t)?.note ?? ''} /></Field>
               </div>
             )
@@ -161,6 +157,8 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
             <Field label="Name" hint="Up to 120 characters"><input name="name" required placeholder="e.g. National Day" /></Field>
             <div className="fld"><SubmitButton pendingLabel="Adding…">Add</SubmitButton></div>
             <label className="check xs" style={{ flexBasis: '100%' }}><input type="checkbox" name="ack_impact" /> I understand this date may already have leave or timesheets (you will be told first if it does).</label>
+            <label className="check xs" style={{ flexBasis: '100%' }}><input type="checkbox" name="ack_history" /> This is a historical correction (only for a date before today — a reason is then required).</label>
+            <div style={{ flexBasis: '100%' }}><Field label="Reason" hint="Required for a date before today (at least 10 characters, up to 300) — recorded in the audit log"><input name="reason" placeholder="e.g. Office was closed for the national election" /></Field></div>
           </form>
           {holidays.length === 0 ? (
             <Empty title="No holidays yet">Holidays are not counted as working days or leave days.</Empty>
@@ -169,7 +167,11 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
               {holidays.map((h) => (
                 <div className="li" key={h.id}>
                   <div className="grow"><div className="t">{h.name}</div><div className="muted sm">{fmtDateY(h.holiday_date)}</div></div>
-                  <form action={deleteHoliday}><input type="hidden" name="id" value={h.id} /><ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title={`Remove ${h.name}?`} message={<><p>{h.holiday_date} becomes a working day for new calculations. Approved leave keeps the days recorded when it was approved; pending requests covering this date will need changes before they can be approved.</p>{(() => { const i = holImpact.get(h.holiday_date); return i && i.approved_leave + i.pending_leave + i.approved_timesheets > 0 ? <p><b>Affected now:</b> {i.approved_leave} approved and {i.pending_leave} pending leave request(s), {i.approved_timesheets} approved timesheet(s).</p> : <p>No leave or approved timesheets on this date.</p> })()}</>} confirmLabel="Remove holiday">Remove</ConfirmButton></form>
+                  {h.holiday_date < today ? (
+                    <form action={deleteHoliday} className="row tight"><input type="hidden" name="id" value={h.id} /><input type="hidden" name="holiday_date" value={h.holiday_date} /><input name="reason" aria-label={`Reason for removing ${h.name} (past date)`} placeholder="Reason (past date)" style={{ maxWidth: 200 }} /><ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" name="ack_history" value="on" requireField="reason" requireMessage="This holiday is in the past. Give a reason (at least 10 characters) before removing it." title={`Historical correction: remove ${h.name}?`} message={<><p>{h.holiday_date} is in the past. Removing it is a <b>historical correction</b>: the date becomes a working day for new calculations, and your reason is recorded in the audit log. Approved leave keeps the days recorded when it was approved; approved timesheets are not changed.</p>{(() => { const i = holImpact.get(h.holiday_date); return i && i.approved_leave + i.pending_leave + i.approved_timesheets > 0 ? <p><b>Affected now:</b> {i.approved_leave} approved and {i.pending_leave} pending leave request(s), {i.approved_timesheets} approved timesheet(s).</p> : <p>No leave or approved timesheets on this date.</p> })()}</>} confirmLabel="Confirm historical correction">Remove</ConfirmButton></form>
+                  ) : (
+                  <form action={deleteHoliday}><input type="hidden" name="id" value={h.id} /><input type="hidden" name="holiday_date" value={h.holiday_date} /><ConfirmButton className="btn s danger" confirmClassName="btn danger-solid" title={`Remove ${h.name}?`} message={<><p>{h.holiday_date} becomes a working day for new calculations. Approved leave keeps the days recorded when it was approved; pending requests covering this date will need changes before they can be approved.</p>{(() => { const i = holImpact.get(h.holiday_date); return i && i.approved_leave + i.pending_leave + i.approved_timesheets > 0 ? <p><b>Affected now:</b> {i.approved_leave} approved and {i.pending_leave} pending leave request(s), {i.approved_timesheets} approved timesheet(s).</p> : <p>No leave or approved timesheets on this date.</p> })()}</>} confirmLabel="Remove holiday">Remove</ConfirmButton></form>
+                  )}
                 </div>
               ))}
             </div>
@@ -193,8 +195,8 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
             <Field label="Effective from" required htmlFor="ov-from"><input id="ov-from" type="date" name="effective_from" defaultValue={today} required /></Field>
           </div>
           <ScheduleFields prefix="ov" days={org.work_days} dayStart={org.day_start_min} breakStart={org.break_start_min} breakEnd={org.break_end_min} dayEnd={org.day_end_min} />
-          <Field label="Note" hint="Optional, up to 300 characters — shown in the audit trail"><input name="note" placeholder="e.g. Part-time (Mon–Wed)" /></Field>
-          <label className="check sm" style={{ margin: '6px 0 10px' }}><input type="checkbox" name="ack_history" /> This is a historical correction (only needed when the effective date is in the past).</label>
+          <Field label="Note / reason" hint="Optional for today or a later date. Required for a past effective date: explain what was wrong (at least 10 characters, up to 300). Recorded in the audit trail."><input name="note" placeholder="e.g. Part-time (Mon–Wed)" /></Field>
+          <label className="check sm" style={{ margin: '6px 0 10px' }}><input type="checkbox" name="ack_history" /> This is a historical correction (only needed when the effective date is in the past; a reason is then required).</label>
           <SubmitButton pendingLabel="Saving…">Save override</SubmitButton>
         </form>
 

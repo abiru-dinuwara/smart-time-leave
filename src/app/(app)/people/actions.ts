@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { back } from '@/lib/flash'
 import { UUID_RE } from '@/lib/approval-records'
-import { createAuthAdmin } from '@/lib/supabase/admin'
+import { adminAuthMessage, adminAuthStatus, createAuthAdmin } from '@/lib/supabase/admin'
 import { isAppRole, routeForRole, type AppRole } from '@/lib/types'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -122,7 +122,7 @@ export async function createUser(formData: FormData) {
   const path = returnPath(formData)
   const authAdmin = createAuthAdmin()
   if (!authAdmin) {
-    back(path, 'error', 'Account creation is not configured on this server (SUPABASE_SERVICE_ROLE_KEY is not set). Create the account in Supabase → Authentication → Users, then set its role here.')
+    back(path, 'error', adminAuthMessage(adminAuthStatus()) || 'Account creation is not available on this server.')
   }
 
   const email = text(formData, 'email').toLowerCase()

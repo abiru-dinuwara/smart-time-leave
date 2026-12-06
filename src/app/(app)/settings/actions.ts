@@ -5,10 +5,27 @@ import { requireAdmin, requireRole } from '@/lib/auth'
 import { back, friendly } from '@/lib/flash'
 import { hhmmToMin, isIsoDate } from '@/lib/dates'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
+import { UUID_RE } from '@/lib/approval-records'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const NOTE_MAX = 300
 const NAME_MAX = 120
+/** Same rule as public._require_correction_reason() in the database (update 0012). */
+const REASON_MIN = 10
+
+/**
+ * A change dated before today rewrites history (BUG-002, update 0012): it needs
+ * the explicit "historical correction" acknowledgement AND a meaningful reason.
+ * The database enforces the same rule; this only gives a clear message first.
+ */
+function correctionReason(f: FormData, field: string, what: string): string {
+  const reason = text(f, field)
+  if (reason.length < REASON_MIN) {
+    back('/settings', 'error', `${what} is a historical correction, so it needs a reason of at least ${REASON_MIN} characters explaining what was wrong (${reason.length} entered). Nothing was saved.`)
+  }
+  if (reason.length > NOTE_MAX) back('/settings', 'error', `The reason must be ${NOTE_MAX} characters or fewer (${reason.length} entered). Nothing was saved.`)
+  return reason
+}
 
 /** Optional note: never shortened — too long is an error the person can fix (update 0011). */
 function note(f: FormData, k: string, path = '/settings') {
@@ -71,7 +88,7 @@ export async function savePolicies(formData: FormData) {
   }
   if (formData.get('ack_impact') !== 'on') {
     const { data: impact, error: impErr } = await supabase.rpc('leave_policy_impact', { p_policies: policies })
-    if (impErr) back('/settings', 'error', `The effect of this change could not be checked (${impErr.message}). Nothing was saved.`)
+    if (impErr) back('/settings', 'error', `The effect of this change could not be checked: ${friendly(impErr.message)} Nothing was saved.`)
     const rows = (impact ?? []) as { type: LeaveType; year: number; proposed: number; employees_over: number; max_committed: number }[]
     if (rows.length) {
       back('/settings', 'error', `Nothing was saved. With these allowances ${rows.map((r) => `${r.employees_over} person(s) would already be over their ${LEAVE_LABEL[r.type]} allowance in ${r.year} (up to ${r.max_committed} days approved or pending)`).join('; ')}. Their approved leave would not change, but new requests would be refused. Tick "I understand" and save again to apply it.`)
@@ -84,32 +101,51 @@ export async function savePolicies(formData: FormData) {
 }
 
 export async function addHoliday(formData: FormData) {
-  const { supabase } = await requireRole('hr', 'chro')
+  const { supabase, today } = await requireRole('hr', 'chro')
   const date = text(formData, 'holiday_date')
   const name = text(formData, 'name')
   if (!isIsoDate(date) || !name) back('/settings', 'error', 'Enter a date and a name.')
   if (name.length > NAME_MAX) back('/settings', 'error', `The holiday name must be ${NAME_MAX} characters or fewer (${name.length} entered). Nothing was saved.`)
+  // BUG-002 (update 0012): a holiday on a past date changes the working days already used
+  const historical = date < today
+  let reason = ''
+  if (historical) {
+    if (formData.get('ack_history') !== 'on') {
+      back('/settings', 'error', `Nothing was saved. ${date} is in the past, so adding it is a historical correction. Tick "This is a historical correction" and give a reason.`)
+    }
+    reason = correctionReason(formData, 'reason', `Adding a holiday on ${date}`)
+  }
   // BUG-ST-06: show what the holiday touches before it is added
   if (formData.get('ack_impact') !== 'on') {
-    const { data: impact } = await supabase.rpc('holiday_change_impact', { p_dates: [date] })
+    const { data: impact, error: impErr } = await supabase.rpc('holiday_change_impact', { p_dates: [date] })
+    if (impErr) back('/settings', 'error', `The effect of this holiday could not be checked: ${friendly(impErr.message)} Nothing was saved.`)
     const i = ((impact ?? []) as { approved_leave: number; pending_leave: number; approved_timesheets: number; logged_entries: number }[])[0]
     if (i && i.approved_leave + i.pending_leave + i.approved_timesheets + i.logged_entries > 0) {
       back('/settings', 'error', `Nothing was saved. ${date} already has ${i.approved_leave} approved and ${i.pending_leave} pending leave request(s), ${i.approved_timesheets} approved timesheet(s) and ${i.logged_entries} logged time entr(ies). Approved leave keeps its recorded days; pending requests will need changes before they can be approved. Tick "I understand" and add it again to continue.`)
     }
   }
-  const { error } = await supabase.from('holidays').insert({ holiday_date: date, name })
-  if (error) back('/settings', 'error', error.message)
+  const { error } = await supabase.rpc('add_holiday', { p_date: date, p_name: name, p_reason: reason, p_ack_historical: historical })
+  if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
-  back('/settings', 'ok', 'Holiday added.')
+  back('/settings', 'ok', historical ? `Holiday added as a historical correction for ${date}. The reason is recorded in the audit log.` : 'Holiday added.')
 }
 
 export async function deleteHoliday(formData: FormData) {
-  const { supabase } = await requireRole('hr', 'chro')
-  const { data, error } = await supabase.from('holidays').delete().eq('id', text(formData, 'id')).select('id')
-  if (error) back('/settings', 'error', error.message)
-  if (!data?.length) back('/settings', 'error', 'That holiday was not found, or you are not allowed to remove it. Nothing was changed.')
+  const { supabase, today } = await requireRole('hr', 'chro')
+  const id = text(formData, 'id')
+  const date = text(formData, 'holiday_date')
+  if (!UUID_RE.test(id)) back('/settings', 'error', 'That holiday was not found. Nothing was changed.')
+  // the database re-reads the real date; this only decides which message to show first
+  const historical = isIsoDate(date) && date < today
+  let reason = ''
+  if (historical) {
+    if (formData.get('ack_history') !== 'on') back('/settings', 'error', `Nothing was changed. ${date} is in the past, so removing it is a historical correction: confirm it and give a reason.`)
+    reason = correctionReason(formData, 'reason', `Removing the holiday on ${date}`)
+  }
+  const { error } = await supabase.rpc('remove_holiday', { p_id: id, p_reason: reason, p_ack_historical: historical })
+  if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
-  back('/settings', 'ok', 'Holiday removed.')
+  back('/settings', 'ok', historical ? 'Holiday removed as a historical correction. The reason is recorded in the audit log.' : 'Holiday removed.')
 }
 
 /** Technical organisation settings (System Administrator only, update 0010). Audited in the database. */
@@ -169,23 +205,30 @@ export async function saveSchedule(formData: FormData) {
   back('/settings', 'ok', 'Working schedule saved. New calculations use it straight away.')
 }
 
-/** Set (or replace) a per-employee working-schedule override. HR or CHRO only; the database re-checks the role. */
+/**
+ * Set (or replace) a per-employee working-schedule override. HR or CHRO only; the
+ * database re-checks the role. A past effective date is a historical correction
+ * (BUG-002, update 0012): it needs the acknowledgement and a reason, both enforced
+ * again by public.set_employee_schedule(), which also audits previous and new values.
+ */
 export async function setEmployeeSchedule(formData: FormData) {
-  const { supabase } = await requireRole('hr', 'chro')
+  const { supabase, today } = await requireRole('hr', 'chro')
   const user = text(formData, 'user_id')
   const from = text(formData, 'effective_from')
-  if (!user || !isIsoDate(from)) back('/settings', 'error', 'Choose an employee and an effective date.')
+  if (!UUID_RE.test(user) || !isIsoDate(from)) back('/settings', 'error', 'Choose an employee and an effective date.')
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
-  const scheduleNote = note(formData, 'note')
-  // BUG-ST-01: a past effective date rewrites history — show what it touches and require an explicit yes
-  if (formData.get('ack_history') !== 'on') {
-    const { data: impact } = await supabase.rpc('schedule_change_impact', { p_user: user, p_from: from })
-    const i = impact as { historical: boolean; approved_leave: number; pending_leave: number; timesheets: number } | null
-    if (i?.historical) {
-      back('/settings', 'error', `Nothing was saved. ${from} is in the past: this would change the schedule used for ${i.timesheets} submitted or reviewed timesheet(s) and ${i.approved_leave} approved / ${i.pending_leave} pending leave request(s) from that date. Approved leave keeps its recorded days. Tick "This is a historical correction" and save again to continue.`)
-    }
+  const historical = from < today
+  const ack = formData.get('ack_history') === 'on'
+  // BUG-ST-01: a past effective date rewrites history — show what it touches and require an explicit yes.
+  // If the impact cannot be checked, nothing is saved (fail closed, update 0012).
+  if (historical && !ack) {
+    const { data: impact, error: impErr } = await supabase.rpc('schedule_change_impact', { p_user: user, p_from: from })
+    if (impErr) back('/settings', 'error', `The effect of this change could not be checked: ${friendly(impErr.message)} Nothing was saved.`)
+    const i = impact as { approved_leave: number; pending_leave: number; timesheets: number } | null
+    back('/settings', 'error', `Nothing was saved. ${from} is in the past: this would change the schedule used for ${i?.timesheets ?? 0} submitted or reviewed timesheet(s) and ${i?.approved_leave ?? 0} approved / ${i?.pending_leave ?? 0} pending leave request(s) from that date. Approved leave keeps its recorded days. Tick "This is a historical correction", give a reason, and save again to continue.`)
   }
+  const scheduleNote = historical ? correctionReason(formData, 'note', `A schedule effective ${from}`) : note(formData, 'note')
   const { error } = await supabase.rpc('set_employee_schedule', {
     p_user: user,
     p_effective_from: from,
@@ -195,10 +238,13 @@ export async function setEmployeeSchedule(formData: FormData) {
     p_break_end: s.breakEnd,
     p_day_end: s.dayEnd,
     p_note: scheduleNote,
+    p_ack_historical: historical && ack,
   })
   if (error) back('/settings', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
-  back('/settings', 'ok', 'Employee schedule saved. Leave already approved keeps its recorded days; check "Leave to reconcile" below for pending or approved requests whose days now differ.')
+  back('/settings', 'ok', historical
+    ? `Historical correction saved for ${from}. The previous and new schedule and your reason are in the audit log. Leave already approved keeps its recorded days; check "Leave to reconcile" below.`
+    : 'Employee schedule saved. Leave already approved keeps its recorded days; check "Leave to reconcile" below for pending or approved requests whose days now differ.')
 }
 
 export async function clearEmployeeSchedule(formData: FormData) {

@@ -194,6 +194,7 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
                 <div className="muted xs">{roleLabel}</div>
               </div>
               <hr />
+              <Link href="/profile" className="menu-link"><Icon name="idcard" /> My profile</Link>
               <form action="/auth/signout" method="post" className="signout">
                 <button type="submit"><Icon name="lock" /> Sign out</button>
               </form>

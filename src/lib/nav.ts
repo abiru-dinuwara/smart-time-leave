@@ -59,6 +59,8 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
   if (personal && tracksTime) mine.push({ href: '/timesheet', label: 'My Timesheet', icon: 'clock' })
   if (personal) mine.push({ href: '/leave', label: 'My Leave', icon: 'leave' })
   mine.push({ href: '/notifications', label: 'Notifications', icon: 'bell', badge: 'notifications' })
+  // STLA-026 (update 0012): every role can open its own read-only profile, as the System Administrator already could
+  mine.push({ href: '/profile', label: 'My Profile', icon: 'idcard' })
 
   const team: NavItem[] = []
   const approver = role === 'manager' || role === 'chro' || role === 'ceo'

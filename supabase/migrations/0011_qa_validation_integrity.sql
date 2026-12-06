@@ -509,7 +509,17 @@ end $$;
 -- =====================================================================
 -- 7. Leave decisions: mandatory revision + re-validation (APR-01/05/06)
 -- =====================================================================
-drop function public.decide_leave(uuid, text, text, jsonb);
+do $d$
+declare r record;
+begin
+  for r in select p.oid::regprocedure as sig
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname = 'decide_leave'
+  loop
+    raise notice 'UPDATE 0011: dropping old signature %', r.sig;
+    execute 'drop function ' || r.sig;
+  end loop;
+end $d$;
 
 create function public.decide_leave(p_id uuid, p_decision text, p_note text, p_revision integer)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -1082,7 +1092,17 @@ begin
   return n;
 end $$;
 
-drop function public.decide_timesheet_day(uuid, date, text, text);
+do $d$
+declare r record;
+begin
+  for r in select p.oid::regprocedure as sig
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname = 'decide_timesheet_day'
+  loop
+    raise notice 'UPDATE 0011: dropping old signature %', r.sig;
+    execute 'drop function ' || r.sig;
+  end loop;
+end $d$;
 
 create function public.decide_timesheet_day(p_user uuid, p_date date, p_decision text, p_note text, p_revision integer)
 returns void language plpgsql security definer set search_path = '' as $$
