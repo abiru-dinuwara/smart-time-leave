@@ -6,3 +6,6 @@ node_modules
 next-env.d.ts
 .vercel
 .env
+
+# generated release packages
+smart-time-leave-update-*.zip
