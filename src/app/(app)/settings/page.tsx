@@ -145,7 +145,7 @@ async function HrPolicies({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
               </div>
             )
           })}
-          <label className="check sm" style={{ margin: '6px 0 10px' }}><input type="checkbox" name="ack_impact" /> I understand that a lower allowance can leave people over their limit (their approved leave is not changed; new requests are refused).</label>
+          <label className="check sm" style={{ margin: '6px 0 10px' }}><input type="checkbox" name="ack_impact" /> I understand that a lower allowance can leave people over their limit, and I authorise this as an exception (it is recorded in the audit log; approved leave is not changed; new requests over the limit are refused).</label>
           <SubmitButton pendingLabel="Saving…">Save policies</SubmitButton>
           <p className="hint-line" style={{ marginTop: 8 }}>Balances are counted per calendar year. Approved leave keeps the days recorded when it was approved; leave that spans a year boundary is counted in each year by the employee&apos;s working schedule.</p>
         </form>
