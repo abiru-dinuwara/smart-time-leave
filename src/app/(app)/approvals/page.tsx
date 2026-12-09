@@ -92,6 +92,16 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
 
   // Leave + timesheets: only what I can decide right now, oldest first (routing applied in the database).
   const { rows, error } = await fetchApprovalRecords(supabase, { sort: 'submitted', dir: 'asc' }, { limit: QUEUE_LIMIT, actionable: true })
+  // Who is assigned to me as approver (profiles.manager_id). Shown so an empty queue is
+  // explained: requests only reach the approver assigned in Reporting Hierarchy.
+  const { data: assignedRows } = await supabase
+    .from('profiles')
+    .select('full_name, role')
+    .eq('manager_id', profile.id)
+    .eq('active', true)
+    .order('full_name')
+  const assigned = (assignedRows ?? []) as { full_name: string; role: AppRole }[]
+
   const leave = rows.filter((r) => r.kind === 'leave')
   const sheets = rows.filter((r) => r.kind === 'timesheet')
 
@@ -221,6 +231,15 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         <Link className="btn" href="/approvals/history"><Icon name="history" size={16} /> Approval history</Link>
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      {assigned.length === 0 ? (
+        <Notice kind="warn" title="Nobody is assigned to you as their approver">
+          Leave requests and timesheets only reach the approver assigned to each person. Ask the System Administrator to set you as the approver in People Management → Reporting Hierarchy.
+        </Notice>
+      ) : (
+        <p className="muted sm">
+          Assigned to you ({assigned.length}): {assigned.map((a) => `${a.full_name} (${roleLabel(a.role)})`).join(', ')}. Only their submitted requests appear here — drafts are not shown.
+        </p>
+      )}
       {error && <Notice kind="bad">Approvals could not be loaded: {error}</Notice>}
       {revError && <Notice kind="bad">The current version of these requests could not be loaded ({revError}). Decisions are disabled until the page loads correctly — refresh to try again.</Notice>}
       {clashError && <Notice kind="warn">Team-clash information could not be loaded ({clashError}). Check team availability before deciding.</Notice>}
