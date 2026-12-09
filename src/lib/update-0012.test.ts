@@ -99,3 +99,9 @@ test('Supabase Auth errors are classified', () => {
   assert.equal(classifyAuthError({ name: 'AuthRetryableFetchError', message: 'fetch failed' }), 'unreachable')
   assert.equal(classifyAuthError({ status: 500, message: 'something else' }), 'other')
 })
+
+// UPDATE 0013 (BUG-004 follow-up): a database permission error names what was refused
+test('friendly: permission denied names the object', () => {
+  assert.equal(friendly('permission denied for table leave_policies'), 'You are not allowed to do that (database: permission denied for table leave_policies).')
+  assert.equal(friendly('permission denied for function leave_policy_impact'), 'You are not allowed to do that (database: permission denied for function leave_policy_impact).')
+})

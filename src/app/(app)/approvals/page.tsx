@@ -12,7 +12,7 @@ import DecisionControls from './DecisionControls'
 
 export const metadata = { title: 'Approvals' }
 
-type Ent = Pick<TimeEntry, 'id' | 'user_id' | 'work_date' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min'> & {
+type Ent = Pick<TimeEntry, 'id' | 'user_id' | 'work_date' | 'task' | 'description' | 'start_time' | 'end_time' | 'break_min' | 'outside_dates_note'> & {
   project: { code: string; name: string } | null
 }
 /** The current content + server-generated revision of a pending leave request (read together). */
@@ -34,6 +34,27 @@ type Cf = {
   created_at: string
   leave: { type: LeaveType; start_date: string; end_date: string; approval_route: StoredRoute | null } | null
   owner: Who | null
+}
+
+/** Teammate leave overlapping a request being decided (BUG-003). No leave reasons. */
+type Clash = { name: string; status: 'pending' | 'approved'; start_date: string; end_date: string; half: 'none' | 'AM' | 'PM' }
+type ClashRow = Omit<Clash, 'name'> & { id: string; user_id: string; person: { full_name: string; manager_id: string | null; active: boolean } | null }
+
+function ClashWarning({ list }: { list: Clash[] }) {
+  const people = new Set(list.map((c) => c.name)).size
+  return (
+    <Notice kind="warn" title={`Team clash: ${people} other team member${people === 1 ? ' is' : 's are'} also off during these dates`}>
+      <ul className="clash-list">
+        {list.map((c, i) => (
+          <li key={i}>
+            <b>{c.name}</b> — {fmtRange(c.start_date, c.end_date)}{c.half !== 'none' ? ` (${c.half === 'AM' ? 'morning' : 'afternoon'})` : ''}{' '}
+            <Badge label={c.status === 'approved' ? 'Approved' : 'Pending'} tone={c.status === 'approved' ? 'green' : 'amber'} />
+          </li>
+        ))}
+      </ul>
+      <div className="muted xs">This is a warning only. You can still approve, reject or request changes.</div>
+    </Notice>
+  )
 }
 
 const QUEUE_LIMIT = 200
@@ -112,6 +133,55 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
     for (const l of (data ?? []) as LeaveRev[]) leaveRev.set(l.id, l)
   }
 
+  // BUG-003 (STLA-061): team-clash warning for the approver. Teammates = other active
+  // people with the same assigned approver as the requester (the same rule as the
+  // requester's own clash preview, public.team_leave_clash). Only pending/approved
+  // leave counts. This is information only: it never blocks or rejects the request.
+  // Row-level security already limits which leave this approver can read.
+  const clashesOf = new Map<string, Clash[]>()
+  let clashError: string | null = null
+  if (tab === 'leave' && leave.length) {
+    const spans = leave.map((r) => {
+      const cur = leaveRev.get(r.request_id)
+      return { r, start: (cur?.start_date ?? r.start_date) as string, end: (cur?.end_date ?? r.end_date) as string, half: cur?.half ?? r.half ?? 'none' }
+    }).filter((s) => s.start && s.end)
+    if (spans.length) {
+      const minStart = spans.reduce((m, s) => (s.start < m ? s.start : m), spans[0].start)
+      const maxEnd = spans.reduce((m, s) => (s.end > m ? s.end : m), spans[0].end)
+      const owners = [...new Set(spans.map((s) => s.r.owner_id))]
+      const [{ data: ownerRows, error: oErr }, { data: others, error: lErr }] = await Promise.all([
+        supabase.from('profiles').select('id, manager_id').in('id', owners),
+        supabase
+          .from('leave_requests')
+          .select('id, user_id, status, start_date, end_date, half, person:profiles!user_id(full_name, manager_id, active)')
+          .in('status', ['pending', 'approved'])
+          .lte('start_date', maxEnd)
+          .gte('end_date', minStart),
+      ])
+      if (oErr || lErr) clashError = (oErr ?? lErr)!.message
+      const mgrOf = new Map(((ownerRows ?? []) as { id: string; manager_id: string | null }[]).map((p) => [p.id, p.manager_id]))
+      const pool = (others ?? []) as unknown as ClashRow[]
+      for (const s of spans) {
+        const mgr = mgrOf.get(s.r.owner_id)
+        if (!mgr) continue
+        const hits = pool.filter((o) =>
+          o.id !== s.r.request_id &&
+          o.user_id !== s.r.owner_id &&
+          o.person?.active !== false &&
+          o.person?.manager_id === mgr &&
+          o.start_date <= s.end && o.end_date >= s.start &&
+          // two different halves of the same single day do not clash
+          !(s.half !== 'none' && o.half !== 'none' && s.start === s.end && o.start_date === s.start && o.end_date === s.end && o.half !== s.half),
+        )
+        if (hits.length) {
+          clashesOf.set(s.r.request_id, hits
+            .map((o) => ({ name: o.person?.full_name ?? 'A team member', status: o.status, start_date: o.start_date, end_date: o.end_date, half: o.half }))
+            .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)))
+        }
+      }
+    }
+  }
+
   // Timesheets: the revision is read BEFORE the entries. If the employee edits in between,
   // the approver sees the newer entries with the older revision and the decision is refused —
   // never the other way round.
@@ -134,7 +204,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
     const dates = [...new Set(sheets.map((s) => s.work_date as string))]
     const { data, error: entErr } = await supabase
       .from('time_entries')
-      .select('id, user_id, work_date, task, description, start_time, end_time, break_min, project:projects(code,name)')
+      // '*' so the 0013 explanation column is included when present without breaking older databases
+      .select('*, project:projects(code,name)')
       .in('user_id', users)
       .in('work_date', dates)
       .order('start_time')
@@ -152,6 +223,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
       {error && <Notice kind="bad">Approvals could not be loaded: {error}</Notice>}
       {revError && <Notice kind="bad">The current version of these requests could not be loaded ({revError}). Decisions are disabled until the page loads correctly — refresh to try again.</Notice>}
+      {clashError && <Notice kind="warn">Team-clash information could not be loaded ({clashError}). Check team availability before deciding.</Notice>}
       {entriesError && <Notice kind="bad">The time entries could not be loaded ({entriesError}). Timesheets cannot be decided until they load — refresh to try again.</Notice>}
 
       <Tabs
@@ -199,6 +271,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                         : r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : '—'],
                     ]}
                   />
+                  {clashesOf.has(r.request_id) && <ClashWarning list={clashesOf.get(r.request_id)!} />}
                   {cur && cur.status === 'pending' ? (
                     <form action={decideLeave} className="decide">
                       <input type="hidden" name="id" value={r.request_id} />
@@ -255,7 +328,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                         {list.map((e) => (
                           <tr key={e.id}>
                             <td className="nowrap">{hhmm(e.start_time)}–{hhmm(e.end_time)}</td>
-                            <td><Tag>{e.project?.code}</Tag> <b>{e.task}</b><div className="muted sm">{e.description}</div></td>
+                            <td><Tag>{e.project?.code}</Tag> <b>{e.task}</b><div className="muted sm">{e.description}</div>{e.outside_dates_note && <div className="sm"><Badge label="Outside project dates" tone="amber" icon={false} /> <span className="muted">{e.outside_dates_note}</span></div>}</td>
                             <td className="num nowrap">{e.break_min} min</td>
                             <td className="num">{fmtMinutes(entryMinutes(e))}</td>
                           </tr>
