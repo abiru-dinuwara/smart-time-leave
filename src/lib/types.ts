@@ -193,6 +193,8 @@ export interface TimeEntry {
   break_min: number
   status: EntryStatus
   review_note: string | null
+  /** Explanation for work outside the project's planned dates (update 0013); absent before 0013. */
+  outside_dates_note?: string | null
   submitted_at: string | null
 }
 

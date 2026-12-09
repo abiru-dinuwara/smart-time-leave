@@ -26,6 +26,8 @@ export interface EntryFormValues {
   start_time: string
   end_time: string
   break_min: string
+  /** Explanation for work outside the project's planned dates (update 0013). */
+  outside_dates_note?: string
 }
 
 /**
@@ -57,6 +59,10 @@ export default function EntryForm({
   const errors: FieldErrors = checked ? clientErrors : state.errors
   const v = state.values ?? entry ?? { project_id: '', task: '', description: '', start_time: '', end_time: '', break_min: '0' }
   const uid = entry?.id ?? 'new'
+  // BUG-005: the explanation box appears when the server warns that the date is outside the
+  // project's planned dates, or when the entry already has an explanation.
+  const noteError = checked ? undefined : state.errors.outside_dates_note
+  const showOutsideNote = Boolean(state.errors.outside_dates_note || v.outside_dates_note)
 
   const check = (form: HTMLFormElement) => validateTimeEntry(readTimeEntry(new FormData(form)), others).errors
   const formRef = useRef<HTMLFormElement>(null)
@@ -87,7 +93,7 @@ export default function EntryForm({
     <form ref={formRef} action={action} onSubmit={onSubmit} onChange={onChange} noValidate key={state.attempt} aria-busy={pending}>
       {entry?.id && <input type="hidden" name="id" value={entry.id} />}
       {sheetDate && <input type="hidden" name="sheet_date" value={sheetDate} />}
-      {state.message && !checked && <Notice kind="bad">{state.message}</Notice>}
+      {state.message && !checked && <Notice kind={state.errors.outside_dates_note ? 'warn' : 'bad'}>{state.message}</Notice>}
       <div className="frow">
         <Field label="Work date" hint="Set automatically" required htmlFor={`d-${uid}`}>
           <input id={`d-${uid}`} value={dateLabel} readOnly aria-readonly="true" />
@@ -116,6 +122,17 @@ export default function EntryForm({
       <Field label="Work description" required error={errors.description} htmlFor={`w-${uid}`}>
         <LimitedText id={`w-${uid}`} name="description" defaultValue={v.description} max={DESCRIPTION_MAX} placeholder="What did you work on?" required aria-invalid={Boolean(errors.description)} />
       </Field>
+      {showOutsideNote && (
+        <Field
+          label="Why is this work outside the planned project dates?"
+          required
+          hint="Your project manager will be notified to review it"
+          error={noteError}
+          htmlFor={`o-${uid}`}
+        >
+          <LimitedText id={`o-${uid}`} name="outside_dates_note" defaultValue={v.outside_dates_note ?? ''} max={300} placeholder="e.g. The client moved the kick-off forward" required aria-invalid={Boolean(noteError)} />
+        </Field>
+      )}
       <div className="row form-actions">
         <button className="btn primary" type="submit" disabled={pending} aria-busy={pending || undefined}>
           {pending ? 'Saving…' : entry?.id ? 'Save changes' : 'Add entry'}

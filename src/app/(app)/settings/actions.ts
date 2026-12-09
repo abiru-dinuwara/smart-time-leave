@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAdmin, requireRole } from '@/lib/auth'
-import { back, friendly } from '@/lib/flash'
+import { back, friendly, isMissingFunction } from '@/lib/flash'
 import { hhmmToMin, isIsoDate } from '@/lib/dates'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
 import { UUID_RE } from '@/lib/approval-records'
@@ -94,10 +94,20 @@ export async function savePolicies(formData: FormData) {
       back('/settings', 'error', `Nothing was saved. With these allowances ${rows.map((r) => `${r.employees_over} person(s) would already be over their ${LEAVE_LABEL[r.type]} allowance in ${r.year} (up to ${r.max_committed} days approved or pending)`).join('; ')}. Their approved leave would not change, but new requests would be refused. Tick "I understand" and save again to apply it.`)
     }
   }
-  const { error } = await supabase.rpc('save_leave_policies', { p_policies: policies })
-  if (error) back('/settings', 'error', friendly(error.message))
+  // Update 0013 (BUG-004 / STLA-084): the database refuses a reduction below approved + pending
+  // leave unless it is confirmed, and records the confirmed one as an authorised exception.
+  const ack = formData.get('ack_impact') === 'on'
+  let { error } = await supabase.rpc('save_leave_policies', { p_policies: policies, p_ack_impact: ack })
+  if (error && isMissingFunction(error.message)) {
+    // database without 0013 yet: the earlier save (the warning above still applies)
+    ;({ error } = await supabase.rpc('save_leave_policies', { p_policies: policies }))
+  }
+  if (error) {
+    const msg = error.message.replace(/^.*ALLOWANCE_BELOW_COMMITTED:\s*/, '')
+    back('/settings', 'error', msg === error.message ? error.message : `${msg} Tick "I understand" and save again.`)
+  }
   revalidatePath('/', 'layout')
-  back('/settings', 'ok', 'Leave policies saved.')
+  back('/settings', 'ok', ack ? 'Leave policies saved. The authorised exception is recorded in the audit log.' : 'Leave policies saved.')
 }
 
 export async function addHoliday(formData: FormData) {

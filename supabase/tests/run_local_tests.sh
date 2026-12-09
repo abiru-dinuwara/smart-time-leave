@@ -109,13 +109,30 @@ echo "OK: a second run of 0012 stops and changes nothing."
 "${D[@]}" -f 93_update_0012_tests.sql
 "${D[@]}" -f 95_account_provisioning_tests.sql   # in-app account creation, database side
 
+# ---- UPDATE 0013 ------------------------------------------------------------
+# Project-date warnings (BUG-005) and authorised allowance exceptions (BUG-004),
+# applied on top of the populated 0012 database; a second run must stop.
+"${D[@]}" -f "$M/0013_project_dates_allowance_exceptions.sql"
+errf=$(mktemp)
+if "${D[@]}" -f "$M/0013_project_dates_allowance_exceptions.sql" >/dev/null 2>"$errf"; then
+  echo "FAIL: 0013 ran twice." >&2; exit 1
+fi
+grep -q "UPDATE 0013 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+echo "OK: a second run of 0013 stops and changes nothing."
+"${D[@]}" -f 96_update_0013_tests.sql
+# rollback then re-apply 0013 must succeed (the rollback keeps the explanation column)
+"${D[@]}" -f ../rollback/0013_rollback.sql
+"${D[@]}" -f "$M/0013_project_dates_allowance_exceptions.sql"
+echo "OK: 0013 rollback and re-apply round trip."
+
 
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -126,7 +143,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -137,7 +154,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -162,6 +179,7 @@ for m in "$M"/0*.sql; do "${J[@]}" -f "$m"; done
 "${J[@]}" -f 30_test_helpers.sql
 "${J[@]}" -f 92_fresh_install_0011_tests.sql   # 0011 behaviour still holds with 0012 applied
 "${J[@]}" -f 94_fresh_install_0012_tests.sql
+"${J[@]}" -f 96_update_0013_tests.sql         # 0013 on a fresh install (every migration file)
 
 # ---- 0012 rollback round trip (recovery script) -------------------------------
 # rollback -> schema identical to before 0012 is not checkable here without a

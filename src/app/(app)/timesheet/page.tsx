@@ -93,7 +93,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
 
   const [sheetRes, entriesRes, reviewsRes, holRes, leaveRes, openRes, confRes, schedRes] = await Promise.all([
     supabase.from('daily_timesheets').select('id, user_id, work_date, status, submitted_at, last_submitted_at, edit_until, resubmissions, reviewed_by, reviewed_at, review_note, approval_route, created_at, reviewer:profiles!reviewed_by(full_name)').eq('user_id', profile.id).eq('work_date', date).maybeSingle(),
-    supabase.from('time_entries').select('id, user_id, work_date, week_start, project_id, task, description, start_time, end_time, break_min, status, review_note, submitted_at, project:projects(code,name)').eq('user_id', profile.id).eq('work_date', date).order('start_time'),
+    supabase.from('time_entries').select('*, project:projects(code,name)').eq('user_id', profile.id).eq('work_date', date).order('start_time'),
     supabase.from('timesheet_reviews').select('id, action, note, created_at, actor_role, actor:profiles!actor_id(full_name)').eq('user_id', profile.id).eq('work_date', date).order('created_at', { ascending: false }),
     supabase.from('holidays').select('name').eq('holiday_date', date).maybeSingle(),
     supabase.from('leave_requests').select('id').eq('user_id', profile.id).eq('status', 'approved').lte('start_date', date).gte('end_date', date).limit(1),
@@ -132,6 +132,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     start_time: hhmm(e.start_time),
     end_time: hhmm(e.end_time),
     break_min: String(e.break_min),
+    outside_dates_note: e.outside_dates_note ?? '',
   })
   const dateLabel = fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const editingEntry = editable ? entries.find((entry) => entry.id === editId) : undefined
@@ -312,7 +313,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
                 {entries.map((e) => (
                   <tr key={e.id} className={e.id === editingEntry?.id ? 'entry-edit' : undefined}>
                     <td><Tag>{e.project?.code}</Tag><div className="muted sm">{e.project?.name}</div></td>
-                    <td className="entry-description"><span className="t">{e.task || <span className="muted">—</span>}</span><div className="muted sm">{e.description}</div></td>
+                    <td className="entry-description"><span className="t">{e.task || <span className="muted">—</span>}</span><div className="muted sm">{e.description}</div>{e.outside_dates_note && <div className="sm"><Badge label="Outside project dates" tone="amber" icon={false} /> <span className="muted">{e.outside_dates_note}</span></div>}</td>
                     <td className="nowrap">{hhmm(e.start_time)}–{hhmm(e.end_time)}</td>
                     <td className="num nowrap">{e.break_min} min</td>
                     <td className="num nowrap">{fmtMinutes(entryMinutes(e))}</td>
