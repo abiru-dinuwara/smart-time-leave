@@ -2,13 +2,13 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
-import { TableScroll, Badge, Bar, Empty, Flash, Notice, PageHead, Person, Stat, Tag, one, type SP } from '@/components/ui'
+import { TableScroll, Badge, Bar, Empty, Field, Flash, Notice, PageHead, Person, Stat, Tag, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
 import { APP_ROLES, ROLE_LABEL, roleLabel, type AppRole, type Project } from '@/lib/types'
-import { assignMember, setProjectStatus, unassignMember } from '../actions'
+import { assignMember, setProjectStatus, unassignMember, updateProject } from '../actions'
 
 export const metadata = { title: 'Project team' }
 
@@ -47,6 +47,8 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO: read-only.
   const canManage = role === 'hr' || role === 'chro' || (role === 'pm' && project.pm_id === profile.id)
   const canArchive = role === 'pm' && project.pm_id === profile.id
+  // Editing details follows the same rule as archiving: only the owning PM (RLS projects_update).
+  const canEdit = canArchive
 
   const q = safeSearch(one(sp.q) ?? '')
   const dept = (one(sp.department) ?? '').slice(0, 80)
@@ -119,6 +121,28 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
       {(memRes.error || hoursRes.error) && <Notice kind="bad">Some project information could not be loaded; what is shown below may be incomplete. Refresh to try again.</Notice>}
       {project.status === 'archived' && <Notice kind="info" title="This project is archived">Nobody can log time on it or be assigned to it. The history below is kept.</Notice>}
       {!canManage && <Notice kind="info">You have read-only access to this project’s team.</Notice>}
+
+      {canEdit && (
+        <section className="card" style={{ marginBottom: 16 }}>
+          <details className="form" open={one(sp.edit) === '1'}>
+            <summary className="btn"><Icon name="edit" size={15} /> Edit details</summary>
+            <form action={updateProject}>
+              <input type="hidden" name="id" value={project.id} />
+              <p className="hint-line">The project code ({project.code}) cannot be changed. Changes are recorded in the audit log.</p>
+              <Field label="Name" required hint="Up to 120 characters" htmlFor="ep-name"><input id="ep-name" name="name" required maxLength={120} defaultValue={project.name} /></Field>
+              <div className="frow">
+                <Field label="Start date" htmlFor="ep-start"><input id="ep-start" type="date" name="start_date" defaultValue={project.start_date ?? ''} /></Field>
+                <Field label="Deadline" htmlFor="ep-dl"><input id="ep-dl" type="date" name="deadline" defaultValue={project.deadline ?? ''} /></Field>
+                <Field label="Planned hours" required hint="0 if not planned" htmlFor="ep-plan"><input id="ep-plan" type="number" name="planned_hours" min="0" step="0.5" defaultValue={Number(project.planned_hours)} required /></Field>
+                <Field label="Hours spent before this app" required hint="0 if none" htmlFor="ep-prior"><input id="ep-prior" type="number" name="prior_hours" min="0" step="0.5" defaultValue={Number(project.prior_hours)} required /></Field>
+              </div>
+              <Field label="Description" hint="Optional, up to 1,000 characters" htmlFor="ep-desc"><textarea id="ep-desc" name="description" maxLength={1000} defaultValue={project.description ?? ''} /></Field>
+              <p className="hint-line">Moving the start date or deadline does not change time already logged. New entries outside the new dates will need an explanation.</p>
+              <SubmitButton pendingLabel="Saving…">Save changes</SubmitButton>
+            </form>
+          </details>
+        </section>
+      )}
 
       <div className="stats">
         <Stat label="Team size" value={current.length} sub={`${members.length - current.length} past assignment${members.length - current.length === 1 ? '' : 's'}`} icon="users" />
