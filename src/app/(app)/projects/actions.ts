@@ -4,29 +4,17 @@ import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
 import { back } from '@/lib/flash'
-import { isIsoDate } from '@/lib/dates'
+import { parseProjectDetails } from '@/lib/project-form'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-/** Hours: a blank box is an error, never a silent 0 (PRJ-05, update 0011). "0" is a real value. */
-const hours = (v: string) => (v === '' ? NaN : Number(v))
 
 export async function createProject(formData: FormData) {
   const { supabase, profile } = await requireRole('pm')
   const code = text(formData, 'code').toUpperCase()
-  const name = text(formData, 'name')
-  const start = text(formData, 'start_date')
-  const deadline = text(formData, 'deadline')
-  const planned = hours(text(formData, 'planned_hours'))
-  const prior = hours(text(formData, 'prior_hours'))
-  const description = text(formData, 'description')
-
   if (!/^[A-Z0-9_-]{2,10}$/.test(code)) back('/projects', 'error', 'The code must be 2–10 letters or numbers, e.g. WEB.')
-  if (!name) back('/projects', 'error', 'Enter a project name.')
-  if (name.length > 120) back('/projects', 'error', `The project name must be 120 characters or fewer (${name.length} entered). Nothing was saved.`)
-  if (description.length > 1000) back('/projects', 'error', `The description must be 1,000 characters or fewer (${description.length} entered). Nothing was saved.`)
-  if ((start && !isIsoDate(start)) || (deadline && !isIsoDate(deadline))) back('/projects', 'error', 'Check the dates.')
-  if (start && deadline && deadline < start) back('/projects', 'error', 'The deadline cannot be before the start date.')
-  if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects', 'error', 'Enter planned hours and earlier hours as numbers (0 or more). Nothing was saved.')
+  const parsed = parseProjectDetails(formData)
+  if (!parsed.ok) back('/projects', 'error', parsed.error)
+  const { name, description, start_date, deadline, planned_hours, prior_hours } = parsed.value
 
   // Project managers create and own their own projects (the database enforces pm_id = you).
   const pm_id = profile.id
@@ -38,10 +26,10 @@ export async function createProject(formData: FormData) {
       name,
       description,
       pm_id,
-      start_date: start || null,
-      deadline: deadline || null,
-      planned_hours: planned,
-      prior_hours: prior,
+      start_date,
+      deadline,
+      planned_hours,
+      prior_hours,
     })
     .select('id')
     .single()
@@ -56,6 +44,32 @@ export async function createProject(formData: FormData) {
   if (!data) back('/projects', 'error', 'The project could not be confirmed after saving. Refresh the Projects page before trying again.')
   revalidatePath('/', 'layout')
   back(`/projects/${(data as { id: string }).id}`, 'ok', `Project ${code} created. Now assign the team members who will log time on it.`)
+}
+
+/**
+ * Edit a project's details after creation (name, description, dates, planned and
+ * earlier hours). Only the project manager who owns the project can do this:
+ * RLS (projects_update) limits updates to the owner, and update 0015 limits which
+ * columns can be changed at all. The project code, owner and creation date stay fixed.
+ */
+export async function updateProject(formData: FormData) {
+  const { supabase } = await requireRole('pm')
+  const id = text(formData, 'id')
+  if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
+  const ret = `/projects/${id}`
+  const parsed = parseProjectDetails(formData)
+  if (!parsed.ok) back(`${ret}?edit=1`, 'error', parsed.error)
+
+  const { data, error } = await supabase.from('projects').update(parsed.value).eq('id', id).select('code')
+  if (error) {
+    if (error.code === '42501' && /permission denied/i.test(error.message)) {
+      back(`${ret}?edit=1`, 'error', 'The project could not be changed: the database did not allow it. Ask your System Administrator to apply database update 0015. Nothing was saved.')
+    }
+    back(`${ret}?edit=1`, 'error', error.message)
+  }
+  if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it. Nothing was saved.')
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', `Project ${(data[0] as { code: string }).code} updated.`)
 }
 
 export async function setProjectStatus(formData: FormData) {
