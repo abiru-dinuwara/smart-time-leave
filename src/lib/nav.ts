@@ -59,8 +59,8 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
   const mine: NavItem[] = [{ href: '/', label: 'Dashboard', icon: 'dashboard' }]
   if (personal && tracksTime) mine.push({ href: '/timesheet', label: 'My Timesheet', icon: 'clock' })
   if (personal) mine.push({ href: '/leave', label: 'My Leave', icon: 'leave' })
-  // update 0015: every role can download what it may see (own records, team, payroll…)
-  mine.push({ href: '/reports', label: 'Reports & Exports', icon: 'download' })
+  // update 0015: roles that manage people or projects can download team / payroll / project data
+  if (role !== 'employee' && role !== 'leader') mine.push({ href: '/reports', label: 'Reports & Exports', icon: 'download' })
   mine.push({ href: '/notifications', label: 'Notifications', icon: 'bell', badge: 'notifications' })
   // STLA-026 (update 0012): every role can open its own read-only profile, as the System Administrator already could
   mine.push({ href: '/profile', label: 'My Profile', icon: 'idcard' })

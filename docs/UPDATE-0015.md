@@ -7,7 +7,7 @@ approve what, and nothing is ever approved or submitted automatically.
 | Feature | Who | Where |
 |---|---|---|
 | **Plain-language leave** ("off next Friday afternoon") | Everyone with personal leave | My Leave → New leave request → *Describe your leave* |
-| **Reports & Exports** (CSV for Excel / Sheets) | Every role (only their own scope) | Side menu → Reports & Exports, plus *Download CSV* on My Timesheet → History, My Leave → History, Approval History, Audit Logs and Capacity |
+| **Reports & Exports** (CSV for Excel / Sheets) | Managers, PMs, HR, CHRO, CEO and Admin (only their own scope) | Side menu → Reports & Exports, plus *Download CSV* on Approval History, Audit Logs and Capacity |
 | **Reminders** (in-app, email, Slack) | Switched on by the System Administrator | System Settings → Reminders |
 | **Team Week** (time + leave together, approve after review) | Manager, CHRO, CEO | Side menu → Team Week, or Approvals → *Team week* |
 | **Capacity forecast** | Manager (team); HR (organisation, projects); CHRO, CEO (team, organisation, projects); PM (own projects) | Side menu → Capacity; Manager dashboard tile *Capacity next week* |

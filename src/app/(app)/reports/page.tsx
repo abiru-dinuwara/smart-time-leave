@@ -30,17 +30,6 @@ export default async function ReportsPage() {
       <Notice kind="info">Files are created when you click <b>Download</b> and are not stored anywhere. Payroll and leave balance exports are recorded in the audit log.</Notice>
 
       <div className="grid g2 mb">
-        {personal && profile.tracks_time && (
-          <ExportCard icon="clock" title="My timesheet" action="/exports/my-timesheet" text="Every time entry with project, task, times, break, hours, day status and your approver's comment.">
-            <DateFld id="mt-from" name="from" label="From" value={mtd.from} />
-            <DateFld id="mt-to" name="to" label="To" value={mtd.to} />
-          </ExportCard>
-        )}
-        {personal && (
-          <ExportCard icon="leave" title="My leave" action="/exports/my-leave" text="Your leave requests in a year: type, dates, working days, status, who decided and their comment.">
-            <YearFld id="ml-year" year={year} />
-          </ExportCard>
-        )}
         {seesApprovalHistory && (
           <ExportCard icon="history" title="Approval history" action="/exports/approval-history" text={hr ? 'Every leave and timesheet decision in the organisation (read only).' : 'The requests of people assigned to you and every decision you made.'}>
             <DateFld id="ah-from" name="from" label="From" value={prev.from} />
