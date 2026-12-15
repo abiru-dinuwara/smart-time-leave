@@ -3,29 +3,11 @@ import { requireAdmin } from '@/lib/auth'
 import { TableScroll, Empty, PageHead, Pager, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDateTime, isIsoDate } from '@/lib/dates'
+import { ACTION_GROUPS, GROUP_FILTER } from '@/lib/audit'
 
 export const metadata = { title: 'Audit Logs' }
 
 const PAGE_SIZE = 50
-
-/** Common action groups for the filter (prefix match on the recorded action). */
-const ACTION_GROUPS: [string, string][] = [
-  ['', 'All actions'],
-  ['account', 'Accounts & roles'],
-  ['reporting', 'Reporting approvers'],
-  ['settings', 'System settings'],
-  ['leave', 'Leave'],
-  ['timesheet', 'Timesheets'],
-  ['project', 'Projects'],
-]
-const GROUP_FILTER: Record<string, string> = {
-  account: 'action.ilike.User account%,action.ilike.Account %,action.ilike.%role assigned,action.eq.Role changed,action.ilike.Role provisioned,action.ilike.System Administrator provisioned,action.ilike.Time tracking changed',
-  reporting: 'action.eq.Reporting approver changed,action.ilike.Pending requests%',
-  settings: 'action.eq.System settings changed,action.eq.Organisation settings changed,action.ilike.Sign-up domain%',
-  leave: 'action.ilike.Leave%',
-  timesheet: 'action.ilike.Timesheet%',
-  project: 'action.ilike.Project%',
-}
 
 /**
  * System audit log (System Administrator only, update 0010). Read-only: nobody can edit
@@ -68,7 +50,9 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
 
   return (
     <>
-      <PageHead title="Audit Logs" sub="A permanent, chronological record of who did what. Nobody — including administrators — can edit or delete these entries." />
+      <PageHead title="Audit Logs" sub="A permanent, chronological record of who did what. Nobody — including administrators — can edit or delete these entries.">
+        <a className="btn" href={`/exports/audit?${new URLSearchParams(Object.entries({ q, group, from, to }).filter(([, v]) => v)).toString()}`}><Icon name="download" size={16} /> Download CSV</a>
+      </PageHead>
       <form className="card filters" method="get" aria-label="Filter audit log">
         <div className="filter-grid">
           <div className="fld">

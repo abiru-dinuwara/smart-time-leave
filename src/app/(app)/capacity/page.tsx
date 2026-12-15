@@ -1,0 +1,210 @@
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { requireContext } from '@/lib/auth'
+import { Avatar, Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, one, type SP } from '@/components/ui'
+import { Icon } from '@/components/Icon'
+import { fmtDate, n1 } from '@/lib/dates'
+import { UUID_RE } from '@/lib/approval-records'
+import { SCOPE_LABEL, WEEK_CHOICES, capacityWarnings, fetchCapacity, horizon, pctTone, scopesFor, summariseWeeks, type CapacityScope } from '@/lib/capacity'
+import { roleLabel } from '@/lib/types'
+
+export const metadata = { title: 'Capacity' }
+
+const h = (m: number) => n1(m / 60)
+const pct = (r: number) => `${Math.round(r * 100)}%`
+const weekLabel = (iso: string) => fmtDate(iso, { day: 'numeric', month: 'short' })
+
+/**
+ * Capacity forecast (update 0015): scheduled hours minus approved leave for the coming weeks,
+ * with pending leave shown as a risk. Managers see their team; HR, the CHRO and the CEO the
+ * organisation; Project Managers (and HR, CHRO, CEO) a project's team, against its plan.
+ */
+export default async function CapacityPage({ searchParams }: { searchParams: SP }) {
+  const { supabase, profile, today } = await requireContext()
+  const scopes = scopesFor(profile.role)
+  if (scopes.length === 0) redirect('/')
+  const sp = await searchParams
+
+  const scope = (scopes as string[]).includes(one(sp.scope) ?? '') ? (one(sp.scope) as CapacityScope) : scopes[0]
+  const weeksRaw = Number.parseInt(one(sp.weeks) ?? '', 10)
+  const weeks = (WEEK_CHOICES as readonly number[]).includes(weeksRaw) ? weeksRaw : 4
+  const { from, to } = horizon(today, weeks)
+
+  // Projects the user may forecast: a PM their own active projects; HR, CHRO, CEO all active projects.
+  type Proj = { id: string; code: string; name: string; deadline: string | null; planned_hours: number; prior_hours: number }
+  let projects: Proj[] = []
+  if (scopes.includes('project')) {
+    let q = supabase.from('projects').select('id, code, name, deadline, planned_hours, prior_hours').eq('status', 'active').order('code')
+    if (profile.role === 'pm') q = q.eq('pm_id', profile.id)
+    projects = ((await q).data ?? []) as Proj[]
+  }
+  const projectId = scope === 'project'
+    ? (UUID_RE.test(one(sp.project) ?? '') && projects.some((p) => p.id === one(sp.project)) ? (one(sp.project) as string) : projects[0]?.id ?? null)
+    : null
+  const project = projects.find((p) => p.id === projectId) ?? null
+
+  const res = scope === 'project' && !projectId ? { rows: [], error: null } : await fetchCapacity(supabase, from, to, scope, projectId)
+  const summary = summariseWeeks(res.rows)
+  const warnings = capacityWarnings(summary, weekLabel)
+
+  // Project: work left on the plan vs the team's available hours up to the deadline.
+  let planCheck: { remaining: number; available: number; deadline: string } | null = null
+  if (project && project.deadline && project.deadline >= today && Number(project.planned_hours) > 0) {
+    const days = Math.round((Date.parse(project.deadline) - Date.parse(today)) / 86_400_000)
+    if (days <= 92) {
+      const [hoursRes, capRes] = await Promise.all([
+        supabase.rpc('project_hours'),
+        fetchCapacity(supabase, today, project.deadline, 'project', project.id),
+      ])
+      const ph = ((hoursRes.data ?? []) as { project_id: string; approved_hours: number; pending_hours: number }[]).find((x) => x.project_id === project.id)
+      const used = Number(project.prior_hours) + Number(ph?.approved_hours ?? 0) + Number(ph?.pending_hours ?? 0)
+      planCheck = {
+        remaining: Math.max(0, Number(project.planned_hours) - used),
+        available: capRes.rows.reduce((s, r) => s + r.available_minutes, 0) / 60,
+        deadline: project.deadline,
+      }
+    }
+  }
+
+  // Per-person grid
+  type Person = { id: string; name: string; dept: string; role: string; cells: Map<string, { w: number; a: number; p: number }> }
+  const people = new Map<string, Person>()
+  for (const r of res.rows) {
+    const p = people.get(r.user_id) ?? { id: r.user_id, name: r.full_name, dept: r.department, role: r.role, cells: new Map() }
+    p.cells.set(r.week_start, { w: r.working_minutes, a: r.available_minutes, p: r.pending_minutes })
+    people.set(r.user_id, p)
+  }
+  const list = Array.from(people.values()).sort((a, b) => a.name.localeCompare(b.name))
+  const first = summary[0]
+  const nextWeek = summary[1]
+
+  const qs = (o: Record<string, string | number | null>) => {
+    const u = new URLSearchParams()
+    for (const [k, v] of Object.entries(o)) if (v !== null && v !== '') u.set(k, String(v))
+    return u.toString()
+  }
+  const csvHref = `/exports/capacity?${qs({ scope, weeks, project: projectId })}`
+
+  return (
+    <>
+      <PageHead
+        title="Capacity forecast"
+        sub={`Scheduled working time minus approved leave, ${weekLabel(from)} – ${fmtDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}. Pending leave is shown as a risk.`}
+      >
+        <a className="btn" href={csvHref}><Icon name="download" size={15} /> Download CSV</a>
+      </PageHead>
+
+      <form className="card filters" method="get" role="search" aria-label="Choose what to forecast">
+        <div className="filter-grid">
+          {scopes.length > 1 && (
+            <div className="fld">
+              <label htmlFor="c-scope">Show</label>
+              <select id="c-scope" name="scope" defaultValue={scope}>
+                {scopes.map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
+              </select>
+            </div>
+          )}
+          {scopes.includes('project') && (
+            <div className="fld">
+              <label htmlFor="c-project">Project</label>
+              <select id="c-project" name="project" defaultValue={projectId ?? ''} disabled={projects.length === 0}>
+                {projects.length === 0 && <option value="">No active projects</option>}
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="fld">
+            <label htmlFor="c-weeks">Weeks ahead</label>
+            <select id="c-weeks" name="weeks" defaultValue={String(weeks)}>
+              {WEEK_CHOICES.map((w) => <option key={w} value={w}>{w} weeks</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="row">
+          <button className="btn primary" type="submit"><Icon name="filter" size={15} /> Show forecast</button>
+          {scope === 'project' && scopes.length > 1 && <span className="hint-line">Choose &quot;Project team&quot; in Show, then a project.</span>}
+        </div>
+      </form>
+
+      {res.error && <Notice kind="bad">{/could not find the function|does not exist|PGRST202/i.test(res.error) ? 'The capacity forecast needs database update 0015. Ask whoever manages the database to apply it.' : 'The forecast could not be loaded. Refresh to try again.'}</Notice>}
+
+      {res.rows.length === 0 && !res.error ? (
+        <div className="card">
+          <Empty title="Nobody to forecast yet" icon="users">
+            {scope === 'team' && 'People appear here once the System Administrator assigns them to you as their approver.'}
+            {scope === 'project' && (projects.length === 0 ? 'You have no active projects.' : 'This project has no active team members yet.')}
+            {scope === 'org' && 'There are no active employees with a working schedule.'}
+          </Empty>
+        </div>
+      ) : (
+        <>
+          <div className="stats">
+            {first && <Stat label="This week" value={pct(first.ratio)} sub={`${h(first.available)} of ${h(first.working)} h available · ${first.away} away`} tone={first.ratio < 0.7 ? 'bad' : first.ratio < 0.85 ? 'warn' : undefined} icon="trend" />}
+            {nextWeek && <Stat label="Next week" value={pct(nextWeek.ratio)} sub={`${h(nextWeek.available)} of ${h(nextWeek.working)} h available · ${nextWeek.away} away`} tone={nextWeek.ratio < 0.7 ? 'bad' : nextWeek.ratio < 0.85 ? 'warn' : undefined} icon="calendar" />}
+            <Stat label="People" value={list.length} sub={scope === 'project' && project ? `${project.code} team` : SCOPE_LABEL[scope]} icon="users" />
+            <Stat label="Pending leave" value={`${h(summary.reduce((s, w) => s + w.pending, 0))} h`} sub="could still be approved" tone={summary.some((w) => w.pending > 0) ? 'warn' : undefined} icon="hourglass" />
+          </div>
+
+          {planCheck && (
+            <Notice kind={planCheck.remaining > planCheck.available ? 'bad' : 'ok'} title={planCheck.remaining > planCheck.available ? 'The plan needs more hours than the team has before the deadline' : 'The team has enough time for the remaining plan'}>
+              {n1(planCheck.remaining)} h of planned work remain on {project!.code}; the team has {n1(planCheck.available)} h available until {fmtDate(planCheck.deadline, { day: 'numeric', month: 'short', year: 'numeric' })} (all their projects together, after approved leave).
+            </Notice>
+          )}
+          {warnings.length > 0 && (
+            <Notice kind="warn" title="Short-staffed weeks">
+              <ul style={{ listStyle: 'disc', paddingLeft: 18, marginTop: 4 }}>{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+            </Notice>
+          )}
+
+          <Card title="Week by week" flush>
+            <TableScroll label="Capacity by week">
+              <table>
+                <thead><tr><th>Week of</th><th className="num">People</th><th className="num">Scheduled h</th><th className="num">Approved leave h</th><th className="num">Pending leave h</th><th className="num">Available h</th><th>Available</th></tr></thead>
+                <tbody>
+                  {summary.map((w) => (
+                    <tr key={w.week_start}>
+                      <td className="nowrap"><b>{weekLabel(w.week_start)}</b></td>
+                      <td className="num">{w.people}</td>
+                      <td className="num">{h(w.working)}</td>
+                      <td className="num">{h(w.leave)}</td>
+                      <td className="num">{w.pending ? h(w.pending) : <span className="muted">—</span>}</td>
+                      <td className="num"><b>{h(w.available)}</b></td>
+                      <td style={{ minWidth: 160 }}><div className="row tight"><Bar value={w.ratio} tone={pctTone(w.ratio)} label={`Week of ${weekLabel(w.week_start)}`} /><span className="sm nowrap">{pct(w.ratio)}</span></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          </Card>
+
+          <Card title="By person" flush action={<span className="muted sm">available of scheduled hours · ⧗ pending leave</span>}>
+            <TableScroll label="Capacity by person">
+              <table>
+                <thead><tr><th>Name</th><th>Department</th>{summary.map((w) => <th key={w.week_start} className="num nowrap">{weekLabel(w.week_start)}</th>)}</tr></thead>
+                <tbody>
+                  {list.map((p) => (
+                    <tr key={p.id}>
+                      <td><div className="row"><Avatar name={p.name} /><div><b>{p.name}</b><div className="muted xs">{roleLabel(p.role)}</div></div></div></td>
+                      <td>{p.dept}</td>
+                      {summary.map((w) => {
+                        const c = p.cells.get(w.week_start)
+                        if (!c || c.w === 0) return <td key={w.week_start} className="num muted">—</td>
+                        const low = c.a < c.w / 2
+                        return (
+                          <td key={w.week_start} className="num nowrap" style={low ? { color: 'var(--err)', fontWeight: 600 } : undefined}>
+                            {h(c.a)}<span className="muted xs"> / {h(c.w)}</span>{c.p > 0 && <div className="xs" title="Pending leave that week">⧗ {h(c.p)} h</div>}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          </Card>
+          <p className="muted sm">Hours come from each person&apos;s working schedule (company default or their personal schedule), minus company holidays and approved leave. <Link href="/team">Today&apos;s availability</Link> shows who is away right now.</p>
+        </>
+      )}
+    </>
+  )
+}

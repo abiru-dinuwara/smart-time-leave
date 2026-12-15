@@ -99,6 +99,9 @@ export default async function TimesheetHistory({
         <div className="row">
           <button className="btn primary" type="submit"><Icon name="filter" size={15} /> Apply</button>
           {(status || from || to) && <Link className="btn ghost" href="/timesheet?tab=history">Clear</Link>}
+          <a className="btn" href={`/exports/my-timesheet${from || to ? `?${new URLSearchParams(Object.entries({ from, to }).filter(([, v]) => v)).toString()}` : ''}`} title={from || to ? 'Entries in the chosen dates' : 'Entries this month so far'}>
+            <Icon name="download" size={15} /> Download CSV
+          </a>
         </div>
       </form>
 

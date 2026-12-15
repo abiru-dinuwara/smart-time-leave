@@ -11,6 +11,7 @@ import { LEAVE_LABEL, LEAVE_STATUS_LABEL, waitingLabel, type LeaveBalanceRow, ty
 import { cancelLeave, requestLeaveCancellation } from './actions'
 import LeaveForm, { type LeaveFormMode } from './LeaveForm'
 import LeaveHistory from './LeaveHistory'
+import NewLeave from './NewLeave'
 
 export const metadata = { title: 'My Leave' }
 
@@ -154,9 +155,10 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
               <LeaveForm today={today} req={toForm(editing)} approver={approver} mode={editMode} editUntil={editing.edit_until} />
             </>
           ) : (
-            <details className="form" open={Boolean(one(sp.error))}>
+            <details className="form" open={Boolean(one(sp.error)) || one(sp.new) === '1'}>
               <summary className="btn primary"><Icon name="plus" size={16} /> New leave request</summary>
-              <LeaveForm today={today} approver={approver} />
+              {/* Optional plain-language assistant ("off next Friday afternoon") that pre-fills the normal form. */}
+              <NewLeave today={today} approver={approver} />
             </details>
           )}
         </section>

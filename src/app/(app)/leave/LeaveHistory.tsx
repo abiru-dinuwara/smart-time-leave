@@ -85,6 +85,7 @@ export default async function LeaveHistory({
         <div className="row">
           <button className="btn primary" type="submit"><Icon name="filter" size={15} /> Apply</button>
           {(status || type || year) && <Link className="btn ghost" href="/leave?tab=history">Clear</Link>}
+          <a className="btn" href={`/exports/my-leave?year=${year || yearNow}`}><Icon name="download" size={15} /> Download {year || yearNow} as CSV</a>
         </div>
       </form>
 

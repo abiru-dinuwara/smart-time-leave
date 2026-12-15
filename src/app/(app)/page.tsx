@@ -4,7 +4,7 @@ import { getApprovalCounts, requireContext } from '@/lib/auth'
 import { Icon } from '@/components/Icon'
 import { CardSkeleton, Notice, PageHead } from '@/components/ui'
 import { fmtDateLong } from '@/lib/dates'
-import { ROLE_LABEL } from '@/lib/types'
+import { ROLE_LABEL, rolesApprovedBy } from '@/lib/types'
 import AdminSection from './_dashboard/AdminSection'
 import ManagerSection from './_dashboard/ManagerSection'
 import { CeoApprovalsSection, HrSection, LeadershipSection } from './_dashboard/OrgSections'
@@ -38,7 +38,7 @@ function greeting(tz: string) {
  */
 export default async function Dashboard() {
   const ctx = await requireContext()
-  const { profile, org, today, isApprover, personal } = ctx
+  const { profile, org, today, isApprover, personal, reports } = ctx
   const role = profile.role
   const first = profile.full_name.split(' ')[0]
 
@@ -60,12 +60,20 @@ export default async function Dashboard() {
     <>
       <PageHead className="dashboard-head" title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`}>
         {personal && profile.tracks_time && <Link className={isApprover && counts.total > 0 ? 'btn' : 'btn primary'} href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
-        {personal && <Link className={!profile.tracks_time && !(isApprover && counts.total > 0) ? 'btn primary' : 'btn'} href="/leave"><Icon name="leave" size={15} /> Request leave</Link>}
-        {isApprover && counts.total > 0 && (
-          <Link className="btn primary" href="/approvals"><Icon name="check" size={15} /> Review {counts.total} approval{counts.total === 1 ? '' : 's'}</Link>
+        {personal && <Link className={!profile.tracks_time && !(isApprover && counts.total > 0) ? 'btn primary' : 'btn'} href="/leave?new=1"><Icon name="leave" size={15} /> Request leave</Link>}
+        {/* Every approver (Manager, CHRO, CEO) always gets the same Approvals entry point, whether or not something is waiting. */}
+        {isApprover && (
+          <Link className={counts.total > 0 ? 'btn primary' : 'btn'} href="/approvals">
+            <Icon name="check" size={15} /> {counts.total > 0 ? `Review ${counts.total} approval${counts.total === 1 ? '' : 's'}` : 'Approvals'}
+          </Link>
         )}
       </PageHead>
       {isApprover && counts.error && <Notice kind="bad">Your approval counts could not be loaded, so the numbers below may show 0. Open Approvals to see what is waiting.</Notice>}
+      {isApprover && reports === 0 && (
+        <Notice kind="warn" title="Nobody is assigned to you as their approver yet">
+          You have the same approval features as every other {ROLE_LABEL[role]}, but requests only reach the approver assigned to each person, so your queue stays empty until someone is assigned to you. Ask the System Administrator to assign the people who should report to you ({rolesApprovedBy(role).map((r) => ROLE_LABEL[r]).join(', ')}) in People Management → Reporting Hierarchy.
+        </Notice>
+      )}
 
       {(role === 'hr' || role === 'chro') && (
         <Suspense fallback={<SectionFallback title={role === 'chro' ? 'HR oversight' : 'HR overview'} />}>

@@ -1,0 +1,31 @@
+import { timingSafeEqual } from 'node:crypto'
+import { type NextRequest } from 'next/server'
+import { describeRun } from '@/lib/reminders/run'
+import { runRemindersNow } from '@/lib/reminders/server'
+
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+
+/**
+ * Scheduled reminder run (update 0015). Called by Vercel Cron (vercel.json) or any
+ * scheduler with the header  Authorization: Bearer <CRON_SECRET>.
+ * Safe to call every hour: nothing is sent before the hour chosen in System Settings,
+ * and nobody gets the same reminder twice on one day.
+ */
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET?.trim()
+  if (!secret) return Response.json({ ok: false, error: 'CRON_SECRET is not set on the server.' }, { status: 503 })
+  const got = Buffer.from(req.headers.get('authorization') ?? '')
+  const want = Buffer.from(`Bearer ${secret}`)
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
+
+  try {
+    const result = await runRemindersNow(false)
+    // A missing server key is a set-up error the scheduler should report, not a quiet "nothing to do".
+    const misconfigured = !result.ran && /server key/.test(result.reason ?? '')
+    return Response.json({ ok: !misconfigured, summary: describeRun(result), ...result, failures: result.failures.length }, { status: misconfigured ? 503 : 200 })
+  } catch (e) {
+    console.error('[reminders] run failed:', e instanceof Error ? e.message : 'unknown error')
+    return Response.json({ ok: false, error: 'The reminder run failed. See the server log.' }, { status: 500 })
+  }
+}

@@ -6,6 +6,8 @@ import { getSupabaseConfig } from './config'
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname
   if (path === '/login' || path === '/auth/signout') return NextResponse.next({ request })
+  // Scheduled jobs (update 0015) have no user session; the route checks CRON_SECRET itself.
+  if (path.startsWith('/api/cron/')) return NextResponse.next({ request })
 
   function login(reason?: string) {
     const url = request.nextUrl.clone()

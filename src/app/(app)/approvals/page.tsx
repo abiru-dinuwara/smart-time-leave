@@ -6,7 +6,7 @@ import { TableScroll, Badge, Empty, Flash, KV, Notice, PageHead, Person, Tabs, T
 import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import { entryMinutes, fmtDateLong, fmtDateTime, fmtMinutes, fmtRange, fmtTime, hhmm, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, roleLabel, ROUTE_LABEL, type ApprovalRecord, type AppRole, type LeaveType, type StoredRole, type StoredRoute, type TimeEntry } from '@/lib/types'
+import { LEAVE_LABEL, roleLabel, rolesApprovedBy, ROUTE_LABEL, type ApprovalRecord, type AppRole, type LeaveType, type StoredRole, type StoredRoute, type TimeEntry } from '@/lib/types'
 import { decideCancellation, decideLeave, decideTimesheet, resolveConflict } from './actions'
 import DecisionControls from './DecisionControls'
 
@@ -99,6 +99,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
     .select('full_name, role')
     .eq('manager_id', profile.id)
     .eq('active', true)
+    // only roles that route to my role really reach me (same rule as public._assigned_approver)
+    .in('role', rolesApprovedBy(profile.role))
     .order('full_name')
   const assigned = (assignedRows ?? []) as { full_name: string; role: AppRole }[]
 
@@ -228,6 +230,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   return (
     <>
       <PageHead title="Approvals" sub={sub(profile.role)}>
+        <Link className="btn" href="/approvals/week"><Icon name="calendar" size={16} /> Team week</Link>
         <Link className="btn" href="/approvals/history"><Icon name="history" size={16} /> Approval history</Link>
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />

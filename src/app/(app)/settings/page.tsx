@@ -1,12 +1,14 @@
 import { requireRole } from '@/lib/auth'
 import type { AppContext } from '@/lib/auth'
 import { TableScroll, Empty, Field, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
-import { fmtDateY, fmtMinutes, minToHHMM } from '@/lib/dates'
+import { addDays, fmtDateY, fmtMinutes, minToHHMM } from '@/lib/dates'
+import { channelConfig } from '@/lib/reminders/channels'
+import { remindersConfigured } from '@/lib/reminders/server'
 import { LEAVE_LABEL, WEEKDAY_LONG, WEEKDAY_SHORT, type EmployeeSchedule, type LeaveType } from '@/lib/types'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import PolicyAllowance from '@/components/PolicyAllowance'
-import { addHoliday, clearEmployeeSchedule, deleteHoliday, saveOrg, savePolicies, saveSchedule, setEmployeeSchedule } from './actions'
+import { addHoliday, clearEmployeeSchedule, deleteHoliday, saveOrg, savePolicies, saveReminders, saveSchedule, sendRemindersNow, setEmployeeSchedule } from './actions'
 
 export const metadata = { title: 'Settings' }
 
@@ -70,8 +72,25 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
   return <HrPolicies ctx={ctx} sp={sp} />
 }
 
-function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
-  const { org } = ctx
+async function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
+  const { org, supabase } = ctx
+  // Reminder settings + the last 14 days of reminders as counts (update 0015). Read with the
+  // administrator's own session; a database without 0015 simply shows a short note.
+  const [remRes, logRes] = await Promise.all([
+    supabase.from('org_settings').select('reminders_enabled, reminder_hour, reminder_email, reminder_slack, approval_reminder_hours').maybeSingle(),
+    supabase.from('reminder_log').select('ref_date, kind, channel, status').gte('ref_date', addDays(ctx.today, -13)).order('ref_date', { ascending: false }).limit(2000),
+  ])
+  const rem = remRes.error ? null : (remRes.data as { reminders_enabled: boolean; reminder_hour: number; reminder_email: boolean; reminder_slack: boolean; approval_reminder_hours: number } | null)
+  const channels = channelConfig(process.env)
+  const serverKey = remindersConfigured()
+  const tally = new Map<string, { date: string; kind: string; app: number; email: number; slack: number; failed: number }>()
+  for (const l of (logRes.data ?? []) as { ref_date: string; kind: string; channel: 'app' | 'email' | 'slack'; status: string }[]) {
+    const k = `${l.ref_date}|${l.kind}`
+    const t = tally.get(k) ?? { date: l.ref_date, kind: l.kind, app: 0, email: 0, slack: 0, failed: 0 }
+    if (l.status === 'sent') t[l.channel]++
+    if (l.status === 'failed') t.failed++
+    tally.set(k, t)
+  }
   return (
     <>
       <PageHead title="System Settings" sub="Technical configuration of the application. Every change is recorded in the audit log." />
@@ -100,6 +119,59 @@ function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
         </div>
         <SubmitButton pendingLabel="Saving…">Save working schedule</SubmitButton>
       </form>
+
+      <section className="card" style={{ marginBottom: 16 }} aria-labelledby="rem-h">
+        <div className="ch"><h2 id="rem-h">Reminders</h2></div>
+        {!rem ? (
+          <Notice kind="warn">Reminders need database update 0015 (supabase/migrations/0015_phase1_exports_reminders_capacity.sql).</Notice>
+        ) : (
+          <>
+            <p className="hint-line" style={{ marginBottom: 12 }}>
+              Once a day, from the chosen hour in the company time zone: people who track time and have not submitted today&apos;s timesheet, and approvers with requests waiting too long, get an in-app notification, plus email and Slack if switched on. Nobody gets the same reminder twice in a day. Reminders go only to the person concerned; a Slack channel gets counts, never names.
+            </p>
+            <form action={saveReminders}>
+              <div className="frow">
+                <Field label="Reminders"><label className="row tight"><input type="checkbox" name="reminders_enabled" defaultChecked={rem.reminders_enabled} /> Send reminders every working day</label></Field>
+                <Field label="Send from (hour)" hint={`0–23, ${org.timezone}`}><input type="number" min="0" max="23" step="1" name="reminder_hour" defaultValue={rem.reminder_hour} required /></Field>
+                <Field label="Remind approvers after (hours)" hint="A request waiting longer than this triggers a reminder (1–168)"><input type="number" min="1" max="168" step="1" name="approval_reminder_hours" defaultValue={rem.approval_reminder_hours} required /></Field>
+              </div>
+              <div className="frow">
+                <Field label="Email" hint={channels.email.ready ? `Sent from ${channels.email.from}` : `Not configured on the server: ${channels.email.missing.join(', ')}`}>
+                  <label className="row tight"><input type="checkbox" name="reminder_email" defaultChecked={rem.reminder_email} /> Also send by email</label>
+                </Field>
+                <Field label="Slack" hint={channels.slack.mode === 'bot' ? 'Direct message to each person (matched by email)' : channels.slack.mode === 'webhook' ? 'One summary with counts to the webhook channel' : `Not configured on the server: ${channels.slack.missing.join(', ')}`}>
+                  <label className="row tight"><input type="checkbox" name="reminder_slack" defaultChecked={rem.reminder_slack} /> Also send to Slack</label>
+                </Field>
+              </div>
+              <div className="row">
+                <SubmitButton pendingLabel="Saving…">Save reminder settings</SubmitButton>
+              </div>
+            </form>
+            <form action={sendRemindersNow} className="row" style={{ marginTop: 12 }}>
+              <SubmitButton className="btn" pendingLabel="Sending…">Send reminders now</SubmitButton>
+              <span className="hint-line">Runs today&apos;s reminders immediately, even if switched off, without reminding anyone twice.</span>
+            </form>
+            {(!serverKey || !channels.cronSecret) && (
+              <Notice kind="warn" title="Server set-up needed for automatic reminders">
+                {!serverKey && <span style={{ display: 'block' }}>Set SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) on the server.</span>}
+                {!channels.cronSecret && <span style={{ display: 'block' }}>Set CRON_SECRET on the server so the daily job (vercel.json → /api/cron/reminders) is accepted.</span>}
+              </Notice>
+            )}
+            {tally.size > 0 && (
+              <TableScroll label="Reminders sent in the last 14 days" bordered>
+                <table>
+                  <thead><tr><th>Date</th><th>Reminder</th><th className="num">In app</th><th className="num">Email</th><th className="num">Slack</th><th className="num">Failed</th></tr></thead>
+                  <tbody>
+                    {Array.from(tally.values()).map((t) => (
+                      <tr key={`${t.date}|${t.kind}`}><td>{t.date}</td><td>{t.kind === 'timesheet_missing' ? 'Timesheet not submitted' : 'Approvals waiting'}</td><td className="num">{t.app}</td><td className="num">{t.email}</td><td className="num">{t.slack}</td><td className="num">{t.failed || ''}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+            )}
+          </>
+        )}
+      </section>
 
       <Notice kind="info">Leave allowances, company holidays and employee-specific schedules are HR business policies and are managed by HR and the CHRO.</Notice>
     </>

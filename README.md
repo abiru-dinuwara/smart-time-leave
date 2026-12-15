@@ -21,10 +21,15 @@ Built with the **Next.js 16 App Router** and **Supabase** for authentication and
 | Projects | Project managers create projects and **assign / unassign employees** to their own projects (HR and the CHRO: any project team; CEO: read-only). Assignment history is kept. Employees can only log time on active projects they are assigned to — checked in the database. Approved hours count toward each project's effort. |
 | Dashboards | Separate sections for each role: personal work (everyone except the CEO and System Administrator), Manager team view, PM projects, HR overview, CHRO HR oversight + approvals, CEO leadership overview + CHRO approvals, System Administrator account and audit overview. Org-wide figures are totals only. |
 | Audit log | The System Administrator sees a permanent, searchable record of important actions. Nobody can edit or delete it. |
+| Leave assistant (update 0015) | Type a request in plain language ("off next Friday afternoon", "2 days after the PAY deadline"). Exact dates are shown and copied into the normal form; anything vague is asked, never guessed. Nothing is submitted until the person clicks Submit. |
+| Reports & Exports (update 0015) | CSV downloads for every role within its own scope: own timesheet and leave, approval history, payroll summary and leave balances (HR, CHRO; audited), project effort, capacity, audit log. |
+| Reminders (update 0015) | Off by default. Daily in-app reminders, plus email (Resend) and Slack, for timesheets not submitted and approvals waiting too long. Never twice a day; Slack channels get counts, never names. |
+| Team Week (update 0015) | Approvers see each assigned person's week — target, logged hours, timesheet status, leave, conflicts — and approve the ticked items together after review, each with the version shown. |
+| Capacity (update 0015) | Forecast of available hours per person and week after approved leave, with pending leave as a risk; team, organisation and project views; plan-vs-deadline check for projects. |
 
 The rules (leave balance, overlaps, who can see what) are enforced **in the database**, so nobody can bypass them by editing the web page.
 
-**Not in this version yet** (planned for stage 2): calendar view, reports and utilisation charts, CSV / payroll export, the AI leave assistant and AI time suggestions, Google/Outlook/Jira/Slack integrations, "forgot password" page, project tasks and members.
+**Not in this version yet**: calendar view, utilisation charts, AI time suggestions from calendar / Jira / Git, Google/Outlook/Jira calendar integrations and a Slack/Teams chat bot (Slack is used for reminders only), "forgot password" page, project tasks. See **docs/UPDATE-0015.md** for what update 0015 added.
 
 ---
 
@@ -38,9 +43,11 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0012_qa_remediation_security_stability.sql`. Run `0008`, `0009`, `0010`, `0011` and `0012` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0015_phase1_exports_reminders_capacity.sql`. Run `0008`, `0009`, `0010`, `0011` and `0012` as **separate runs** (0009 needs the role values that 0008 adds).
 
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
+>
+> **Upgrading to update 0015?** Back up, run `0015_phase1_exports_reminders_capacity.sql` on its own, then deploy this build. It only adds functions, a log table and reminder settings (reminders stay off until a System Administrator turns them on). Details, environment variables and the daily job: **docs/UPDATE-0015.md**.
 >
 > **Upgrading to update 0012?** Follow **docs/UPDATE_0012_MIGRATION_GUIDE.md**: back up, run the read-only `supabase/tests/verify_0012_supabase.sql` preflight, rehearse on staging, apply only 0012, then deploy the 0012 app build straight away (historical schedule and holiday corrections now go through new database functions). 0012 stops, changing nothing, if 0011 is missing or 0012 is already applied. Results and open items: **docs/UPDATE_0012_QA_REPORT.md**.
 >
@@ -96,7 +103,7 @@ No password is stored in the code, the migrations or this README.
 
 1. Put this folder in a GitHub repository (the `.gitignore` already keeps `.env.local` out).
 2. On vercel.com choose **Add New → Project**, import the repository.
-3. Under **Environment Variables** add the same two values as `.env.local`.
+3. Under **Environment Variables** add the same two values as `.env.local`, plus any optional server values from `.env.example` (account creation, reminders: `CRON_SECRET`, `RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `SLACK_BOT_TOKEN` or `SLACK_WEBHOOK_URL`, `APP_URL`). `vercel.json` schedules the daily reminder job at 12:30 UTC; change it to suit your time zone.
 4. Click **Deploy**.
 5. In Supabase open **Authentication → URL Configuration** and set **Site URL** to your Vercel address (or your own domain).
 

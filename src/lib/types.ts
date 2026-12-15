@@ -15,6 +15,8 @@ export type StoredRole = AppRole | LegacyRole
 export const APP_ROLES: readonly AppRole[] = ['employee', 'leader', 'pm', 'manager', 'hr', 'chro', 'ceo', 'admin']
 export const isAppRole = (r: unknown): r is AppRole => typeof r === 'string' && (APP_ROLES as readonly string[]).includes(r)
 export type LeaveType = 'annual' | 'sick' | 'casual' | 'unpaid' | 'compassionate'
+/** Every leave type, in the order used for columns and lists. */
+export const LEAVE_TYPES: LeaveType[] = ['annual', 'sick', 'casual', 'unpaid', 'compassionate']
 export type LeaveStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'changes' | 'cancelled'
 export type EntryStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'changes'
 /**
@@ -353,6 +355,15 @@ export const isExemptRole = (role: StoredRole): boolean => !hasPersonalWorkflow(
 
 /** Roles that can decide requests (only for people explicitly assigned to them). Never the System Administrator. */
 export const APPROVER_ROLES: readonly AppRole[] = ['manager', 'chro', 'ceo']
+
+/**
+ * The roles whose requests an approver of `role` decides (the inverse of routeForRole):
+ * Manager → Employee, Team Leader, PM; CHRO → Manager, HR; CEO → CHRO; everyone else → none.
+ * An assignment in profiles.manager_id only counts when the person's role is in this list
+ * (public._assigned_approver applies the same rule), so lists of "people assigned to me"
+ * use it to never show someone whose requests cannot reach this approver.
+ */
+export const rolesApprovedBy = (role: StoredRole): AppRole[] => APP_ROLES.filter((r) => routeForRole(r) === role)
 
 /** "Waiting for Manager approval" etc. */
 export const waitingLabel = (route: StoredRoute | null | undefined, approverName?: string | null): string => {

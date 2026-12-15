@@ -41,6 +41,7 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
         items: [
           { href: '/settings', label: 'System Settings', icon: 'settings' },
           { href: '/audit', label: 'Audit Logs', icon: 'history' },
+          { href: '/reports', label: 'Reports & Exports', icon: 'download' },
         ],
       },
       {
@@ -58,6 +59,8 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
   const mine: NavItem[] = [{ href: '/', label: 'Dashboard', icon: 'dashboard' }]
   if (personal && tracksTime) mine.push({ href: '/timesheet', label: 'My Timesheet', icon: 'clock' })
   if (personal) mine.push({ href: '/leave', label: 'My Leave', icon: 'leave' })
+  // update 0015: every role can download what it may see (own records, team, payroll…)
+  mine.push({ href: '/reports', label: 'Reports & Exports', icon: 'download' })
   mine.push({ href: '/notifications', label: 'Notifications', icon: 'bell', badge: 'notifications' })
   // STLA-026 (update 0012): every role can open its own read-only profile, as the System Administrator already could
   mine.push({ href: '/profile', label: 'My Profile', icon: 'idcard' })
@@ -65,10 +68,14 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
   const team: NavItem[] = []
   const approver = role === 'manager' || role === 'chro' || role === 'ceo'
   if (approver) team.push({ href: '/approvals', label: 'Approvals', icon: 'check', badge: 'approvals' })
+  // update 0015: time + leave of each assigned person for one week, approved together after review
+  if (approver) team.push({ href: '/approvals/week', label: 'Team Week', icon: 'calendar' })
   if (approver || role === 'hr') team.push({ href: '/approvals/history', label: 'Approval History', icon: 'history' })
   if (role === 'hr' || role === 'chro' || role === 'ceo') team.push({ href: '/team', label: 'Employee Overview', icon: 'users' })
   else if (role === 'manager') team.push({ href: '/team', label: 'Team Availability', icon: 'users' })
   if (role === 'pm' || role === 'hr' || role === 'chro' || role === 'ceo') team.push({ href: '/projects', label: 'Projects', icon: 'folder' })
+  // update 0015: capacity forecast (team, organisation or project scope — see lib/capacity.ts)
+  if (approver || role === 'pm' || role === 'hr') team.push({ href: '/capacity', label: 'Capacity', icon: 'trend' })
 
   const hrAdmin: NavItem[] = []
   // HR and the CHRO: read-only people directory + HR business policies. No account management.

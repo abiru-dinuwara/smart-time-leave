@@ -138,7 +138,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
 
         <Card title="Recent leave requests" action={<Link className="btn s ghost" href="/leave?tab=history">History</Link>}>
           {recentLeave.length === 0 ? (
-            <Empty title="No leave requests yet" icon="leave"><Link href="/leave">Request leave</Link></Empty>
+            <Empty title="No leave requests yet" icon="leave"><Link href="/leave?new=1">Request leave</Link></Empty>
           ) : (
             <ul className="list">
               {recentLeave.map((l) => (

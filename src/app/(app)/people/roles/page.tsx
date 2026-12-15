@@ -6,15 +6,36 @@ import { PeopleTabs } from '../shared'
 
 export const metadata = { title: 'Roles & Permissions' }
 
-/** The fixed permission matrix (update 0010). Enforced by the database; shown here for reference. */
+/**
+ * The fixed permission matrix (update 0010). Enforced by the database; shown here for reference.
+ * Every row matches the menu (src/lib/nav.ts) and the page guards, so two people with the
+ * same role always get the same features. What differs between them is only their data:
+ * who is assigned to them as approver, and whether time tracking is on for them.
+ */
+const ALL: AppRole[] = ['employee', 'leader', 'pm', 'manager', 'hr', 'chro', 'ceo', 'admin']
 const MATRIX: [string, AppRole[]][] = [
-  ['Personal timesheet', ['employee', 'leader', 'pm', 'manager', 'hr', 'chro']],
+  ['Dashboard, notifications, own profile', ALL],
+  ['Personal timesheet (when time tracking is on for the person)', ['employee', 'leader', 'pm', 'manager', 'hr', 'chro']],
   ['Personal leave', ['employee', 'leader', 'pm', 'manager', 'hr', 'chro']],
+  ['Approvals queue (only people assigned to them)', ['manager', 'chro', 'ceo']],
   ['Approves Employees, Team Leaders, PMs (assigned)', ['manager']],
   ['Approves Managers and HR (assigned)', ['chro']],
   ['Approves the CHRO (assigned)', ['ceo']],
+  ['Approval history (own queue and decisions)', ['manager', 'ceo']],
+  ['Approval history (organisation-wide, read-only)', ['hr', 'chro']],
+  ['Team availability (people assigned to them)', ['manager']],
+  ['Employee overview (everyone)', ['hr', 'chro', 'ceo']],
+  ['Projects: create and manage own projects', ['pm']],
+  ['Projects: manage any project team', ['hr', 'chro']],
+  ['Projects: view all (read-only)', ['ceo']],
+  ['People directory (read-only)', ['hr', 'chro']],
   ['Leave policies, holidays, employee schedules', ['hr', 'chro']],
   ['Executive organisation overview', ['ceo']],
+  ['Team Week: review and approve a week together (assigned people)', ['manager', 'chro', 'ceo']],
+  ['Capacity forecast', ['manager', 'pm', 'hr', 'chro', 'ceo']],
+  ['Reports & Exports (own scope)', ALL],
+  ['Payroll and leave balance exports', ['hr', 'chro']],
+  ['Reminder settings', ['admin']],
   ['Account creation', ['admin']],
   ['Role assignment (all eight roles)', ['admin']],
   ['Reporting assignments', ['admin']],

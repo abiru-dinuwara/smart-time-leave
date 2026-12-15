@@ -4,7 +4,7 @@ import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getSupabaseConfig } from '@/lib/supabase/config'
 import { goToLogin, readSignInProfile } from '@/lib/sign-in'
-import { APPROVER_ROLES, hasPersonalWorkflow, type AppRole, type OrgSettings } from '@/lib/types'
+import { APPROVER_ROLES, hasPersonalWorkflow, rolesApprovedBy, type AppRole, type OrgSettings } from '@/lib/types'
 import { todayIn } from '@/lib/dates'
 
 const ORG_COLS = 'org_name, hours_per_day, timezone, allowed_email_domain, work_days, day_start_min, break_start_min, break_end_min, day_end_min, timesheet_backdate_days'
@@ -28,10 +28,15 @@ export const getContext = cache(async () => {
   if (access.reason) goToLogin(access.reason)
   const { profile } = access
 
+  const approvedRoles = rolesApprovedBy(profile.role)
   const [settingsRes, reportsRes] = await Promise.all([
     supabase.from('org_settings').select(ORG_COLS).maybeSingle(),
-    // head-only count: no rows are transferred
-    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('manager_id', user.id).eq('active', true),
+    // head-only count: no rows are transferred. Only people whose role actually routes to
+    // this user's role count (same rule as public._assigned_approver): a stale manager_id
+    // left behind by a role change assigns nobody.
+    approvedRoles.length
+      ? supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('manager_id', user.id).eq('active', true).in('role', approvedRoles)
+      : Promise.resolve({ count: 0, error: null }),
   ])
   if (settingsRes.error || !settingsRes.data || reportsRes.error) goToLogin('database_setup')
   const org = settingsRes.data as OrgSettings
@@ -40,7 +45,7 @@ export const getContext = cache(async () => {
   } catch {
     org.timezone = 'UTC'
   }
-  /** Active people who have this user as their assigned approver. */
+  /** Active people validly assigned to this user as their approver (their requests reach this user). */
   const reports = reportsRes.count ?? 0
   const role = profile.role
   /**

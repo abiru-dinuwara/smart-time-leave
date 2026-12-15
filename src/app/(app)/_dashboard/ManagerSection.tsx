@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import type { AppContext, ApprovalCounts } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
+import { fetchCapacity, summariseWeeks } from '@/lib/capacity'
 import ApprovalTable from '@/components/ApprovalTable'
 import { TableScroll, Badge, Card, Empty, Person, Stat } from '@/components/ui'
 import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type LeaveRequest } from '@/lib/types'
+import { ENTRY_STATUS_LABEL, LEAVE_LABEL, rolesApprovedBy, type EntryStatus, type LeaveRequest } from '@/lib/types'
 
 type Report = { id: string; full_name: string; position: string | null; tracks_time: boolean }
 
@@ -14,11 +15,13 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const weekStart = mondayOf(today)
   const weekEnd = addDays(weekStart, 6)
 
-  const { data: repData } = await supabase.from('profiles').select('id, full_name, position, tracks_time').eq('manager_id', profile.id).eq('active', true).order('full_name')
+  // Only people whose role routes to a Manager (Employee, Team Leader, PM) are really assigned (public._assigned_approver).
+  const { data: repData } = await supabase.from('profiles').select('id, full_name, position, tracks_time').eq('manager_id', profile.id).eq('active', true).in('role', rolesApprovedBy('manager')).order('full_name')
   const reports = (repData ?? []) as Report[]
   const ids = reports.map((r) => r.id)
 
-  const [leaveRes, entRes, todayRes, recent, targets, availRes] = await Promise.all([
+  const nextMon = addDays(weekStart, 7)
+  const [leaveRes, entRes, todayRes, recent, targets, availRes, capRes] = await Promise.all([
     ids.length
       ? supabase.from('leave_requests').select('user_id, type, start_date, end_date, status').in('user_id', ids).in('status', ['approved', 'pending']).gte('end_date', today).lte('start_date', addDays(today, 14)).order('start_date')
       : Promise.resolve({ data: [] }),
@@ -28,7 +31,10 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
     ids.length ? Promise.all(ids.map((id) => supabase.rpc('person_days', { p_user: id, p_from: weekStart, p_to: weekEnd }))) : Promise.resolve([]),
     // schedule-aware availability today for the people assigned to me (BUG-DB-01/03)
     ids.length ? supabase.rpc('team_availability', { p_date: today }) : Promise.resolve({ data: [], error: null }),
+    // next week's capacity (update 0015); hidden when the database does not have it yet
+    ids.length ? fetchCapacity(supabase, nextMon, addDays(nextMon, 6), 'team') : Promise.resolve({ rows: [], error: null }),
   ])
+  const nextWeek = capRes.error ? null : summariseWeeks(capRes.rows)[0] ?? null
   const targetsArr = targets as { data: { working_minutes: number; leave_minutes: number }[] | null }[]
   // weekly target = scheduled minutes minus approved leave (BUG-DB-02)
   const weekTargetOf = new Map(ids.map((id, i) => [id, (targetsArr[i]?.data ?? []).reduce((s, d) => s + Math.max(0, d.working_minutes - d.leave_minutes), 0)]))
@@ -60,7 +66,11 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
         <Stat label="Assigned people" value={reports.length} sub={availError ? 'Availability could not be loaded' : `${reports.length - away.length} available today${partial.length ? ` · ${partial.length} on a half day` : ''}`} icon="users" href="/team" />
         <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your Employees, Team Leaders and PMs" icon="leave" href="/approvals" />
         <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="daily timesheets" icon="clock" href="/approvals?tab=timesheets" />
+        <Stat label="Cancellations & conflicts" value={counts.cancellations + counts.conflicts} tone={counts.cancellations + counts.conflicts ? 'warn' : undefined} sub="waiting for your decision" icon="alert" href={counts.cancellations || !counts.conflicts ? '/approvals?tab=cancellations' : '/approvals?tab=conflicts'} />
         <Stat label="Submitted today" value={availError ? '—' : `${submittedToday}/${expectedToday.length}`} sub="of the people scheduled to work today" icon="check" />
+        {nextWeek && nextWeek.working > 0 && (
+          <Stat label="Capacity next week" value={`${Math.round(nextWeek.ratio * 100)}%`} tone={nextWeek.ratio < 0.7 ? 'bad' : nextWeek.ratio < 0.85 ? 'warn' : undefined} sub={`${Math.round(nextWeek.available / 60)} of ${Math.round(nextWeek.working / 60)} h available${nextWeek.pending ? ' · pending leave too' : ''}`} icon="trend" href="/capacity" />
+        )}
       </div>
 
       <div className="grid g2">

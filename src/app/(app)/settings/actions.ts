@@ -264,3 +264,43 @@ export async function clearEmployeeSchedule(formData: FormData) {
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Employee schedule override removed.')
 }
+
+/** Reminder settings (System Administrator, update 0015). public.save_reminder_settings checks and audits. */
+export async function saveReminders(formData: FormData) {
+  const { supabase } = await requireAdmin()
+  const hour = Number(text(formData, 'reminder_hour'))
+  const wait = Number(text(formData, 'approval_reminder_hours'))
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) back('/settings', 'error', 'Choose a reminder hour between 0 and 23. Nothing was saved.')
+  if (!Number.isInteger(wait) || wait < 1 || wait > 168) back('/settings', 'error', 'Approval reminders must wait between 1 and 168 hours. Nothing was saved.')
+  const { error } = await supabase.rpc('save_reminder_settings', {
+    p_enabled: formData.get('reminders_enabled') === 'on',
+    p_hour: hour,
+    p_email: formData.get('reminder_email') === 'on',
+    p_slack: formData.get('reminder_slack') === 'on',
+    p_wait_hours: wait,
+  })
+  if (error) back('/settings', 'error', isMissingFunction(error.message) ? 'Reminders need database update 0015. Ask whoever manages the database to apply it.' : friendly(error.message))
+  revalidatePath('/settings')
+  back('/settings', 'ok', 'Reminder settings saved.')
+}
+
+/** "Send reminders now": runs today's reminders immediately (ignores the on/off switch and the hour). */
+export async function sendRemindersNow() {
+  await requireAdmin()
+  const { runRemindersNow } = await import('@/lib/reminders/server')
+  const { describeRun } = await import('@/lib/reminders/run')
+  let msg: string
+  let failed = false
+  try {
+    const r = await runRemindersNow(true)
+    msg = describeRun(r)
+    if (r.failures.length) { failed = true; msg += ` Problems: ${r.failures.slice(0, 5).join(' · ')}${r.failures.length > 5 ? ' …' : ''}` }
+    if (!r.ran) failed = true
+  } catch (e) {
+    failed = true
+    const m = e instanceof Error ? e.message : ''
+    msg = isMissingFunction(m) || /reminder/.test(m) ? 'Reminders need database update 0015. Ask whoever manages the database to apply it.' : 'The reminder run failed. Check the server key and try again.'
+  }
+  revalidatePath('/settings')
+  back('/settings', failed ? 'error' : 'ok', msg)
+}

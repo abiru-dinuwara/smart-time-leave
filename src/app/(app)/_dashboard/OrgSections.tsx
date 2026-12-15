@@ -69,17 +69,18 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
           <>
             <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned Managers and HR" icon="leave" href="/approvals" />
             <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="from your assigned Managers and HR" icon="clock" href="/approvals?tab=timesheets" />
+            <Stat label="Cancellations & conflicts" value={counts.cancellations + counts.conflicts} tone={counts.cancellations + counts.conflicts ? 'warn' : undefined} sub="waiting for your decision" icon="alert" href={counts.cancellations || !counts.conflicts ? '/approvals?tab=cancellations' : '/approvals?tab=conflicts'} />
           </>
-        ) : (
-          <Stat
-            label="Approval routing issues"
-            value={noApprover + stuck}
-            tone={noApprover + stuck ? 'warn' : undefined}
-            sub={`${noApprover} without a valid approver · ${stuck} request${stuck === 1 ? '' : 's'} waiting`}
-            icon="alert"
-            href="/people"
-          />
-        )}
+        ) : null}
+        {/* HR and the CHRO both run HR oversight with the read-only People Directory, so both see routing problems. */}
+        <Stat
+          label="Approval routing issues"
+          value={noApprover + stuck}
+          tone={noApprover + stuck ? 'warn' : undefined}
+          sub={`${noApprover} without a valid approver · ${stuck} request${stuck === 1 ? '' : 's'} waiting`}
+          icon="alert"
+          href="/people"
+        />
         <Stat label="Pending org-wide" value={o.leave.pending + o.timesheets.pending} sub={`${o.leave.pending} leave · ${o.timesheets.pending} timesheets (all approvers)`} icon="hourglass" href="/approvals/history?status=pending" />
       </div>
 
@@ -168,7 +169,7 @@ export async function CeoApprovalsSection({ ctx, counts }: { ctx: AppContext; co
       <div className="stats">
         <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your assigned CHRO" icon="leave" href="/approvals" />
         <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="from your assigned CHRO" icon="clock" href="/approvals?tab=timesheets" />
-        <Stat label="Cancellations & conflicts" value={counts.cancellations + counts.conflicts} tone={counts.cancellations + counts.conflicts ? 'warn' : undefined} sub="waiting for your decision" icon="alert" href="/approvals" />
+        <Stat label="Cancellations & conflicts" value={counts.cancellations + counts.conflicts} tone={counts.cancellations + counts.conflicts ? 'warn' : undefined} sub="waiting for your decision" icon="alert" href={counts.cancellations || !counts.conflicts ? '/approvals?tab=cancellations' : '/approvals?tab=conflicts'} />
       </div>
       <Card title="My recent approval decisions" flush action={<Link className="btn s ghost" href="/approvals/history">Full history</Link>}>
         {decisions.length === 0 ? <Empty title="No decisions yet" icon="history" /> : <ApprovalTable rows={decisions} tz={org.timezone} compact />}

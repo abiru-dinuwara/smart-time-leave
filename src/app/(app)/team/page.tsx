@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { requireContext } from '@/lib/auth'
 import { TableScroll, Avatar, Badge, Empty, Notice, PageHead, Stat } from '@/components/ui'
 import { fmtMinutes, fmtRange, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
+import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, rolesApprovedBy, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
 
 export const metadata = { title: 'Team' }
 
@@ -14,7 +14,8 @@ export default async function TeamPage() {
   const isManager = !seesAll
 
   let q = supabase.from('profiles').select('id, full_name, position, role, department, manager_id, tracks_time').eq('active', true).order('full_name')
-  if (isManager) q = q.eq('manager_id', profile.id)
+  // A Manager's team = people validly assigned to them (Employee, Team Leader, PM), as on the dashboard and in Approvals.
+  if (isManager) q = q.eq('manager_id', profile.id).in('role', rolesApprovedBy('manager'))
   const { data } = await q
   // CEO and System Administrator have no personal timesheet or leave: never counted in availability.
   const people = ((data ?? []) as Pick<Profile, 'id' | 'full_name' | 'position' | 'role' | 'department' | 'manager_id' | 'tracks_time'>[])

@@ -10,7 +10,7 @@ import {
 import ApprovalTable, { type SortKey } from '@/components/ApprovalTable'
 import { Empty, Notice, PageHead, Pager, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { APP_ROLES, APPROVAL_STATUS_LABEL, ROLE_LABEL, type AppRole, type ApprovalStatus } from '@/lib/types'
+import { APP_ROLES, APPROVAL_STATUS_LABEL, ROLE_LABEL, hasPersonalWorkflow, type AppRole, type ApprovalStatus } from '@/lib/types'
 
 export const metadata = { title: 'Approval History' }
 
@@ -50,6 +50,8 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
         }
       >
         {isApprover && <Link className="btn" href="/approvals"><Icon name="check" size={16} /> Pending approvals</Link>}
+        {/* same filters as the table (sort and page are ignored by the export) */}
+        <a className="btn" href={`/exports/approval-history${filtersToQuery({ ...f, page: 1 })}`}><Icon name="download" size={16} /> Download CSV</a>
       </PageHead>
 
       <form className="card filters" method="get" role="search" aria-label="Filter approval history">
@@ -79,7 +81,8 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
             <label htmlFor="f-role">Role</label>
             <select id="f-role" name="role" defaultValue={f.role}>
               <option value="">Any role</option>
-              {APP_ROLES.map((r) => (
+              {/* only the six roles that send requests (the CEO and the System Administrator never have any) */}
+              {APP_ROLES.filter(hasPersonalWorkflow).map((r) => (
                 <option key={r} value={r}>{ROLE_LABEL[r]}</option>
               ))}
             </select>
