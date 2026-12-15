@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
 import { TableScroll, Badge, Empty, Pager } from '@/components/ui'
 import { Icon } from '@/components/Icon'
+import AddToCalendar from './AddToCalendar'
 import { fmtDate, fmtDateTime, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, LEAVE_STATUS_LABEL, roleLabel, waitingLabel, type StoredRole, type LeaveRequest, type LeaveStatus, type LeaveType } from '@/lib/types'
 
@@ -125,6 +126,7 @@ export default async function LeaveHistory({
                       <td className="nowrap sm">{r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : <span className="muted">Not submitted</span>}</td>
                       <td>
                         <Badge label={label} tone={tone} />
+                        {r.status === 'approved' && r.end_date >= today && <AddToCalendar leave={r} />}
                         {r.status === 'pending' && r.approval_route && <div className="muted xs">{waitingLabel(r.approval_route)}</div>}
                       </td>
                       <td className="sm cell-wide">

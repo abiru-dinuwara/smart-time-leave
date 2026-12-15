@@ -17,6 +17,7 @@ import {
   type FieldErrors,
 } from '@/lib/validation'
 import { saveEntry } from './actions'
+import JiraPicker from './JiraPicker'
 
 export interface EntryFormValues {
   id?: string
@@ -42,6 +43,7 @@ export default function EntryForm({
   entry,
   others,
   cancelHref,
+  jira,
 }: {
   projects: Pick<Project, 'id' | 'code' | 'name'>[]
   dateLabel: string
@@ -51,6 +53,8 @@ export default function EntryForm({
   /** Other entries of the same day, for the instant overlap check. */
   others: { start_time: string; end_time: string }[]
   cancelHref?: string
+  /** True when the administrator has connected Jira: shows the optional task picker. */
+  jira?: boolean
 }) {
   const [state, action, pending] = useActionState(saveEntry, initialFormState)
   const [clientErrors, setClientErrors] = useState<FieldErrors>({})
@@ -108,6 +112,7 @@ export default function EntryForm({
           <input id={`t-${uid}`} name="task" defaultValue={v.task} placeholder="e.g. Code review" required aria-invalid={Boolean(errors.task)} />
         </Field>
       </div>
+      {jira && <JiraPicker taskInputId={`t-${uid}`} />}
       <div className="frow">
         <Field label="Start time" required error={errors.start_time} htmlFor={`s-${uid}`}>
           <input id={`s-${uid}`} type="time" name="start_time" defaultValue={v.start_time} required aria-invalid={Boolean(errors.start_time)} />

@@ -9,6 +9,8 @@ import SubmitButton from '@/components/SubmitButton'
 import { addDays, fmtDateTime, fmtRange, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, LEAVE_STATUS_LABEL, waitingLabel, type LeaveBalanceRow, type LeaveRequest, type TeamClash } from '@/lib/types'
 import { cancelLeave, requestLeaveCancellation } from './actions'
+import AddToCalendar from './AddToCalendar'
+import CalendarFeedCard from './CalendarFeedCard'
 import LeaveForm, { type LeaveFormMode } from './LeaveForm'
 import LeaveHistory from './LeaveHistory'
 import NewLeave from './NewLeave'
@@ -213,7 +215,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                       <td className="nowrap"><b>{fmtRange(r.start_date, r.end_date)}</b>{r.half !== 'none' && <div className="muted xs">{r.half === 'AM' ? 'Morning' : 'Afternoon'}</div>}</td>
                       <td>{LEAVE_LABEL[r.type]}</td>
                       <td className="num">{n1(r.days)}</td>
-                      <td><Badge label={label} tone={tone} /></td>
+                      <td><Badge label={label} tone={tone} />{r.status === 'approved' && r.end_date >= today && <AddToCalendar leave={r} />}</td>
                       <td className="sm">
                         {r.status === 'pending' && (
                           <>
@@ -267,6 +269,8 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
           </TableScroll>
         )}
       </section>
+
+      <CalendarFeedCard ctx={ctx} />
     </>
   )
 }

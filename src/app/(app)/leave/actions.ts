@@ -162,3 +162,22 @@ export async function requestLeaveCancellation(formData: FormData) {
   revalidatePath('/', 'layout')
   back('/leave', 'ok', 'Cancellation request sent to your approver. The leave stays approved until they decide.')
 }
+
+// ---------------------------------------------------------------------------
+// Leave in my calendar (update 0017)
+// ---------------------------------------------------------------------------
+export async function rotateCalendarFeed() {
+  const { supabase } = await requirePersonalWorkflow()
+  const { error } = await supabase.rpc('rotate_calendar_feed')
+  if (error) back('/leave', 'error', error.message)
+  revalidatePath('/leave')
+  back('/leave', 'ok', 'Your calendar link is ready. Copy it into your calendar app.')
+}
+
+export async function revokeCalendarFeed() {
+  const { supabase } = await requirePersonalWorkflow()
+  const { error } = await supabase.rpc('revoke_calendar_feed')
+  if (error) back('/leave', 'error', error.message)
+  revalidatePath('/leave')
+  back('/leave', 'ok', 'Your calendar link was turned off. Calendar apps that used it will stop showing your leave.')
+}

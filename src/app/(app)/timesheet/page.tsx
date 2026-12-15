@@ -9,6 +9,7 @@ import { addDays, entryMinutes, fmtDate, fmtDateLong, fmtDateTime, fmtMinutes, f
 import { ENTRY_STATUS_LABEL, roleLabel, TIMESHEET_EDIT_WINDOW_MIN, type StoredRole, type DailyTimesheet, type Profile, type Project, type TimeEntry } from '@/lib/types'
 import { deleteEntry, submitDay } from './actions'
 import MeetingsPanel from './MeetingsPanel'
+import { jiraConfig } from '@/lib/jira'
 import { downloadCalendar } from '@/lib/calendar/fetch'
 import { meetingsOn, type Meeting } from '@/lib/calendar/ics'
 import Countdown from './Countdown'
@@ -137,6 +138,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     break_min: String(e.break_min),
     outside_dates_note: e.outside_dates_note ?? '',
   })
+  const jiraOn = jiraConfig() !== null
   const dateLabel = fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
   // Meeting suggestions (update 0016): only while the day can be edited. A missing table (update not
@@ -323,6 +325,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
               entry={toForm(editingEntry)}
               others={entries.filter((entry) => entry.id !== editingEntry.id)}
               cancelHref={selfPath}
+              jira={jiraOn}
             />
           </div>
         )}
@@ -381,7 +384,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
               {projects.length === 0 ? (
                 <Notice kind="warn" title="You are not assigned to any active project">Ask a project manager to add you to their project team. Only projects you are assigned to can be used in your timesheet.</Notice>
               ) : (
-                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} others={entries} />
+                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} others={entries} jira={jiraOn} />
               )}
             </details>
           </div>
