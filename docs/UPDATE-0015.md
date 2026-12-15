@@ -35,8 +35,6 @@ formula. Files are built on request and not stored.
 
 | File | Who | Contents | Limits |
 |---|---|---|---|
-| My timesheet | Anyone who tracks time | Every own entry: project, task, times, break, hours, day status, decider, comment | ≤ 1 year per file |
-| My leave | Anyone with personal leave | Own requests in a year | — |
 | Approval history | Manager, CEO (own scope); HR, CHRO (organisation) | Same filters as the page | 5,000 rows |
 | Payroll summary | HR, CHRO | Per person: scheduled, approved, awaiting-approval hours; approved leave days by type; working days not submitted | ≤ 3 months; **audited** |
 | Leave balances | HR, CHRO | Allowance, used, pending, remaining per person and type | **audited** |
