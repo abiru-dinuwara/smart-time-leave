@@ -5,7 +5,8 @@ import { requirePersonalWorkflow } from '@/lib/auth'
 import { back, friendly } from '@/lib/flash'
 import { isIsoDate } from '@/lib/dates'
 import type { DailyTimesheet } from '@/lib/types'
-import { field, hasErrors, readTimeEntry, validateTimeEntry, type FormState } from '@/lib/validation'
+import { DESCRIPTION_MAX, TASK_MAX, field, hasErrors, initialFormState, readTimeEntry, validateTimeEntry, type FormState } from '@/lib/validation'
+import { cleanCalendarUrl } from '@/lib/calendar/url'
 
 type Db = Awaited<ReturnType<typeof requirePersonalWorkflow>>['supabase']
 
@@ -48,6 +49,16 @@ const failed = (prev: FormState, values: Record<string, string>, message: string
  * all of this again (migration 0003).
  */
 export async function saveEntry(prev: FormState, formData: FormData): Promise<FormState> {
+  const r = await saveEntryCore(prev, formData)
+  if ('path' in r) back(r.path, 'ok', field(formData, 'id') ? 'Entry updated.' : 'Entry added.')
+  return r
+}
+
+/**
+ * The checks and the save behind saveEntry, without the redirect, so several entries can be
+ * added in one go (meeting suggestions). Returns {path} when saved, or the form state with the errors.
+ */
+async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormState | { path: string }> {
   const { supabase, profile, today } = await requirePersonalWorkflow()
   const input = readTimeEntry(formData)
   const values: Record<string, string> = { ...input }
@@ -136,7 +147,7 @@ export async function saveEntry(prev: FormState, formData: FormData): Promise<Fo
     if (error) return saveFailed(prev, values, error.message)
   }
   revalidatePath('/', 'layout')
-  back(await pathFor(supabase, profile.id, workDate, today), 'ok', id ? 'Entry updated.' : 'Entry added.')
+  return { path: await pathFor(supabase, profile.id, workDate, today) }
 }
 
 export async function deleteEntry(formData: FormData) {
@@ -166,4 +177,68 @@ export async function submitDay(formData: FormData) {
   revalidatePath('/', 'layout')
   // after submitting, a corrected day is no longer "changes": show it in the date view
   back(await pathFor(supabase, profile.id, date, today), 'ok', `Timesheet submitted (${data} entr${data === 1 ? 'y' : 'ies'}). Your approver has been notified. You can still edit it for 30 minutes.`)
+}
+
+// ---------------------------------------------------------------------------
+// Meeting suggestions (update 0016)
+// ---------------------------------------------------------------------------
+
+/** Only these return paths are accepted from the browser. */
+const RETURN_RE = /^\/timesheet(\?(date|correct)=\d{4}-\d{2}-\d{2})?$/
+const returnPath = (f: FormData) => {
+  const p = field(f, 'return_path')
+  return RETURN_RE.test(p) ? p : '/timesheet'
+}
+
+/** Save the private calendar address of the signed-in person (one per person). */
+export async function saveCalendarLink(formData: FormData) {
+  const { supabase, profile } = await requirePersonalWorkflow()
+  const path = returnPath(formData)
+  const checked = cleanCalendarUrl(field(formData, 'ics_url'))
+  if (!checked.ok) back(path, 'error', checked.error)
+  const { error } = await supabase.from('calendar_links').upsert({ user_id: profile.id, ics_url: (checked as { url: string }).url, updated_at: new Date().toISOString() })
+  if (error) back(path, 'error', error.message)
+  back(path, 'ok', 'Calendar connected. Click "Load my meetings" to see today\'s meetings.')
+}
+
+export async function removeCalendarLink(formData: FormData) {
+  const { supabase, profile } = await requirePersonalWorkflow()
+  const path = returnPath(formData)
+  const { error } = await supabase.from('calendar_links').delete().eq('user_id', profile.id)
+  if (error) back(path, 'error', error.message)
+  back(path, 'ok', 'Your calendar address was removed.')
+}
+
+/**
+ * Add the ticked meetings as ordinary time entries. Every entry goes through exactly the same
+ * checks as an entry typed by hand (project access, overlaps, editing window, project dates).
+ * Nothing is submitted: the person still reviews the day and submits it as usual.
+ */
+export async function addMeetings(formData: FormData) {
+  const { today } = await requirePersonalWorkflow()
+  const path = returnPath(formData)
+  const date = field(formData, 'date')
+  if (!isIsoDate(date)) back(path, 'error', 'Invalid date.')
+  const count = Math.min(Number(field(formData, 'count')) || 0, 60)
+  let added = 0
+  const skipped: string[] = []
+  for (let i = 0; i < count; i++) {
+    if (field(formData, `m${i}_on`) !== 'on') continue
+    const title = field(formData, `m${i}_title`) || 'Meeting'
+    const fd = new FormData()
+    fd.set('project_id', field(formData, `m${i}_project`))
+    fd.set('task', title.slice(0, TASK_MAX))
+    fd.set('description', `Meeting: ${title}`.slice(0, DESCRIPTION_MAX))
+    fd.set('start_time', field(formData, `m${i}_start`))
+    fd.set('end_time', field(formData, `m${i}_end`))
+    fd.set('break_min', '0')
+    if (date !== today) fd.set('sheet_date', date)
+    const r = await saveEntryCore(initialFormState, fd)
+    if ('path' in r) added++
+    else skipped.push(`${title} (${r.errors.project_id ?? r.errors.start_time ?? r.errors.end_time ?? r.errors.task ?? r.message ?? 'not saved'})`)
+  }
+  if (added === 0 && skipped.length === 0) back(path, 'error', 'Tick at least one meeting to add.')
+  revalidatePath('/', 'layout')
+  const msg = `${added} meeting${added === 1 ? '' : 's'} added to your timesheet.${skipped.length ? ` Not added: ${skipped.join('; ')}` : ''}`
+  back(path, skipped.length && !added ? 'error' : 'ok', msg)
 }

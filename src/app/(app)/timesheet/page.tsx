@@ -8,6 +8,9 @@ import SubmitButton from '@/components/SubmitButton'
 import { addDays, entryMinutes, fmtDate, fmtDateLong, fmtDateTime, fmtMinutes, fmtStamp, fmtTime, hhmm, isIsoDate, n1 } from '@/lib/dates'
 import { ENTRY_STATUS_LABEL, roleLabel, TIMESHEET_EDIT_WINDOW_MIN, type StoredRole, type DailyTimesheet, type Profile, type Project, type TimeEntry } from '@/lib/types'
 import { deleteEntry, submitDay } from './actions'
+import MeetingsPanel from './MeetingsPanel'
+import { downloadCalendar } from '@/lib/calendar/fetch'
+import { meetingsOn, type Meeting } from '@/lib/calendar/ics'
 import Countdown from './Countdown'
 import EntryForm from './EntryForm'
 import TimesheetHistory from './TimesheetHistory'
@@ -135,6 +138,35 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     outside_dates_note: e.outside_dates_note ?? '',
   })
   const dateLabel = fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+
+  // Meeting suggestions (update 0016): only while the day can be edited. A missing table (update not
+  // applied yet) simply hides the panel; the calendar is only read when the person asks for it.
+  let meetingsPanel: React.ReactNode = null
+  if (editable && !editId && projects.length > 0) {
+    const { data: link, error: linkErr } = await supabase.from('calendar_links').select('ics_url').eq('user_id', profile.id).maybeSingle()
+    if (!linkErr) {
+      let meetings: Meeting[] | undefined
+      let meetingsError: string | undefined
+      if (link && one(sp.meetings) === '1') {
+        const res = await downloadCalendar((link as { ics_url: string }).ics_url)
+        if (res.ok) meetings = meetingsOn(res.text, date, org.timezone)
+        else meetingsError = res.error
+      }
+      meetingsPanel = (
+        <MeetingsPanel
+          connected={!!link}
+          meetings={meetings}
+          error={meetingsError}
+          loadHref={`${selfPath}${selfPath.includes('?') ? '&' : '?'}meetings=1`}
+          projects={projects}
+          date={date}
+          dateLabel={dateLabel}
+          returnPath={selfPath}
+          existing={entries}
+        />
+      )
+    }
+  }
   const editingEntry = editable ? entries.find((entry) => entry.id === editId) : undefined
 
   return (
@@ -355,6 +387,8 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           </div>
         )}
       </section>
+
+      {meetingsPanel}
 
       <section className="card work-summary" aria-labelledby="submission-heading">
         <div className="row between">
