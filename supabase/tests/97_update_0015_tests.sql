@@ -18,27 +18,27 @@ end $guard$;
 truncate test.results;
 select test.logout();
 create or replace function test.h(p text) returns uuid language sql immutable as $$
-  select ('0e000000-0000-0000-0000-0000000000' || p)::uuid
+  select ('0f000000-0000-0000-0000-0000000000' || p)::uuid
 $$;
 grant execute on function test.h(text) to authenticated;
 
-create temp table u14_org as select allowed_email_domain, work_days from public.org_settings where id;
+create temp table u15_org as select allowed_email_domain, work_days from public.org_settings where id;
 update public.org_settings set allowed_email_domain = null, work_days = '{1,2,3,4,5,6,7}' where id;
-create temp table u14_hol as select * from public.holidays where holiday_date between public.org_today() - 1 and public.org_today() + 30;
+create temp table u15_hol as select * from public.holidays where holiday_date between public.org_today() - 1 and public.org_today() + 30;
 delete from public.holidays where holiday_date between public.org_today() - 1 and public.org_today() + 30;
 
 insert into auth.users(id, email, raw_user_meta_data) values
- (test.h('f1'), 'ceo@u14.test',   '{"full_name":"U14 CEO"}'),
- (test.h('c1'), 'chro@u14.test',  '{"full_name":"U14 CHRO"}'),
- (test.h('a1'), 'hr@u14.test',    '{"full_name":"U14 HR"}'),
- (test.h('b1'), 'mgr@u14.test',   '{"full_name":"U14 Manager"}'),
- (test.h('b2'), 'mgr2@u14.test',  '{"full_name":"U14 Manager Two"}'),
- (test.h('d1'), 'pm@u14.test',    '{"full_name":"U14 PM"}'),
- (test.h('d2'), 'pm2@u14.test',   '{"full_name":"U14 PM Two"}'),
- (test.h('e1'), 'emp1@u14.test',  '{"full_name":"U14 Employee One"}'),
- (test.h('e2'), 'emp2@u14.test',  '{"full_name":"U14 Employee Two"}'),
- (test.h('e3'), 'emp3@u14.test',  '{"full_name":"U14 Employee No Approver"}'),
- (test.h('9a'), 'admin@u14.test', '{"full_name":"U14 Admin"}');
+ (test.h('f1'), 'ceo@u15.test',   '{"full_name":"U15 CEO"}'),
+ (test.h('c1'), 'chro@u15.test',  '{"full_name":"U15 CHRO"}'),
+ (test.h('a1'), 'hr@u15.test',    '{"full_name":"U15 HR"}'),
+ (test.h('b1'), 'mgr@u15.test',   '{"full_name":"U15 Manager"}'),
+ (test.h('b2'), 'mgr2@u15.test',  '{"full_name":"U15 Manager Two"}'),
+ (test.h('d1'), 'pm@u15.test',    '{"full_name":"U15 PM"}'),
+ (test.h('d2'), 'pm2@u15.test',   '{"full_name":"U15 PM Two"}'),
+ (test.h('e1'), 'emp1@u15.test',  '{"full_name":"U15 Employee One"}'),
+ (test.h('e2'), 'emp2@u15.test',  '{"full_name":"U15 Employee Two"}'),
+ (test.h('e3'), 'emp3@u15.test',  '{"full_name":"U15 Employee No Approver"}'),
+ (test.h('9a'), 'admin@u15.test', '{"full_name":"U15 Admin"}');
 select test.noerr('Setup: hierarchy for 0015',
   $$select public.operator_set_role(test.h('f1'), 'ceo', null),
            public.operator_set_role(test.h('c1'), 'chro', test.h('f1')),
@@ -53,19 +53,19 @@ select test.noerr('Setup: hierarchy for 0015',
            public.operator_set_role(test.h('9a'), 'admin', null)$$);
 update public.profiles set tracks_time = true where id in (test.h('e1'), test.h('e2'), test.h('e3'), test.h('d1'));
 update public.profiles set tracks_time = false where id = test.h('a1');
-update public.profiles set department = 'U14 Eng' where id in (test.h('e1'), test.h('e2'), test.h('d1'));
+update public.profiles set department = 'U15 Eng' where id in (test.h('e1'), test.h('e2'), test.h('d1'));
 
-insert into public.projects(code, name, pm_id, planned_hours) values ('U14A', 'U14 Alpha', test.h('d1'), 100), ('U14B', 'U14 Beta', test.h('d2'), 50);
+insert into public.projects(code, name, pm_id, planned_hours) values ('U15A', 'U15 Alpha', test.h('d1'), 100), ('U15B', 'U15 Beta', test.h('d2'), 50);
 insert into public.project_members(project_id, employee_id)
-  select id, test.h('e1') from public.projects where code = 'U14A';
+  select id, test.h('e1') from public.projects where code = 'U15A';
 insert into public.project_members(project_id, employee_id)
-  select id, test.h('e2') from public.projects where code = 'U14B';
+  select id, test.h('e2') from public.projects where code = 'U15B';
 
 -- e1 logs one hour today and submits; the Manager approves it.
 select test.login(test.h('e1')); set role authenticated;
-select test.noerr('Setup: e1 logs one hour on U14A today',
+select test.noerr('Setup: e1 logs one hour on U15A today',
   $$insert into public.time_entries(user_id, work_date, project_id, task, description, start_time, end_time, break_min)
-    values (auth.uid(), public.org_today(), (select id from public.projects where code = 'U14A'), 'Build', 'Feature work', '09:00', '10:00', 0)$$);
+    values (auth.uid(), public.org_today(), (select id from public.projects where code = 'U15A'), 'Build', 'Feature work', '09:00', '10:00', 0)$$);
 select test.noerr('Setup: e1 submits today', $$select public.submit_timesheet_day(public.org_today())$$);
 -- e1: two days of annual leave in 10 days' time
 insert into public.leave_requests(user_id, type, start_date, end_date, reason, status)
@@ -90,12 +90,12 @@ reset role; select test.logout();
 -- ---------------------------------------------------------------------
 -- 1. Capacity forecast
 -- ---------------------------------------------------------------------
-create temp table u14_cap (who text, user_id uuid, working int, leave int, pending int, available int);
-grant all on u14_cap to authenticated;
+create temp table u15_cap (who text, user_id uuid, working int, leave int, pending int, available int);
+grant all on u15_cap to authenticated;
 
 select test.login(test.h('b1')); set role authenticated;
 select test.noerr('CAP Manager: team forecast for the next 3 weeks',
-  $$insert into u14_cap select 'b1', user_id, sum(working_minutes), sum(leave_minutes), sum(pending_minutes), sum(available_minutes)
+  $$insert into u15_cap select 'b1', user_id, sum(working_minutes), sum(leave_minutes), sum(pending_minutes), sum(available_minutes)
     from public.capacity_forecast(public.org_today() + 8, public.org_today() + 14, 'team') group by user_id$$);
 select test.err('CAP Manager: organisation scope is refused',
   $$select * from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'org')$$, 'Not allowed');
@@ -104,12 +104,12 @@ select test.err('CAP Ranges longer than 13 weeks are refused',
 reset role; select test.logout();
 
 select test.ok('CAP Manager sees exactly the four people assigned to them',
-  (select count(*) = 4 and bool_and(user_id in (test.h('d1'), test.h('d2'), test.h('e1'), test.h('e2'))) from u14_cap where who = 'b1'));
+  (select count(*) = 4 and bool_and(user_id in (test.h('d1'), test.h('d2'), test.h('e1'), test.h('e2'))) from u15_cap where who = 'b1'));
 select test.ok('CAP Approved leave (2 days x 480 min) is taken off e1''s availability',
-  (select working = 7 * 480 and leave = 960 and available = 5 * 480 and pending = 0 from u14_cap where who = 'b1' and user_id = test.h('e1')),
-  (select format('%s', row(working, leave, pending, available)) from u14_cap where who = 'b1' and user_id = test.h('e1')));
+  (select working = 7 * 480 and leave = 960 and available = 5 * 480 and pending = 0 from u15_cap where who = 'b1' and user_id = test.h('e1')),
+  (select format('%s', row(working, leave, pending, available)) from u15_cap where who = 'b1' and user_id = test.h('e1')));
 select test.ok('CAP Pending leave is shown separately and not taken off availability',
-  (select pending = 480 and available = 7 * 480 and leave = 0 from u14_cap where who = 'b1' and user_id = test.h('e2')));
+  (select pending = 480 and available = 7 * 480 and leave = 0 from u15_cap where who = 'b1' and user_id = test.h('e2')));
 
 select test.login(test.h('b2')); set role authenticated;
 select test.ok('CAP A Manager with nobody assigned gets an empty forecast, not an error',
@@ -119,19 +119,19 @@ reset role; select test.logout();
 select test.login(test.h('e1')); set role authenticated;
 select test.err('CAP Employee: team scope is refused', $$select * from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'team')$$, 'Not allowed');
 select test.err('CAP Employee: project scope is refused',
-  $$select * from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'project', (select id from public.projects where code = 'U14A'))$$, 'Not allowed');
+  $$select * from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'project', (select id from public.projects where code = 'U15A'))$$, 'Not allowed');
 reset role; select test.logout();
 
 select test.login(test.h('d1')); set role authenticated;
 select test.ok('CAP PM: own project forecast lists the team and the PM',
-  (select count(distinct user_id) = 2 from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'project', (select id from public.projects where code = 'U14A'))));
+  (select count(distinct user_id) = 2 from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'project', (select id from public.projects where code = 'U15A'))));
 select test.err('CAP PM: another PM''s project is refused',
-  $$select * from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'project', (select id from public.projects where code = 'U14B'))$$, 'Not allowed');
+  $$select * from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'project', (select id from public.projects where code = 'U15B'))$$, 'Not allowed');
 reset role; select test.logout();
 
 select test.login(test.h('a1')); set role authenticated;
-select test.ok('CAP HR: organisation forecast includes the U14 workforce but never the CEO or admin',
-  (select count(distinct user_id) filter (where user_id::text like '0e000000%') = 9
+select test.ok('CAP HR: organisation forecast includes the U15 workforce but never the CEO or admin',
+  (select count(distinct user_id) filter (where user_id::text like '0f000000%') = 9
       and not bool_or(user_id in (test.h('f1'), test.h('9a')))
      from public.capacity_forecast(public.org_today(), public.org_today() + 7, 'org')));
 reset role; select test.logout();
@@ -150,7 +150,7 @@ select test.err('EXP Payroll ranges over 3 months are refused',
 select test.ok('EXP HR leave balances: five leave types for e1',
   (select count(*) = 5 from public.leave_balances_export(extract(year from public.org_today() + 10)::int) where user_id = test.h('e1')));
 select test.ok('EXP HR project effort: sees every project',
-  (select count(distinct code) >= 1 and bool_or(code = 'U14A') from public.project_effort_export(public.org_today() - 1, public.org_today())));
+  (select count(distinct code) >= 1 and bool_or(code = 'U15A') from public.project_effort_export(public.org_today() - 1, public.org_today())));
 reset role; select test.logout();
 select test.ok('EXP Payroll exports are audited with the actor',
   exists (select 1 from public.audit_logs where action = 'Payroll export' and actor_id = test.h('a1')));
@@ -169,14 +169,14 @@ reset role; select test.logout();
 select test.login(test.h('f1')); set role authenticated;
 select test.err('SEC CEO cannot export payroll', $$select * from public.payroll_export(public.org_today(), public.org_today())$$, 'Only HR or the CHRO');
 select test.ok('EXP CEO sees project effort read-only',
-  exists (select 1 from public.project_effort_export(public.org_today(), public.org_today()) where code = 'U14A'));
+  exists (select 1 from public.project_effort_export(public.org_today(), public.org_today()) where code = 'U15A'));
 reset role; select test.logout();
 
 select test.login(test.h('d1')); set role authenticated;
 select test.ok('EXP PM sees effort on their own project (60 approved minutes from e1)',
-  (select approved_minutes = 60 from public.project_effort_export(public.org_today(), public.org_today()) where code = 'U14A' and employee_id = test.h('e1')));
+  (select approved_minutes = 60 from public.project_effort_export(public.org_today(), public.org_today()) where code = 'U15A' and employee_id = test.h('e1')));
 select test.ok('EXP PM does not see other PMs'' projects',
-  not exists (select 1 from public.project_effort_export(public.org_today() - 400, public.org_today()) where code <> 'U14A' and code like 'U14%'));
+  not exists (select 1 from public.project_effort_export(public.org_today() - 400, public.org_today()) where code <> 'U15A' and code like 'U15%'));
 reset role; select test.logout();
 select test.login(test.h('e1')); set role authenticated;
 select test.err('SEC Employee cannot export project effort', $$select * from public.project_effort_export(public.org_today(), public.org_today())$$, 'Not allowed');
@@ -245,8 +245,8 @@ select test.ok('REM settings change is audited', exists (select 1 from public.au
 -- restore org settings and holidays for any later suite
 update public.org_settings o set allowed_email_domain = u.allowed_email_domain, work_days = u.work_days,
        reminders_enabled = false, reminder_hour = 17, reminder_slack = false, approval_reminder_hours = 24
-  from u14_org u where o.id;
-insert into public.holidays select * from u14_hol on conflict do nothing;
+  from u15_org u where o.id;
+insert into public.holidays select * from u15_hol on conflict do nothing;
 
 \o
 \echo ===== UPDATE 0015 RESULTS =====
