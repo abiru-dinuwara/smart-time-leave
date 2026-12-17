@@ -1,15 +1,13 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getSupabaseConfig } from './config'
+import { isPublicPath } from './public-paths'
 
 /** Keeps the login session fresh and sends visitors who are not logged in to /login. */
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname
-  if (path === '/login' || path === '/auth/signout') return NextResponse.next({ request })
-  // Scheduled jobs (update 0015) have no user session; the route checks CRON_SECRET itself.
-  if (path.startsWith('/api/cron/')) return NextResponse.next({ request })
-  // Private calendar feeds (update 0017) are read by calendar apps with no session; the secret token is the key.
-  if (path.startsWith('/feeds/')) return NextResponse.next({ request })
+  // Login, sign-out, the public privacy page, cron jobs and private feeds need no session (see public-paths.ts).
+  if (isPublicPath(path)) return NextResponse.next({ request })
 
   function login(reason?: string) {
     const url = request.nextUrl.clone()

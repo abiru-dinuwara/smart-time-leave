@@ -698,3 +698,13 @@ label.check input { margin: 2px 0 0; flex: none; inline-size: 16px; block-size: 
   .sug-list { padding: var(--space-3); }
   .sug-actions .btn { flex: 1 1 auto; }
 }
+
+/* Public legal pages (privacy policy, update 0019) */
+.legal { max-width: 760px; margin: 0 auto; padding: var(--space-8) var(--space-4); line-height: 1.6; }
+.legal h1 { font-size: 28px; letter-spacing: -.02em; margin-bottom: var(--space-1); }
+.legal h2 { font-size: 18px; margin: var(--space-6) 0 var(--space-2); }
+.legal p, .legal ul { margin: var(--space-2) 0; }
+.legal ul { padding-left: var(--space-6); }
+.legal li { margin: var(--space-1) 0; }
+.legal a { text-decoration: underline; }
+.legal-back { margin-top: var(--space-8); }
