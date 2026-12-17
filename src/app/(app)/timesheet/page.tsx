@@ -9,6 +9,7 @@ import { addDays, entryMinutes, fmtDate, fmtDateLong, fmtDateTime, fmtMinutes, f
 import { ENTRY_STATUS_LABEL, roleLabel, TIMESHEET_EDIT_WINDOW_MIN, type StoredRole, type DailyTimesheet, type Profile, type Project, type TimeEntry } from '@/lib/types'
 import { deleteEntry, submitDay } from './actions'
 import MeetingsPanel from './MeetingsPanel'
+import SuggestionsPanel from './SuggestionsPanel'
 import { jiraConfig } from '@/lib/jira'
 import { downloadCalendar } from '@/lib/calendar/fetch'
 import { meetingsOn, type Meeting } from '@/lib/calendar/ics'
@@ -390,6 +391,10 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           </div>
         )}
       </section>
+
+      {!editId && (
+        <SuggestionsPanel ctx={ctx} date={date} selfPath={selfPath} editable={editable} projects={projects} entries={entries.map((e) => ({ start_time: e.start_time, end_time: e.end_time }))} />
+      )}
 
       {meetingsPanel}
 

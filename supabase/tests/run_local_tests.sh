@@ -23,6 +23,7 @@ fresh10_db="${test_db}_fresh10"
 fresh11_db="${test_db}_fresh11"
 fresh12_db="${test_db}_fresh12"
 fresh18_db="${test_db}_fresh18"
+fresh19_db="${test_db}_fresh19"
 cleanup() {
   "${P[@]}" -d postgres -c "drop database if exists $test_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh_db" || true
@@ -30,6 +31,7 @@ cleanup() {
   "${P[@]}" -d postgres -c "drop database if exists $fresh11_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh12_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh18_db" || true
+  "${P[@]}" -d postgres -c "drop database if exists $fresh19_db" || true
 }
 trap cleanup EXIT
 D=("${P[@]}" -d "$test_db")
@@ -219,13 +221,43 @@ echo "OK: a second run of 0018 stops and changes nothing."
 [[ "$("${D[@]}" -tA -c "select count(*) from pg_policy where polrelid = 'public.project_milestones'::regclass")" == "4" ]] || { echo "FAIL: milestone policies missing after re-apply." >&2; exit 1; }
 echo "OK: 0018 rollback and re-apply round trip keeps milestones."
 
+# ---- UPDATE 0019 ------------------------------------------------------------
+# Google Calendar connections and timesheet suggestions; applied on top of the populated
+# 0018 database; a second run must stop; two-session concurrency checks; the rollback deletes
+# credentials but keeps the suggestion records, and re-applying brings them back.
+"${D[@]}" -f "$M/0019_google_calendar_timesheet_suggestions.sql"
+errf=$(mktemp)
+if "${D[@]}" -f "$M/0019_google_calendar_timesheet_suggestions.sql" >/dev/null 2>"$errf"; then
+  echo "FAIL: 0019 ran twice." >&2; exit 1
+fi
+grep -q "UPDATE 0019 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+echo "OK: a second run of 0019 stops and changes nothing."
+"${D[@]}" -f 101_update_0019_tests.sql
+PSQL_DB="$test_db" bash 101_concurrency_0019.sh
+# a dismissed suggestion and a stored credential exist before the rollback
+"${D[@]}" -c "insert into public.timesheet_suggestions(user_id, provider, source_calendar_id, external_event_id, event_title, work_date, start_time, end_time, suggested_duration_minutes, status) select id, 'google_calendar', 'keep@x.test', 'keep-me', 'Keep me', current_date, '09:00', '09:30', 30, 'dismissed' from public.profiles order by created_at limit 1"
+"${D[@]}" -f ../rollback/0019_rollback.sql
+[[ -z "$("${D[@]}" -tA -c "select 1 where to_regclass('public.calendar_connections') is not null or to_regclass('public.calendar_connection_secrets') is not null or to_regclass('public.calendar_oauth_transactions') is not null or to_regclass('public.timesheet_suggestions') is not null or to_regprocedure('public.sync_timesheet_suggestions(uuid,text,text,date,jsonb)') is not null")" ]] || { echo "FAIL: rollback left 0019 in place." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from public.timesheet_suggestions_0019_saved where external_event_id = 'keep-me' and status = 'dismissed'")" == "1" ]] || { echo "FAIL: rollback did not keep the suggestion records." >&2; exit 1; }
+errf=$(mktemp)
+if "${D[@]}" -f ../rollback/0019_rollback.sql >/dev/null 2>"$errf"; then echo "FAIL: 0019 rollback ran twice." >&2; exit 1; fi
+grep -q "0019 ROLLBACK STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+"${D[@]}" -f "$M/0019_google_calendar_timesheet_suggestions.sql"
+[[ "$("${D[@]}" -tA -c "select count(*) from public.timesheet_suggestions where external_event_id = 'keep-me' and status = 'dismissed'")" == "1" ]] || { echo "FAIL: re-applying 0019 lost the suggestion records." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from public.calendar_connections")" == "0" ]] || { echo "FAIL: rollback should have removed every stored connection." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from pg_class where oid in ('public.calendar_connections'::regclass, 'public.calendar_connection_secrets'::regclass, 'public.calendar_oauth_transactions'::regclass, 'public.timesheet_suggestions'::regclass) and relrowsecurity")" == "4" ]] || { echo "FAIL: row level security missing after re-apply." >&2; exit 1; }
+"${D[@]}" -c "delete from public.timesheet_suggestions where external_event_id = 'keep-me'"
+echo "OK: 0019 rollback deletes credentials, keeps suggestion records; re-apply restores them."
+
 
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -236,7 +268,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -247,7 +279,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -269,7 +301,7 @@ rm -f "$errf"
 J=("${P[@]}" -d "$fresh12_db")
 "${J[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0018_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
+  case "$(basename "$m")" in 0018_*|0019_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
   "${J[@]}" -f "$m"
 done
 "${J[@]}" -f 30_test_helpers.sql
@@ -311,4 +343,14 @@ for m in "$M"/0*.sql; do "${K[@]}" -f "$m"; done
 "${K[@]}" -f 30_test_helpers.sql
 "${K[@]}" -f 100_update_0018_tests.sql
 echo "OK: 0018 on a fresh install of every migration."
+
+# ---- FRESH INSTALL through 0019 (every migration file) -----------------------
+"${P[@]}" -d postgres -c "create database $fresh19_db"
+L=("${P[@]}" -d "$fresh19_db")
+"${L[@]}" -f 00_supabase_stub.sql
+for m in "$M"/0*.sql; do "${L[@]}" -f "$m"; done
+"${L[@]}" -f 30_test_helpers.sql
+"${L[@]}" -f 101_update_0019_tests.sql
+PSQL_DB="$fresh19_db" bash 101_concurrency_0019.sh
+echo "OK: 0019 on a fresh install of every migration."
 echo "ALL DATABASE SUITES PASSED"

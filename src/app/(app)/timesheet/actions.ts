@@ -7,6 +7,11 @@ import { isIsoDate } from '@/lib/dates'
 import type { DailyTimesheet } from '@/lib/types'
 import { DESCRIPTION_MAX, TASK_MAX, field, hasErrors, initialFormState, readTimeEntry, validateTimeEntry, type FormState } from '@/lib/validation'
 import { cleanCalendarUrl } from '@/lib/calendar/url'
+import { googleDeps } from '@/lib/integrations/google/runtime'
+import { explainError, syncDay } from '@/lib/integrations/google/service'
+import { friendlyGoogleError } from '@/lib/integrations/google/errors'
+import type { ProjectRef } from '@/lib/suggestions/engine'
+import { syncSummary } from '@/lib/suggestions/summary'
 
 type Db = Awaited<ReturnType<typeof requirePersonalWorkflow>>['supabase']
 
@@ -26,6 +31,8 @@ const OUTSIDE_NOTE_MAX = 300
 
 /** The database's own project-date check (0013) may refuse a save the page did not catch. */
 function saveFailed(prev: FormState, values: Record<string, string>, message: string): FormState {
+  const tagged = message.match(/SUGGESTION_[A-Z_]+:\s*([\s\S]*)$/)
+  if (tagged) return failed(prev, values, tagged[1])
   if (message.includes('OUTSIDE_PROJECT_DATES:')) {
     return failed(prev, values, `Warning: ${message.replace(/^.*OUTSIDE_PROJECT_DATES:\s*/, '')}`, {
       outside_dates_note: `Explain why this work is outside the planned project dates (at least ${OUTSIDE_NOTE_MIN} characters).`,
@@ -66,6 +73,9 @@ async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormS
 
   const id = field(formData, 'id')
   const sheetDate = field(formData, 'sheet_date')
+  // A calendar suggestion (update 0019) becomes an ordinary draft entry through the same checks below; only the
+  // final write differs: the database creates the entry and marks the suggestion accepted in ONE transaction.
+  const suggestionId = id ? '' : field(formData, 'suggestion_id')
   let workDate = today
 
   if (id) {
@@ -142,6 +152,12 @@ async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormS
     const { data, error } = await supabase.from('time_entries').update(row).eq('id', id).eq('user_id', profile.id).select('id')
     if (error) return saveFailed(prev, values, error.message)
     if (!data?.length) return failed(prev, values, 'This entry can no longer be edited.')
+  } else if (suggestionId) {
+    const { error } = await supabase.rpc('accept_timesheet_suggestion', {
+      p_id: suggestionId, p_project: row.project_id, p_task: row.task, p_description: row.description,
+      p_start: row.start_time, p_end: row.end_time, p_break: row.break_min, p_outside_note: outside ? outsideNote : null,
+    })
+    if (error) return saveFailed(prev, values, error.message)
   } else {
     const { error } = await supabase.from('time_entries').insert({ ...row, user_id: profile.id, work_date: workDate })
     if (error) return saveFailed(prev, values, error.message)
@@ -241,4 +257,82 @@ export async function addMeetings(formData: FormData) {
   revalidatePath('/', 'layout')
   const msg = `${added} meeting${added === 1 ? '' : 's'} added to your timesheet.${skipped.length ? ` Not added: ${skipped.join('; ')}` : ''}`
   back(path, skipped.length && !added ? 'error' : 'ok', msg)
+}
+
+// ---------------------------------------------------------------------------
+// Google Calendar suggestions (update 0019)
+// ---------------------------------------------------------------------------
+
+/**
+ * Read the person's finished meetings for the day they are looking at and store them as suggestions.
+ * Nothing is added to the timesheet. The date, time zone and projects come from the server, never the browser.
+ */
+export async function getSuggestions(formData: FormData) {
+  const { supabase, profile, org, today } = await requirePersonalWorkflow()
+  const path = returnPath(formData)
+  const date = field(formData, 'date') || today
+  if (!isIsoDate(date) || date > today) back(path, 'error', 'Suggestions can only be loaded for today or an earlier day.')
+  if (!profile.tracks_time) back(path, 'error', 'Time tracking is not switched on for your account.')
+  const { data: editable } = await supabase.rpc('timesheet_day_editable', { p_user: profile.id, p_date: date })
+  if (!editable) back(path, 'error', 'This day can no longer be edited, so suggestions cannot be added to it.')
+
+  const d = googleDeps()
+  if (!d.ok) back(path, 'error', friendlyGoogleError('config'))
+  const { data: projects } = await supabase.rpc('my_loggable_projects')
+  let result
+  try {
+    result = await syncDay((d as Extract<typeof d, { ok: true }>).deps, { userId: profile.id, date, timeZone: org.timezone, projects: (projects ?? []) as ProjectRef[] })
+  } catch (e) {
+    const x = explainError(e)
+    back(path, 'error', x.text)
+  }
+  revalidatePath('/', 'layout')
+  back(path, 'ok', syncSummary(result, date === today))
+}
+
+/**
+ * Accept a suggestion (as it is, or after the person edited it) as a normal DRAFT entry. Never submitted.
+ * "accept" uses the stored suggestion for everything except the project when one has to be chosen;
+ * "edit" uses what the person typed. Both go through saveEntryCore, i.e. exactly the manual-entry checks.
+ */
+export async function acceptSuggestion(prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, profile } = await requirePersonalWorkflow()
+  const sid = field(formData, 'suggestion_id')
+  const mode = field(formData, 'mode') === 'edit' ? 'edit' : 'accept'
+  const input = readTimeEntry(formData)
+  const values: Record<string, string> = { ...input, outside_dates_note: field(formData, 'outside_dates_note') }
+  if (!/^[0-9a-f-]{36}$/i.test(sid)) return failed(prev, values, 'This suggestion no longer exists.')
+  const { data } = await supabase.from('timesheet_suggestions')
+    .select('id, status, work_date, task, description, start_time, end_time, suggested_project_id')
+    .eq('id', sid).eq('user_id', profile.id).maybeSingle()
+  const s = data as { id: string; status: string; work_date: string; task: string; description: string; start_time: string; end_time: string; suggested_project_id: string | null } | null
+  if (!s) return failed(prev, values, 'This suggestion no longer exists.')
+  if (s.status === 'accepted') return failed(prev, values, 'This suggestion was already accepted. Nothing was added again.')
+  if (s.status !== 'pending') return failed(prev, values, 'This meeting is no longer in your calendar for this day, or was dismissed.')
+
+  const fd = new FormData()
+  fd.set('suggestion_id', s.id)
+  fd.set('sheet_date', s.work_date)
+  fd.set('project_id', mode === 'edit' ? input.project_id : (s.suggested_project_id ?? input.project_id))
+  fd.set('task', mode === 'edit' ? input.task : s.task)
+  fd.set('description', mode === 'edit' ? input.description : s.description)
+  fd.set('start_time', mode === 'edit' ? input.start_time : s.start_time.slice(0, 5))
+  fd.set('end_time', mode === 'edit' ? input.end_time : s.end_time.slice(0, 5))
+  fd.set('break_min', mode === 'edit' ? input.break_min : '0')
+  fd.set('outside_dates_note', field(formData, 'outside_dates_note'))
+  const r = await saveEntryCore(prev, fd)
+  if ('path' in r) back(r.path, 'ok', 'Added to your draft timesheet. It is not submitted: review it, then submit the day as usual.')
+  return r
+}
+
+/** Dismiss a suggestion: no entry is created, and it is not shown again when you sync again. */
+export async function dismissSuggestion(formData: FormData) {
+  const { supabase } = await requirePersonalWorkflow()
+  const path = returnPath(formData)
+  const sid = field(formData, 'suggestion_id')
+  if (!/^[0-9a-f-]{36}$/i.test(sid)) back(path, 'error', 'This suggestion no longer exists.')
+  const { data, error } = await supabase.rpc('dismiss_timesheet_suggestion', { p_id: sid })
+  if (error) back(path, 'error', error.message)
+  revalidatePath('/', 'layout')
+  back(path, data ? 'ok' : 'error', data ? 'Suggestion dismissed. It will not be suggested again.' : 'This suggestion was already handled.')
 }

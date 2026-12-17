@@ -673,3 +673,28 @@ label.check { display: flex; align-items: flex-start; gap: var(--space-2); min-h
 label.check input { margin: 2px 0 0; flex: none; inline-size: 16px; block-size: 16px; }
 .choice { display: flex; flex-wrap: wrap; gap: 14px; }
 .fld label.check input, label.check input { width: auto; min-height: 0; padding: 0; box-shadow: none; }
+
+/* ---- Connected accounts and calendar suggestions (update 0019) ---- */
+.conn-card { margin-top: var(--space-5); }
+.conn-mark { display: inline-flex; }
+.conn-head { margin-bottom: var(--space-3); }
+.conn-head h3 { margin: 0; font-size: 16px; }
+.conn-privacy { margin-top: var(--space-3); font-size: 13.5px; }
+.conn-privacy summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
+.conn-privacy ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); }
+.sug-list { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-6); }
+.sug-card { border: 1px solid var(--border); border-radius: var(--r); padding: var(--space-4); background: var(--surface); display: grid; gap: var(--space-3); }
+.sug-card.is-blocked { border-color: var(--warn-border, var(--border-strong)); }
+.sug-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
+.sug-title { font-weight: 600; margin: 0; }
+.sug-meta { display: flex; gap: var(--space-2) var(--space-4); flex-wrap: wrap; font-size: 13.5px; color: var(--text-2); }
+.sug-warn { margin: 0; padding-left: var(--space-5); font-size: 13px; display: grid; gap: 2px; }
+.sug-warn .blk { color: var(--err); }
+.sug-warn .wrn { color: var(--warn, #93370d); }
+.sug-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.sug-edit { border-top: 1px dashed var(--border); padding-top: var(--space-3); }
+.sug-foot { padding: 0 var(--space-6) var(--space-4); }
+@media (max-width: 640px) {
+  .sug-list { padding: var(--space-3); }
+  .sug-actions .btn { flex: 1 1 auto; }
+}
