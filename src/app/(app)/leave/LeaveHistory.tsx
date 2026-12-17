@@ -76,9 +76,12 @@ export default async function LeaveHistory({
     // picked up here as well, so the employee rarely has to press Retry at all.
     if (syncRows.some((x) => x.sync_status === 'pending')) void runLeaveCalendarSync({ userId: profile.id, limit: 10 })
   }
-  const syncFor = (leaveId: string) => {
+  // Shown on approved leave, and on anything that still has calendar days of its own (a cancelled
+  // request whose events were removed, for instance). Never on drafts, pending or rejected requests.
+  const syncFor = (leaveId: string, status: LeaveStatus) => {
     if (!syncAvailable) return null
     const rows = syncRows.filter((x) => x.leave_request_id === leaveId)
+    if (!rows.length && status !== 'approved') return null
     return leaveSyncState(rows, conn)
   }
 
@@ -161,7 +164,7 @@ export default async function LeaveHistory({
                         <Badge label={label} tone={tone} />
                         {r.status === 'approved' && r.end_date >= today && <AddToCalendar leave={r} />}
                         {(() => {
-                          const st = syncFor(r.id)
+                          const st = syncFor(r.id, r.status)
                           if (!st) return null
                           const tone = st === 'synced' || st === 'cancellation_synced' ? 'green' : st === 'failed' || st === 'reconnect' || st === 'left_behind' ? 'amber' : 'gray'
                           return (

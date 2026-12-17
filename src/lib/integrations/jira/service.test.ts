@@ -109,6 +109,7 @@ function atlassian(opts: { tokens?: { access: string; refresh: string }[]; sites
 
 function setup(m: Mock, store = new MemStore(), clock = { t: new Date('2026-12-17T12:30:00Z') }) {
   const d: Deps = { store, cfg: CFG, key: KEY, fetch: m.f, now: () => clock.t }
+  store.now = () => clock.t.getTime()   // the store follows the test clock, never the wall clock
   return { d, store, clock }
 }
 
@@ -161,12 +162,12 @@ test('connect: a callback with a missing, wrong or foreign state exchanges nothi
 })
 
 test('connect: a state works once only (replay) and expires after ten minutes', async () => {
-  const { d, store } = setup(atlassian())
+  const { d, store, clock } = setup(atlassian())
   const b = await beginConnect(d, 'u1')
   assert.equal((await completeConnect(d, { userId: 'u1', state: b.state, cookieState: b.state, code: 'C', atlassianError: null })).ok, true)
   assert.deepEqual(await completeConnect(d, { userId: 'u1', state: b.state, cookieState: b.state, code: 'C', atlassianError: null }), { ok: false, reason: 'state' })
   const b2 = await beginConnect(d, 'u1')
-  store.now = () => Date.now() + 11 * 60_000
+  store.now = () => clock.t.getTime() + 11 * 60_000
   assert.deepEqual(await completeConnect(d, { userId: 'u1', state: b2.state, cookieState: b2.state, code: 'C', atlassianError: null }), { ok: false, reason: 'state' })
 })
 
@@ -269,8 +270,7 @@ test('import: running it again creates no duplicates', async () => {
   const { d, store, clock } = setup(m)
   await connect(d, 'u1')
   await syncDay(d, { userId: 'u1', date: DATE, timeZone: TZ })
-  clock.t = new Date(clock.t.getTime() + 60_000)
-  store.now = () => clock.t.getTime()
+  clock.t = new Date(clock.t.getTime() + 60_000)   // past the cooldown
   const r2 = await syncDay(d, { userId: 'u1', date: DATE, timeZone: TZ })
   assert.equal(store.suggestions.size, 1); assert.equal(r2.counts.inserted, 0); assert.equal(r2.counts.unchanged, 1)
 })
