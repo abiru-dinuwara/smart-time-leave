@@ -16,7 +16,7 @@ export function friendly(message: string): string {
   if (/invalid input syntax/i.test(message)) return 'One of the values is not valid.'
   // The app was deployed before its database migration (e.g. update 0012 not yet applied):
   // say so plainly instead of showing a schema-cache error (update 0012).
-  if (/could not find the (function|.+ column).*schema cache|function .+ does not exist|PGRST20[2-4]/i.test(message))
+  if (/could not find the (function|table|.+ column).*schema cache|function .+ does not exist|relation .+ does not exist|PGRST20[2-5]/i.test(message))
     return 'This action needs a database update that has not been applied yet. Ask your System Administrator to apply the latest migration.'
   return message
 }

@@ -22,12 +22,14 @@ fresh_db="${test_db}_fresh"
 fresh10_db="${test_db}_fresh10"
 fresh11_db="${test_db}_fresh11"
 fresh12_db="${test_db}_fresh12"
+fresh18_db="${test_db}_fresh18"
 cleanup() {
   "${P[@]}" -d postgres -c "drop database if exists $test_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh10_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh11_db" || true
   "${P[@]}" -d postgres -c "drop database if exists $fresh12_db" || true
+  "${P[@]}" -d postgres -c "drop database if exists $fresh18_db" || true
 }
 trap cleanup EXIT
 D=("${P[@]}" -d "$test_db")
@@ -191,13 +193,39 @@ echo "OK: a second run of 0017 stops and changes nothing."
 "${D[@]}" -f "$M/0017_calendar_feed.sql"
 echo "OK: 0017 rollback and re-apply round trip."
 
+# ---- UPDATE 0018 ------------------------------------------------------------
+# Leave assistant calendar + project milestones; applied on top of the populated
+# 0017 database; a second run must stop; rollback keeps the milestone rows (the
+# table is renamed) and re-applying brings them back.
+"${D[@]}" -f "$M/0018_leave_assistant_calendar_milestones.sql"
+errf=$(mktemp)
+if "${D[@]}" -f "$M/0018_leave_assistant_calendar_milestones.sql" >/dev/null 2>"$errf"; then
+  echo "FAIL: 0018 ran twice." >&2; exit 1
+fi
+grep -q "UPDATE 0018 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+echo "OK: a second run of 0018 stops and changes nothing."
+"${D[@]}" -f 100_update_0018_tests.sql
+# a milestone saved before the rollback must still be there after rollback + re-apply
+"${D[@]}" -c "insert into public.project_milestones(project_id, name, kind, milestone_date) select id, 'Keep me', 'release', date '2031-05-05' from public.projects order by created_at limit 1"
+"${D[@]}" -f ../rollback/0018_rollback.sql
+[[ -z "$("${D[@]}" -tA -c "select 1 where to_regprocedure('public.leave_assist_calendar(integer)') is not null or to_regclass('public.project_milestones') is not null")" ]] || { echo "FAIL: rollback left 0018 in place." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from public.project_milestones_0018_saved where name = 'Keep me'")" == "1" ]] || { echo "FAIL: rollback did not keep the milestone rows." >&2; exit 1; }
+"${D[@]}" -f "$M/0018_leave_assistant_calendar_milestones.sql"
+[[ "$("${D[@]}" -tA -c "select count(*) from public.project_milestones where name = 'Keep me'")" == "1" ]] || { echo "FAIL: re-applying 0018 lost the milestone rows." >&2; exit 1; }
+# (100_update_0018_tests.sql leaves its own leave requests behind, so it is not run twice on one database;
+#  a fresh install below runs it again from scratch)
+[[ "$("${D[@]}" -tA -c "select relrowsecurity from pg_class where oid = 'public.project_milestones'::regclass")" == "t" ]] || { echo "FAIL: row level security missing after re-apply." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from pg_policy where polrelid = 'public.project_milestones'::regclass")" == "4" ]] || { echo "FAIL: milestone policies missing after re-apply." >&2; exit 1; }
+echo "OK: 0018 rollback and re-apply round trip keeps milestones."
+
 
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -208,7 +236,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -219,7 +247,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -240,7 +268,10 @@ rm -f "$errf"
 "${P[@]}" -d postgres -c "create database $fresh12_db"
 J=("${P[@]}" -d "$fresh12_db")
 "${J[@]}" -f 00_supabase_stub.sql
-for m in "$M"/0*.sql; do "${J[@]}" -f "$m"; done
+for m in "$M"/0*.sql; do
+  case "$(basename "$m")" in 0018_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
+  "${J[@]}" -f "$m"
+done
 "${J[@]}" -f 30_test_helpers.sql
 "${J[@]}" -f 92_fresh_install_0011_tests.sql   # 0011 behaviour still holds with 0012 applied
 "${J[@]}" -f 94_fresh_install_0012_tests.sql
@@ -271,4 +302,13 @@ if "${J[@]}" -f ../rollback/0012_rollback.sql >/dev/null 2>"$errf"; then echo "F
 grep -q "0012 ROLLBACK STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
 rm -f "$errf"
 echo "OK: 0012 rollback and re-apply round trip leaves the schema identical."
+
+# ---- FRESH INSTALL through 0018 (every migration file) -----------------------
+"${P[@]}" -d postgres -c "create database $fresh18_db"
+K=("${P[@]}" -d "$fresh18_db")
+"${K[@]}" -f 00_supabase_stub.sql
+for m in "$M"/0*.sql; do "${K[@]}" -f "$m"; done
+"${K[@]}" -f 30_test_helpers.sql
+"${K[@]}" -f 100_update_0018_tests.sql
+echo "OK: 0018 on a fresh install of every migration."
 echo "ALL DATABASE SUITES PASSED"

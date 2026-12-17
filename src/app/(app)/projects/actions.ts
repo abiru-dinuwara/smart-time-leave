@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
 import { back } from '@/lib/flash'
 import { isIsoDate } from '@/lib/dates'
+import { MILESTONE_NAME_MAX, isMilestoneKind } from '@/lib/milestones'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 /** Hours: a blank box is an error, never a silent 0 (PRJ-05, update 0011). "0" is a real value. */
@@ -100,4 +101,70 @@ export async function unassignMember(formData: FormData) {
   if (error) back(ret, 'error', error.message)
   revalidatePath('/', 'layout')
   back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged.`)
+}
+
+/* ------------------------------------------------------------------ */
+/* Project milestones (update 0018): releases, launches, go-lives …    */
+/* A milestone is a real dated event a project manager entered. It is   */
+/* separate from the project deadline, and the leave assistant never    */
+/* turns one into the other. Only the project's own PM can change them; */
+/* the database enforces it (row-level security + trigger), these       */
+/* actions only validate input and say what happened.                   */
+/* ------------------------------------------------------------------ */
+
+function readMilestone(formData: FormData, ret: string) {
+  const name = text(formData, 'name').replace(/\s+/g, ' ')
+  const kind = text(formData, 'kind')
+  const date = text(formData, 'milestone_date')
+  if (!name) back(ret, 'error', 'Enter a milestone name, for example "Release 2.0". Nothing was saved.')
+  if (name.length > MILESTONE_NAME_MAX) back(ret, 'error', `The milestone name must be ${MILESTONE_NAME_MAX} characters or fewer (${name.length} entered). Nothing was saved.`)
+  if (!isMilestoneKind(kind)) back(ret, 'error', 'Choose the type of milestone. Nothing was saved.')
+  if (!isIsoDate(date) || date < '2000-01-01' || date > '2100-12-31') back(ret, 'error', 'Enter a valid milestone date. Nothing was saved.')
+  return { name, kind, milestone_date: date }
+}
+
+export async function addMilestone(formData: FormData) {
+  const { supabase } = await requireRole('pm')
+  const project = text(formData, 'project')
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid project.')
+  const m = readMilestone(formData, ret)
+  const { error } = await supabase.from('project_milestones').insert({ project_id: project, ...m })
+  if (error) {
+    if (error.code === '23505') back(ret, 'error', 'This project already has a milestone of that type with that name. Nothing was saved.')
+    if (error.code === '42501' || /row-level security/i.test(error.message)) back(ret, 'error', 'Only the project manager who owns this project can add milestones. Nothing was saved.')
+    back(ret, 'error', error.message)
+  }
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', `Milestone "${m.name}" saved. The leave assistant can now count from it.`)
+}
+
+export async function updateMilestone(formData: FormData) {
+  const { supabase } = await requireRole('pm')
+  const project = text(formData, 'project')
+  const id = text(formData, 'id')
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
+  const m = readMilestone(formData, ret)
+  const { data, error } = await supabase.from('project_milestones').update(m).eq('id', id).eq('project_id', project).select('id')
+  if (error) {
+    if (error.code === '23505') back(ret, 'error', 'This project already has a milestone of that type with that name. Nothing was changed.')
+    back(ret, 'error', error.message)
+  }
+  if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change its milestones, and the milestone must still exist. Nothing was changed.')
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', `Milestone "${m.name}" updated.`)
+}
+
+export async function deleteMilestone(formData: FormData) {
+  const { supabase } = await requireRole('pm')
+  const project = text(formData, 'project')
+  const id = text(formData, 'id')
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
+  const { data, error } = await supabase.from('project_milestones').delete().eq('id', id).eq('project_id', project).select('id')
+  if (error) back(ret, 'error', error.message)
+  if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can remove its milestones, and the milestone must still exist. Nothing was changed.')
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', 'Milestone removed. The project deadline is not affected.')
 }

@@ -43,9 +43,11 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0015_phase1_exports_reminders_capacity.sql`. Run `0008`, `0009`, `0010`, `0011` and `0012` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0018_leave_assistant_calendar_milestones.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012` and `0018` as **separate runs** (0009 needs the role values that 0008 adds).
 
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
+>
+> **Upgrading to update 0018 (leave assistant: schedule, per-year balances, milestones)?** Follow **docs/UPDATE-0018.md**: back up, optionally run the read-only `supabase/tests/verify_0018_supabase.sql`, apply only `0018_leave_assistant_calendar_milestones.sql` (additive; stops if 0014 is missing or it is already applied), then deploy this build. Rollback: `supabase/rollback/0018_rollback.sql` (keeps milestone rows).
 >
 > **Upgrading to update 0015?** Back up, run `0015_phase1_exports_reminders_capacity.sql` on its own, then deploy this build. It only adds functions, a log table and reminder settings (reminders stay off until a System Administrator turns them on). Details, environment variables and the daily job: **docs/UPDATE-0015.md**.
 >
@@ -131,6 +133,7 @@ supabase/tests/        role & permission test suite (local throwaway PostgreSQL 
 docs/UPDATE-0005.md    what changed in the role-routing / history / projects update
 docs/UPDATE-0006.md    what changed in the schedule / sync / conflicts / cancellation update
 docs/UPDATE-0008.md    seven-role hierarchy, approval routing, legacy migration and deployment steps
+docs/UPDATE-0018.md    leave assistant: employee schedule, per-year balances, reversed ranges, project milestones
 docs/UPDATE-0010.md    System Administrator restored, CEO corrections, 30-minute pending-leave editing, no deletion
 docs/UPDATE_0012_RELEASE_NOTES.md     update 0012: QA remediation, security hardening, stability
 docs/UPDATE_0012_QA_REPORT.md         status of every update 0012 QA item, tests run, manual checks left
@@ -196,3 +199,5 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_local_tests.sh
 The runner creates a temporary database, reports each check and exits with an error if an assertion fails.
 
 Run `npm run typecheck` and `npm run build` to check the Next.js app.
+
+**Application tests (TypeScript, no database needed):** `npm test` runs all unit tests (leave assistant, CSV, Jira, capacity, …); `npm run typecheck` checks types.

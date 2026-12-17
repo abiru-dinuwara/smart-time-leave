@@ -8,7 +8,8 @@ import SubmitButton from '@/components/SubmitButton'
 import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
 import { APP_ROLES, ROLE_LABEL, roleLabel, type AppRole, type Project } from '@/lib/types'
-import { assignMember, setProjectStatus, unassignMember } from '../actions'
+import { MILESTONE_KINDS, MILESTONE_KIND_LABEL, MILESTONE_NAME_MAX, type MilestoneKind } from '@/lib/milestones'
+import { addMilestone, assignMember, deleteMilestone, setProjectStatus, unassignMember, updateMilestone } from '../actions'
 
 export const metadata = { title: 'Project team' }
 
@@ -22,6 +23,7 @@ type Member = {
   assigner: { full_name: string } | null
   unassigner: { full_name: string } | null
 }
+type Milestone = { id: string; name: string; kind: MilestoneKind; milestone_date: string }
 type Candidate = { id: string; full_name: string; email: string; department: string | null; role: AppRole; position: string | null }
 
 /** Strip characters that have meaning in PostgREST filter syntax. */
@@ -47,6 +49,8 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO: read-only.
   const canManage = role === 'hr' || role === 'chro' || (role === 'pm' && project.pm_id === profile.id)
   const canArchive = role === 'pm' && project.pm_id === profile.id
+  // Milestones (update 0018): only the project's own PM writes them (database policy can_edit_project_plan); others read.
+  const canEditPlan = canArchive && project.status === 'active'
 
   const q = safeSearch(one(sp.q) ?? '')
   const dept = (one(sp.department) ?? '').slice(0, 80)
@@ -61,7 +65,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   if (dept) cq = cq.eq('department', dept)
   if (roleFilter) cq = cq.eq('role', roleFilter)
 
-  const [memRes, hoursRes, pmRes, weekRes, candRes, deptRes] = await Promise.all([
+  const [memRes, hoursRes, pmRes, weekRes, candRes, deptRes, msRes] = await Promise.all([
     supabase
       .from('project_members')
       .select('id, employee_id, assigned_at, unassigned_at, active, employee:profiles!employee_id(full_name, department, role, position, active), assigner:profiles!assigned_by(full_name), unassigner:profiles!unassigned_by(full_name)')
@@ -72,7 +76,9 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
     supabase.from('time_entries').select('user_id, start_time, end_time, break_min').eq('project_id', id).gte('work_date', weekStart).lte('work_date', weekEnd),
     canManage && project.status === 'active' ? cq : Promise.resolve({ data: [] }),
     canManage ? supabase.from('profiles').select('department').eq('active', true).not('department', 'is', null) : Promise.resolve({ data: [] }),
+    supabase.from('project_milestones').select('id, name, kind, milestone_date').eq('project_id', id).order('milestone_date').order('name'),
   ])
+  const milestones = (msRes.data ?? []) as Milestone[]
   const members = (memRes.data ?? []) as unknown as Member[]
   const current = members.filter((m) => m.active)
   const currentIds = new Set(current.map((m) => m.employee_id))
@@ -116,6 +122,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
         )}
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      {msRes.error && <Notice kind="bad" title="Milestones could not be loaded">{/schema cache|does not exist/i.test(msRes.error.message) ? 'This needs database update 0018, which has not been applied yet. Ask your System Administrator.' : 'Refresh to try again.'}</Notice>}
       {(memRes.error || hoursRes.error) && <Notice kind="bad">Some project information could not be loaded; what is shown below may be incomplete. Refresh to try again.</Notice>}
       {project.status === 'archived' && <Notice kind="info" title="This project is archived">Nobody can log time on it or be assigned to it. The history below is kept.</Notice>}
       {!canManage && <Notice kind="info">You have read-only access to this project’s team.</Notice>}
@@ -262,6 +269,88 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
           </section>
         )}
       </div>
+
+      <section className="card flush" style={{ marginTop: 16 }} aria-labelledby="ms-h">
+        <div className="ch">
+          <h2 id="ms-h">Milestones <span className="muted">({milestones.length})</span></h2>
+          <span className="muted sm">Dated events such as a release. They are separate from the project deadline.</span>
+        </div>
+        {milestones.length === 0 ? (
+          <Empty title="No milestones yet" icon="calendar">
+            {canEditPlan ? 'Add a release or launch date below. The leave assistant uses these when someone asks for leave “after the release”; it never uses the deadline instead.' : 'Only the project manager adds milestones.'}
+          </Empty>
+        ) : (
+          <TableScroll label="Project milestones">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Date</th>
+                  {canEditPlan && <th scope="col"><span className="sr">Actions</span></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {milestones.map((m) => (
+                  <tr key={m.id}>
+                    {canEditPlan ? (
+                      <td colSpan={3}>
+                        <form action={updateMilestone} className="row tight" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                          <input type="hidden" name="project" value={project.id} />
+                          <input type="hidden" name="id" value={m.id} />
+                          <input name="name" defaultValue={m.name} maxLength={MILESTONE_NAME_MAX} required aria-label={`Name of ${m.name}`} />
+                          <select name="kind" defaultValue={m.kind} aria-label={`Type of ${m.name}`}>
+                            {MILESTONE_KINDS.map((k) => <option key={k} value={k}>{MILESTONE_KIND_LABEL[k]}</option>)}
+                          </select>
+                          <input type="date" name="milestone_date" defaultValue={m.milestone_date} required aria-label={`Date of ${m.name}`} />
+                          <SubmitButton className="btn s" pendingLabel="Saving…">Save</SubmitButton>
+                        </form>
+                      </td>
+                    ) : (
+                      <>
+                        <td><b>{m.name}</b></td>
+                        <td className="sm">{MILESTONE_KIND_LABEL[m.kind]}</td>
+                        <td className="sm nowrap">{fmtDate(m.milestone_date)}</td>
+                      </>
+                    )}
+                    {canEditPlan && (
+                      <td className="right">
+                        <form action={deleteMilestone}>
+                          <input type="hidden" name="project" value={project.id} />
+                          <input type="hidden" name="id" value={m.id} />
+                          <ConfirmButton
+                            className="btn s danger"
+                            confirmClassName="btn danger-solid"
+                            title={`Remove “${m.name}”?`}
+                            message={<p>The milestone is removed. The project deadline and everyone’s leave are not affected.</p>}
+                            confirmLabel="Remove milestone"
+                          >
+                            Remove
+                          </ConfirmButton>
+                        </form>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+        {canEditPlan && (
+          <form action={addMilestone} className="row tight" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', padding: '12px 16px' }}>
+            <input type="hidden" name="project" value={project.id} />
+            <div className="fld"><label htmlFor="ms-name">Milestone name</label><input id="ms-name" name="name" maxLength={MILESTONE_NAME_MAX} required placeholder="e.g. Release 2.0" /></div>
+            <div className="fld">
+              <label htmlFor="ms-kind">Type</label>
+              <select id="ms-kind" name="kind" defaultValue="release">
+                {MILESTONE_KINDS.map((k) => <option key={k} value={k}>{MILESTONE_KIND_LABEL[k]}</option>)}
+              </select>
+            </div>
+            <div className="fld"><label htmlFor="ms-date">Date</label><input id="ms-date" type="date" name="milestone_date" required /></div>
+            <SubmitButton className="btn primary" pendingLabel="Adding…">Add milestone</SubmitButton>
+          </form>
+        )}
+      </section>
 
       <section className="card flush" style={{ marginTop: 16 }}>
         <div className="ch">

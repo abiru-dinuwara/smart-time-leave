@@ -1,5 +1,7 @@
 # Update 0006 — Leave assistant ("Describe your leave")
 
+> **Superseded in part by update 0018 (see `docs/UPDATE-0018.md`).** The assistant now uses the employee's own working schedule and the database's per-year leave preview instead of a Monday–Friday assumption and a single balance, handles reversed date ranges explicitly, and reads release dates from project milestones rather than the deadline. The text below describes the original update 0006 behaviour; where it differs ("No database migration", Monday–Friday, balance, "release = deadline"), update 0018 is authoritative.
+
 **No database migration.** Uses existing tables and functions: `holidays`, `leave_balance()`, `projects`, `project_members`.
 
 ## What it does
