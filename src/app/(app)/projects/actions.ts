@@ -206,3 +206,50 @@ export async function removeJiraMapping(formData: FormData) {
   revalidatePath('/', 'layout')
   back(ret, data ? 'ok' : 'error', data ? 'Jira mapping removed. Suggestions already accepted and timesheet entries are not affected.' : 'That mapping no longer exists.')
 }
+
+/** Plan how many hours a week someone works on this project for a period (update 0023). */
+export async function addAllocation(formData: FormData) {
+  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const project = text(formData, 'project')
+  const employee = text(formData, 'employee')
+  const from = text(formData, 'from')
+  const to = text(formData, 'to')
+  const hours = Number(text(formData, 'hours'))
+  const note = text(formData, 'note').slice(0, 200)
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid request.')
+  if (!UUID_RE.test(employee)) back(ret, 'error', 'Choose a team member.')
+  if (!isIsoDate(from) || !isIsoDate(to)) back(ret, 'error', 'Choose the first and last day of the plan.')
+  if (to < from) back(ret, 'error', 'The last day must not be before the first day.')
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 80) back(ret, 'error', 'Planned hours per week must be between 0.5 and 80.')
+  const { error } = await supabase.rpc('set_project_allocation', {
+    p_project: project, p_employee: employee, p_from: from, p_to: to, p_hours: hours, p_note: note,
+  })
+  if (error) back(ret, 'error', allocationMessage(error.message))
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', `Planned ${hours} h a week. The capacity plan now shows it for that person.`)
+}
+
+export async function removeAllocation(formData: FormData) {
+  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const project = text(formData, 'project')
+  const id = text(formData, 'id')
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
+  const { error } = await supabase.rpc('remove_project_allocation', { p_id: id })
+  if (error) back(ret, 'error', allocationMessage(error.message))
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', 'That planned work was removed. Nobody was unassigned from the project.')
+}
+
+function allocationMessage(message: string): string {
+  if (/ALLOCATION_OVERLAP/.test(message)) return message.replace(/^.*ALLOCATION_OVERLAP:\s*/, '')
+  if (/ALLOCATION_NOT_MEMBER/.test(message)) return 'Add the person to the project team first, then plan their hours.'
+  if (/ALLOCATION_NOT_EMPLOYEE/.test(message)) return 'That person does not keep a timesheet, so no hours can be planned for them.'
+  if (/could not find the function|does not exist|PGRST202/i.test(message)) {
+    return 'Planning work needs database update 0023. Ask whoever manages the database to apply it.'
+  }
+  if (/only plan work on projects you manage/i.test(message)) return 'You can only plan work on projects you manage.'
+  if (/two years|between 0.5 and 80|last day/i.test(message)) return message
+  return 'That planned work could not be saved. Please try again.'
+}

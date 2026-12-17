@@ -6,6 +6,9 @@ import { Icon } from '@/components/Icon'
 import { ACTION_GROUPS } from '@/lib/audit'
 import { monthToDate, previousMonth } from '@/lib/exports'
 import { scopesFor } from '@/lib/capacity'
+import { reportsFor } from '@/lib/reports'
+import ReportBuilder from './ReportBuilder'
+import type { SP } from '@/components/ui'
 
 export const metadata = { title: 'Reports & Exports' }
 
@@ -14,8 +17,11 @@ export const metadata = { title: 'Reports & Exports' }
  * Each card is a plain GET form to a route under /exports; the database decides
  * which rows are included, so a card only appears when the role can use it.
  */
-export default async function ReportsPage() {
-  const { profile, today, personal, seesApprovalHistory, isAdmin } = await requireContext()
+export default async function ReportsPage({ searchParams }: { searchParams: SP }) {
+  const ctx = await requireContext()
+  const { profile, today, seesApprovalHistory, isAdmin } = ctx
+  const sp = await searchParams
+  const available = reportsFor(profile.role)
   const role = profile.role
   const year = Number(today.slice(0, 4))
   const prev = previousMonth(today)
@@ -27,7 +33,11 @@ export default async function ReportsPage() {
   return (
     <>
       <PageHead title="Reports & Exports" sub="Download your data as CSV files that open in Excel, Google Sheets or Numbers. Each file contains only what your role is allowed to see." />
-      <Notice kind="info">Files are created when you click <b>Download</b> and are not stored anywhere. Payroll and leave balance exports are recorded in the audit log.</Notice>
+      <Notice kind="info">Files are created when you click <b>Download</b> and are not stored anywhere. Payroll, leave, timesheet and attendance exports are recorded in the audit log.</Notice>
+
+      {available.length > 0 && <ReportBuilder ctx={ctx} reports={available} sp={sp} />}
+
+      {available.length > 0 && <h2 className="section-h">Quick downloads</h2>}
 
       <div className="grid g2 mb">
         {seesApprovalHistory && (

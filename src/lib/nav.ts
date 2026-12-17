@@ -76,6 +76,8 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
   if (role === 'pm' || role === 'hr' || role === 'chro' || role === 'ceo') team.push({ href: '/projects', label: 'Projects', icon: 'folder' })
   // update 0015: capacity forecast (team, organisation or project scope — see lib/capacity.ts)
   if (approver || role === 'pm' || role === 'hr') team.push({ href: '/capacity', label: 'Capacity', icon: 'trend' })
+  // update 0023: leadership utilisation — organisation totals only, for HR, the CHRO and the CEO
+  if (role === 'hr' || role === 'chro' || role === 'ceo') team.push({ href: '/insights', label: 'Utilisation', icon: 'chart' })
 
   const hrAdmin: NavItem[] = []
   // HR and the CHRO: read-only people directory + HR business policies. No account management.

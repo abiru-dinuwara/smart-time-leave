@@ -330,12 +330,34 @@ rm -f "$errf"
 echo "OK: 0022 applies, a second run stops, the rollback keeps the records aside, re-apply works."
 
 
+# ---- UPDATE 0023 ------------------------------------------------------------
+# Capacity planning, utilisation and the HR reports: the planning rules, the capacity arithmetic,
+# role and tenant isolation, the report contents; a second run must stop; the rollback keeps the
+# planned work aside and re-applying works.
+"${D[@]}" -f "$M/0023_capacity_planning_reporting.sql"
+errf=$(mktemp)
+if "${D[@]}" -f "$M/0023_capacity_planning_reporting.sql" >/dev/null 2>"$errf"; then echo "FAIL: 0023 ran twice." >&2; exit 1; fi
+grep -q "UPDATE 0023 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+"${D[@]}" -f 105_update_0023_tests.sql
+"${D[@]}" -f ../rollback/0023_rollback.sql
+[[ -z "$("${D[@]}" -tA -c "select 1 where to_regclass('public.project_allocations') is not null or to_regprocedure('public.capacity_plan(date,date,text,uuid,text)') is not null")" ]] || { echo "FAIL: rollback left 0023 in place." >&2; exit 1; }
+[[ -n "$("${D[@]}" -tA -c "select 1 from pg_class where relname = 'project_allocations_0023_saved'")" ]] || { echo "FAIL: rollback did not keep the planned work." >&2; exit 1; }
+[[ -n "$("${D[@]}" -tA -c "select 1 where to_regprocedure('public.capacity_forecast(date,date,text,uuid)') is not null")" ]] || { echo "FAIL: rollback removed the 0015 capacity forecast." >&2; exit 1; }
+errf=$(mktemp)
+if "${D[@]}" -f ../rollback/0023_rollback.sql >/dev/null 2>"$errf"; then echo "FAIL: 0023 rollback ran twice." >&2; exit 1; fi
+grep -q "0023 ROLLBACK STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+"${D[@]}" -f "$M/0023_capacity_planning_reporting.sql"
+echo "OK: 0023 applies, a second run stops, the rollback keeps the planned work aside, re-apply works."
+
+
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -346,7 +368,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -357,7 +379,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -379,7 +401,7 @@ rm -f "$errf"
 J=("${P[@]}" -d "$fresh12_db")
 "${J[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
+  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*|0023_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
   "${J[@]}" -f "$m"
 done
 "${J[@]}" -f 30_test_helpers.sql
@@ -445,5 +467,6 @@ PSQL_DB="$fresh20_db" bash 102_concurrency_0020.sh
 "${N[@]}" -f 103_update_0021_tests.sql
 "${N[@]}" -f 104_update_0022_tests.sql
 PSQL_DB="$fresh20_db" bash 104_concurrency_0022.sh
-echo "OK: 0020, 0021 and 0022 on a fresh install of every migration."
+"${N[@]}" -f 105_update_0023_tests.sql
+echo "OK: 0020 to 0023 on a fresh install of every migration."
 echo "ALL DATABASE SUITES PASSED"

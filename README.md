@@ -43,7 +43,7 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0022_leave_calendar_sync.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012`, `0018`, `0019`, `0020`, `0021` and `0022` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0023_capacity_planning_reporting.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012`, `0018`, `0019`, `0020`, `0021`, `0022` and `0023` as **separate runs** (0009 needs the role values that 0008 adds).
 
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
 >
@@ -52,6 +52,8 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 > **Adding Jira suggestions (update 0020, optional)?** Follow **docs/UPDATE-0020-JIRA.md**: back up, apply only `0020_jira_timesheet_suggestions.sql` and then `0021_jira_personal_data_reporting.sql` (additive; Atlassian personal data reporting), add `JIRA_OAUTH_CLIENT_ID` / `JIRA_OAUTH_CLIENT_SECRET` / `JIRA_OAUTH_REDIRECT_URI`, deploy. Rollback: `supabase/rollback/0020_rollback.sql`. Until the Atlassian credentials are added the Jira card shows "not configured" and nothing changes for employees.
 
 > **Blocking approved leave in employees' Google Calendars (update 0022, optional)?** Follow **docs/UPDATE-0022-LEAVE-CALENDAR.md**: back up, apply only `0022_leave_calendar_sync.sql`, add the `calendar.events.owned` scope in the Google Cloud console, deploy. No new environment variable is needed. Rollback: `supabase/rollback/0022_rollback.sql`. Each employee switches the feature on themselves; until they do, nothing changes for them.
+
+> **Planning capacity, exporting payroll data or watching utilisation (update 0023)?** Follow **docs/UPDATE-0023-CAPACITY-REPORTS.md**: back up, apply only `0023_capacity_planning_reporting.sql`, deploy. No new environment variable and no new dependency. Rollback: `supabase/rollback/0023_rollback.sql`. Until a project manager plans some work, the capacity matrix simply shows everyone as having room.
 
 > **Upgrading to update 0018 (leave assistant: schedule, per-year balances, milestones)?** Follow **docs/UPDATE-0018.md**: back up, optionally run the read-only `supabase/tests/verify_0018_supabase.sql`, apply only `0018_leave_assistant_calendar_milestones.sql` (additive; stops if 0014 is missing or it is already applied), then deploy this build. Rollback: `supabase/rollback/0018_rollback.sql` (keeps milestone rows).
 >
@@ -143,6 +145,7 @@ docs/UPDATE-0018.md    leave assistant: employee schedule, per-year balances, re
 docs/UPDATE-0019-GOOGLE-CALENDAR.md  Google Calendar connection and smart timesheet suggestions (setup guide, privacy, tests, limits)
 docs/UPDATE-0020-JIRA.md  Jira Cloud connection and smart timesheet suggestions (Atlassian setup, env vars, tests, limits)
 docs/UPDATE-0022-LEAVE-CALENDAR.md  Approved leave blocked automatically in the employee's own Google Calendar (scopes, outbox, tests, limits)
+docs/UPDATE-0023-CAPACITY-REPORTS.md  Capacity planning, HR & payroll exports and the leadership utilisation dashboard (rules, tests, limits)
 docs/UPDATE-0010.md    System Administrator restored, CEO corrections, 30-minute pending-leave editing, no deletion
 docs/UPDATE_0012_RELEASE_NOTES.md     update 0012: QA remediation, security hardening, stability
 docs/UPDATE_0012_QA_REPORT.md         status of every update 0012 QA item, tests run, manual checks left

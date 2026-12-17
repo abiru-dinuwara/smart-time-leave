@@ -116,3 +116,67 @@ export function capacityWarnings(weeks: WeekSummary[], fmtWeek: (iso: string) =>
 }
 
 export const pctTone = (r: number): 'g' | 'a' | 'r' => (r >= 0.85 ? 'g' : r >= 0.7 ? 'a' : 'r')
+
+// ------------------------------------------------------------------ update 0023: the plan view
+
+import type { PlanRow } from '@/lib/capacity-plan'
+
+export type CapacityUnit = 'week' | 'month'
+export const UNIT_LABEL: Record<CapacityUnit, string> = { week: 'Weekly', month: 'Monthly' }
+/** How many weeks or months the matrix shows. The database refuses anything longer. */
+export const SPAN_CHOICES: Record<CapacityUnit, readonly number[]> = { week: [4, 6, 8, 12, 16], month: [3, 6, 9, 12] }
+
+const firstOfMonth = (iso: string) => `${iso.slice(0, 7)}-01`
+
+/** Shift a month start by n months, staying on the 1st. */
+export function addMonths(iso: string, n: number): string {
+  const y = Number(iso.slice(0, 4))
+  const m = Number(iso.slice(5, 7)) - 1 + n
+  const ny = y + Math.floor(m / 12)
+  const nm = ((m % 12) + 12) % 12
+  return `${ny}-${String(nm + 1).padStart(2, '0')}-01`
+}
+
+/**
+ * The window the matrix covers. Weeks start on the Monday of the anchor week; months on the 1st.
+ * `offset` moves the whole window backwards or forwards, which is how the arrows navigate.
+ */
+export function planWindow(today: string, unit: CapacityUnit, span: number, offset: number): { from: string; to: string } {
+  if (unit === 'month') {
+    const from = addMonths(firstOfMonth(today), offset)
+    return { from, to: addDays(addMonths(from, span), -1) }
+  }
+  const from = addDays(mondayOf(today), offset * 7)
+  return { from, to: addDays(from, span * 7 - 1) }
+}
+
+export async function fetchPlan(
+  supabase: AppContext['supabase'], from: string, to: string, scope: CapacityScope, project: string | null, unit: CapacityUnit,
+): Promise<{ rows: PlanRow[]; error: string | null }> {
+  const { data, error } = await supabase.rpc('capacity_plan', {
+    p_from: from, p_to: to, p_scope: scope, p_project: project, p_unit: unit,
+  })
+  if (error) return { rows: [], error: error.message }
+  return { rows: (data ?? []) as PlanRow[], error: null }
+}
+
+export async function fetchAllocationBreakdown(
+  supabase: AppContext['supabase'], from: string, to: string, scope: CapacityScope, project: string | null,
+) {
+  const { data, error } = await supabase.rpc('capacity_allocation_breakdown', {
+    p_from: from, p_to: to, p_scope: scope, p_project: project,
+  })
+  if (error) return []
+  return (data ?? []) as { user_id: string; full_name: string; project_id: string; code: string; project_name: string; allocated_minutes: number }[]
+}
+
+/** A database error turned into something a non-technical person can act on. */
+export function planError(message: string | null): string | null {
+  if (!message) return null
+  if (/could not find the function|does not exist|PGRST202/i.test(message)) {
+    return 'Capacity planning needs database update 0023. Ask whoever manages the database to apply it.'
+  }
+  if (/Not allowed/i.test(message)) return 'Your role cannot see this capacity plan.'
+  if (/shorter range|valid range/i.test(message)) return 'Choose a shorter period.'
+  return 'The capacity plan could not be loaded. Refresh to try again.'
+}

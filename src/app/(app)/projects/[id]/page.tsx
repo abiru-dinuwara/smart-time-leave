@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
 import { APP_ROLES, ROLE_LABEL, roleLabel, type AppRole, type Project } from '@/lib/types'
 import { MILESTONE_KINDS, MILESTONE_KIND_LABEL, MILESTONE_NAME_MAX, type MilestoneKind } from '@/lib/milestones'
-import { addJiraMapping, addMilestone, assignMember, deleteMilestone, removeJiraMapping, setProjectStatus, unassignMember, updateMilestone } from '../actions'
+import { addAllocation, addJiraMapping, addMilestone, assignMember, deleteMilestone, removeAllocation, removeJiraMapping, setProjectStatus, unassignMember, updateMilestone } from '../actions'
 import { jiraConfigStatus } from '@/lib/integrations/jira/config'
 
 export const metadata = { title: 'Project team' }
@@ -80,6 +80,19 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
     supabase.from('project_milestones').select('id, name, kind, milestone_date').eq('project_id', id).order('milestone_date').order('name'),
   ])
   const milestones = (msRes.data ?? []) as Milestone[]
+
+  // Planned work per person (update 0023). Row-level security keeps this to the project's managers,
+  // the people planned, HR and leadership; it is hidden entirely when 0023 is not applied yet.
+  type Alloc = { id: string; employee_id: string; from_date: string; to_date: string; hours_per_week: number; note: string }
+  let allocations: Alloc[] | null = null
+  {
+    const r = await supabase
+      .from('project_allocations')
+      .select('id, employee_id, from_date, to_date, hours_per_week, note')
+      .eq('project_id', id)
+      .order('from_date')
+    allocations = r.error ? null : ((r.data ?? []) as Alloc[])
+  }
   // Jira mappings (update 0020): visible only to people who manage this project (row-level security). Hidden when 0020 is not applied.
   type JiraMap = { id: string; site_id: string; site_name: string; jira_project_key: string }
   let jiraMappings = null as JiraMap[] | null
@@ -367,6 +380,87 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
           </form>
         )}
       </section>
+
+      {allocations !== null && (
+        <section className="card flush" style={{ marginTop: 16 }} aria-labelledby="alloc-h">
+          <div className="ch">
+            <h2 id="alloc-h">Planned work <span className="muted">({allocations.length})</span></h2>
+            <span className="muted sm">Hours a week per person. This is what the <Link href="/capacity">capacity plan</Link> counts as planned; it never changes anyone&apos;s timesheet.</span>
+          </div>
+          {allocations.length === 0 ? (
+            <div style={{ padding: 16 }}>
+              <p className="muted sm">No planned work yet. {canManage ? 'Add a person below to see them in the capacity plan.' : 'The project manager has not planned hours yet.'}</p>
+            </div>
+          ) : (
+            <TableScroll label="Planned work on this project">
+              <table>
+                <thead><tr><th>Person</th><th>From</th><th>To</th><th className="num">Hours / week</th><th>Note</th>{canManage && <th />}</tr></thead>
+                <tbody>
+                  {allocations.map((a) => {
+                    const m = members.find((x) => x.employee_id === a.employee_id)
+                    return (
+                      <tr key={a.id} className="alloc-row">
+                        <td>{m?.employee?.full_name ?? 'Former team member'}</td>
+                        <td className="nowrap">{fmtDate(a.from_date, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                        <td className="nowrap">{fmtDate(a.to_date, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                        <td className="num">{n1(Number(a.hours_per_week))}</td>
+                        <td>{a.note || <span className="muted">—</span>}</td>
+                        {canManage && (
+                          <td className="num">
+                            <form action={removeAllocation}>
+                              <input type="hidden" name="project" value={id} />
+                              <input type="hidden" name="id" value={a.id} />
+                              <ConfirmButton className="btn link xs" confirmClassName="btn danger-solid"
+                                title="Remove this planned work?"
+                                message={<p>The capacity plan stops counting these hours. Nobody is unassigned and no timesheet changes.</p>}
+                                confirmLabel="Remove">Remove</ConfirmButton>
+                            </form>
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+          {canManage && project.status === 'active' && (
+            <form action={addAllocation} className="filters" style={{ padding: 16, paddingTop: 12 }}>
+              <input type="hidden" name="project" value={id} />
+              <div className="filter-grid">
+                <div className="fld">
+                  <label htmlFor="al-emp">Person</label>
+                  <select id="al-emp" name="employee" required defaultValue="">
+                    <option value="" disabled>Choose a team member…</option>
+                    {members.map((m) => <option key={m.employee_id} value={m.employee_id}>{m.employee?.full_name ?? 'Team member'}</option>)}
+                  </select>
+                </div>
+                <div className="fld">
+                  <label htmlFor="al-from">From</label>
+                  <input id="al-from" type="date" name="from" required defaultValue={project.start_date && project.start_date > today ? project.start_date : today} />
+                </div>
+                <div className="fld">
+                  <label htmlFor="al-to">To</label>
+                  <input id="al-to" type="date" name="to" required defaultValue={project.deadline ?? addDays(today, 27)} />
+                </div>
+                <div className="fld">
+                  <label htmlFor="al-hours">Hours a week</label>
+                  <input id="al-hours" type="number" name="hours" min="0.5" max="80" step="0.5" required defaultValue="8" />
+                </div>
+                <div className="fld">
+                  <label htmlFor="al-note">Note (optional)</label>
+                  <input id="al-note" type="text" name="note" maxLength={200} placeholder="e.g. API work" />
+                </div>
+              </div>
+              <button className="btn primary" type="submit"><Icon name="plus" size={15} /> Plan this work</button>
+              <p className="muted xs" style={{ marginTop: 6 }}>
+                The hours are spread over that person&apos;s own working days, so a holiday or a non-working day plans nothing.
+                Approved leave is not subtracted from the plan — that is how an overallocation becomes visible.
+              </p>
+            </form>
+          )}
+        </section>
+      )}
 
       {canManage && jiraMappings !== null && (
         <section className="card flush" style={{ marginTop: 16 }} aria-labelledby="jm-h">

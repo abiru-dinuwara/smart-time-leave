@@ -1,11 +1,16 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireContext } from '@/lib/auth'
-import { Avatar, Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, one, type SP } from '@/components/ui'
+import { Avatar, Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, Tabs, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDate, n1 } from '@/lib/dates'
 import { UUID_RE } from '@/lib/approval-records'
-import { SCOPE_LABEL, WEEK_CHOICES, capacityWarnings, fetchCapacity, horizon, pctTone, scopesFor, summariseWeeks, type CapacityScope } from '@/lib/capacity'
+import {
+  SCOPE_LABEL, SPAN_CHOICES, UNIT_LABEL, WEEK_CHOICES, capacityWarnings, fetchAllocationBreakdown, fetchCapacity,
+  fetchPlan, horizon, planError, planWindow, pctTone, scopesFor, summariseWeeks,
+  type CapacityScope, type CapacityUnit,
+} from '@/lib/capacity'
+import PlanMatrix from './PlanMatrix'
 import { roleLabel } from '@/lib/types'
 
 export const metadata = { title: 'Capacity' }
@@ -25,6 +30,13 @@ export default async function CapacityPage({ searchParams }: { searchParams: SP 
   if (scopes.length === 0) redirect('/')
   const sp = await searchParams
 
+  const view = one(sp.view) === 'summary' ? 'summary' : 'plan'
+  const unit: CapacityUnit = one(sp.unit) === 'month' ? 'month' : 'week'
+  const spanRaw = Number.parseInt(one(sp.span) ?? '', 10)
+  const span = SPAN_CHOICES[unit].includes(spanRaw) ? spanRaw : unit === 'month' ? 3 : 6
+  const offsetRaw = Number.parseInt(one(sp.offset) ?? '', 10)
+  const offset = Number.isInteger(offsetRaw) && Math.abs(offsetRaw) <= 52 ? offsetRaw : 0
+
   const scope = (scopes as string[]).includes(one(sp.scope) ?? '') ? (one(sp.scope) as CapacityScope) : scopes[0]
   const weeksRaw = Number.parseInt(one(sp.weeks) ?? '', 10)
   const weeks = (WEEK_CHOICES as readonly number[]).includes(weeksRaw) ? weeksRaw : 4
@@ -43,7 +55,16 @@ export default async function CapacityPage({ searchParams }: { searchParams: SP 
     : null
   const project = projects.find((p) => p.id === projectId) ?? null
 
-  const res = scope === 'project' && !projectId ? { rows: [], error: null } : await fetchCapacity(supabase, from, to, scope, projectId)
+  const noProject = scope === 'project' && !projectId
+  const win = planWindow(today, unit, span, offset)
+  const [planRes, breakdown] = view === 'plan' && !noProject
+    ? await Promise.all([
+        fetchPlan(supabase, win.from, win.to, scope, projectId, unit),
+        fetchAllocationBreakdown(supabase, win.from, win.to, scope, projectId),
+      ])
+    : [{ rows: [], error: null }, []]
+
+  const res = view === 'summary' && !noProject ? await fetchCapacity(supabase, from, to, scope, projectId) : { rows: [], error: null }
   const summary = summariseWeeks(res.rows)
   const warnings = capacityWarnings(summary, weekLabel)
 
@@ -88,11 +109,21 @@ export default async function CapacityPage({ searchParams }: { searchParams: SP 
   return (
     <>
       <PageHead
-        title="Capacity forecast"
-        sub={`Scheduled working time minus approved leave, ${weekLabel(from)} – ${fmtDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}. Pending leave is shown as a risk.`}
+        title="Capacity planning"
+        sub={view === 'plan'
+          ? `Who has time, and what is already planned for them — ${weekLabel(win.from)} to ${fmtDate(win.to, { day: 'numeric', month: 'short', year: 'numeric' })}.`
+          : `Scheduled working time minus approved leave, ${weekLabel(from)} – ${fmtDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}. Pending leave is shown as a risk.`}
       >
         <a className="btn" href={csvHref}><Icon name="download" size={15} /> Download CSV</a>
       </PageHead>
+
+      <Tabs
+        current={view}
+        items={[
+          { key: 'plan', label: 'Plan', href: `/capacity?${qs({ view: 'plan', scope, unit, span, project: projectId })}` },
+          { key: 'summary', label: 'Leave forecast', href: `/capacity?${qs({ view: 'summary', scope, weeks, project: projectId })}` },
+        ]}
+      />
 
       <form className="card filters" method="get" role="search" aria-label="Choose what to forecast">
         <div className="filter-grid">
@@ -113,22 +144,55 @@ export default async function CapacityPage({ searchParams }: { searchParams: SP 
               </select>
             </div>
           )}
+          {view === 'plan' ? (
+            <>
+              <div className="fld">
+                <label htmlFor="c-unit">Period</label>
+                <select id="c-unit" name="unit" defaultValue={unit}>
+                  {(['week', 'month'] as CapacityUnit[]).map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
+                </select>
+              </div>
+              <div className="fld">
+                <label htmlFor="c-span">How far ahead</label>
+                <select id="c-span" name="span" defaultValue={String(span)}>
+                  {SPAN_CHOICES[unit].map((n) => <option key={n} value={n}>{n} {unit === 'month' ? 'months' : 'weeks'}</option>)}
+                </select>
+              </div>
+            </>
+          ) : (
           <div className="fld">
             <label htmlFor="c-weeks">Weeks ahead</label>
             <select id="c-weeks" name="weeks" defaultValue={String(weeks)}>
               {WEEK_CHOICES.map((w) => <option key={w} value={w}>{w} weeks</option>)}
             </select>
           </div>
+          )}
         </div>
+        <input type="hidden" name="view" value={view} />
         <div className="row">
-          <button className="btn primary" type="submit"><Icon name="filter" size={15} /> Show forecast</button>
+          <button className="btn primary" type="submit"><Icon name="filter" size={15} /> Show</button>
+          {view === 'plan' && (
+            <span className="row tight" role="group" aria-label="Move the period">
+              <Link className="btn" href={`/capacity?${qs({ view, scope, unit, span, project: projectId, offset: offset - 1 })}`} aria-label={`Earlier ${unit === 'month' ? 'month' : 'week'}`}>←</Link>
+              {offset !== 0 && <Link className="btn" href={`/capacity?${qs({ view, scope, unit, span, project: projectId })}`}>Today</Link>}
+              <Link className="btn" href={`/capacity?${qs({ view, scope, unit, span, project: projectId, offset: offset + 1 })}`} aria-label={`Later ${unit === 'month' ? 'month' : 'week'}`}>→</Link>
+            </span>
+          )}
           {scope === 'project' && scopes.length > 1 && <span className="hint-line">Choose &quot;Project team&quot; in Show, then a project.</span>}
         </div>
       </form>
 
-      {res.error && <Notice kind="bad">{/could not find the function|does not exist|PGRST202/i.test(res.error) ? 'The capacity forecast needs database update 0015. Ask whoever manages the database to apply it.' : 'The forecast could not be loaded. Refresh to try again.'}</Notice>}
+      {view === 'plan' && (
+        noProject ? (
+          <div className="card"><Empty title="Choose a project" icon="folder">{projects.length === 0 ? 'You have no active projects.' : 'Pick a project above to plan its team.'}</Empty></div>
+        ) : (
+          <PlanMatrix rows={planRes.rows} unit={unit} breakdown={breakdown} error={planError(planRes.error)} />
+        )
+      )}
 
-      {res.rows.length === 0 && !res.error ? (
+      {view === 'summary' && res.error && <Notice kind="bad">{/could not find the function|does not exist|PGRST202/i.test(res.error) ? 'The capacity forecast needs database update 0015. Ask whoever manages the database to apply it.' : 'The forecast could not be loaded. Refresh to try again.'}</Notice>}
+
+      {view === 'summary' && (res.rows.length === 0 && !res.error ? (
         <div className="card">
           <Empty title="Nobody to forecast yet" icon="users">
             {scope === 'team' && 'People appear here once the System Administrator assigns them to you as their approver.'}
@@ -204,7 +268,7 @@ export default async function CapacityPage({ searchParams }: { searchParams: SP 
           </Card>
           <p className="muted sm">Hours come from each person&apos;s working schedule (company default or their personal schedule), minus company holidays and approved leave. <Link href="/team">Today&apos;s availability</Link> shows who is away right now.</p>
         </>
-      )}
+      ))}
     </>
   )
 }
