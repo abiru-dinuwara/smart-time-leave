@@ -25,9 +25,13 @@ Developer console → **Create → OAuth 2.0 integration**, name "Smart Time & L
 3. **Settings**: copy the **Client ID** and **Secret** (use the copy buttons; never paste them into chat, tickets or commits).
 4. **Distribution** (only needed so employees other than the app owner/contributors can connect): see "Sharing" below.
 
-### Sharing — open item
+### Sharing and the Personal Data Reporting API (update 0021)
 
-Atlassian lets only the app owner and its **Contributors** install an unshared app. To let all employees connect, set Distribution to *Sharing*. Atlassian then asks "Does your app store personal data?". This app stores the Atlassian `accountId` and Jira issue titles → the honest answer is **Yes**, and Atlassian then requires you to confirm the **Personal Data Reporting API** is implemented. **It is not implemented in this update.** Do not tick that box until it is. Until then, add colleagues as Contributors (Contributors page) or implement the reporting API first.
+Atlassian lets only the app owner and its **Contributors** install an unshared app. To let all employees connect, set **Distribution → Edit → Sharing**. Vendor name `Smart Time & Leave`, privacy policy `https://smart-time-leave.vercel.app/privacy`, and support contact URL as you prefer. For "Does your app store personal data?" the honest answer is **Yes** (the app stores the Atlassian account id and e-mail), and Atlassian then asks you to confirm the **Personal Data Reporting API** is implemented.
+
+Update **0021** implements it: a weekly job (`/api/cron/jira-privacy`, Mondays 03:17 UTC, protected by `CRON_SECRET`) reports every connected Atlassian account id to `POST https://api.atlassian.com/app/report-accounts/` in batches of 90 with the oldest retrieval time per account. For accounts Atlassian answers **closed** the stored Jira connection, credentials and unaccepted Jira suggestions are erased; for **updated** the e-mail is fetched again with that person's own token, and if that is impossible the data is erased. Audit entries contain no personal data. Disconnecting also erases the stored data at once.
+
+Only tick the confirmation box after migration 0021 is applied **and** the app build containing the job is live. It has been tested with a mocked Atlassian only; the first real run happens at the next Monday after at least one employee has connected (you can also call the route once with `Authorization: Bearer <CRON_SECRET>`).
 
 ## Environment variables (server-side only — never `NEXT_PUBLIC_`)
 
@@ -41,8 +45,8 @@ Reused from 0019: `INTEGRATION_TOKEN_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY
 
 ## Database
 
-- Migration: `supabase/migrations/0020_jira_timesheet_suggestions.sql` (additive; needs 0019; stops if already applied).
-- Rollback: `supabase/rollback/0020_rollback.sql` (removes Jira connections/credentials and Jira suggestions; mappings are kept in `jira_project_mappings_0020_saved`; Google data and all timesheet entries are untouched).
+- Migrations: `0020_jira_timesheet_suggestions.sql` (additive; needs 0019) then `0021_jira_personal_data_reporting.sql` (additive; needs 0020). Each stops if already applied.
+- Rollback (reverse order): `supabase/rollback/0021_rollback.sql`, then `supabase/rollback/0020_rollback.sql` (removes Jira connections/credentials and Jira suggestions; mappings are kept in `jira_project_mappings_0020_saved`; Google data and all timesheet entries are untouched).
 - Procedure: back up → apply only 0020 → verify RLS/privileges → deploy.
 
 ## Tests (local PostgreSQL 16 + unit tests)
@@ -60,4 +64,5 @@ Reused from 0019: `INTEGRATION_TOKEN_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY
 - PKCE is not documented by Atlassian 3LO and is not used; state is single-use, hashed, user-bound, 10-minute TTL, plus an HttpOnly cookie.
 - A project manager needs their own Jira connection to pick a site when mapping.
 - An activity item is omitted when a worklog exists for the same issue and day.
-- Personal Data Reporting API not implemented (see Sharing).
+- The Personal Data Reporting job (0021) is tested only against a mocked Atlassian. It uses the token of any connected employee (Atlassian recommends the app owner's token). If a person's access was revoked but the connection row remains, that row is reported until the person reconnects or an admin removes it.
+- The audit log keeps the 'Jira connected' entry, which contains the e-mail the person connected with (the same company e-mail already held in profiles).

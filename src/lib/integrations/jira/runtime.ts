@@ -8,6 +8,7 @@ import { jiraConfigStatus } from './config'
 import { PROVIDER_JIRA, type ConnectionInfo, type Deps, type Store, type SyncCounts, type TokenRow } from './service'
 import type { JiraItem } from './jira-api'
 import type { JiraSite } from './oauth'
+import type { PrivacyStore } from './privacy'
 
 const P = PROVIDER_JIRA
 
@@ -98,4 +99,32 @@ export function disconnectDeps(): DepsResult {
   try { key = parseKey(process.env.INTEGRATION_TOKEN_ENCRYPTION_KEY) } catch { return full }
   if (!store) return full
   return { ok: true, deps: { store, cfg: { clientId: '', clientSecret: '', redirectUri: '' }, key, fetch, now: () => new Date() } }
+}
+
+/** Database side of the weekly Atlassian personal data report (update 0021). Service role, server functions only. */
+export function privacyStore(): PrivacyStore | null {
+  const config = getSupabaseConfig()
+  const selected = selectKey(process.env)
+  if (!config || !selected) return null
+  const db = createClient(config.url, selected.key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { 'X-Client-Info': 'smart-time-leave-jira-privacy' } },
+  })
+  const call = async <T,>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await db.rpc(fn, args)
+    if (error) {
+      console.error(`[jira-privacy] database function ${fn} failed (${error.code ?? 'error'})`)
+      throw new Error(`database function ${fn} failed`)
+    }
+    return data as T
+  }
+  return {
+    async listAccounts() {
+      const rows = await call<{ user_id: string; account_id: string; refreshed_at: string }[]>('jira_privacy_accounts', {})
+      return (rows ?? []).map((r) => ({ userId: r.user_id, accountId: r.account_id, refreshedAt: new Date(r.refreshed_at) }))
+    },
+    async erase(userId) { return (await call<boolean>('integration_connection_remove', { p_user: userId, p_provider: P })) === true },
+    async refreshed(userId, email) { return (await call<boolean>('jira_personal_data_refreshed', { p_user: userId, p_email: email })) === true },
+    async audit(action, detail) { await call('jira_privacy_audit', { p_action: action, p_detail: detail }) },
+  }
 }

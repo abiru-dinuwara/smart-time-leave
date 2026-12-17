@@ -43,13 +43,13 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0020_jira_timesheet_suggestions.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012`, `0018`, `0019` and `0020` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0021_jira_personal_data_reporting.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012`, `0018`, `0019`, `0020` and `0021` as **separate runs** (0009 needs the role values that 0008 adds).
 
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
 >
 > **Adding Google Calendar suggestions (update 0019, optional)?** Follow **docs/UPDATE-0019-GOOGLE-CALENDAR.md** (it also explains the Google Cloud and Vercel setup for beginners): back up, optionally run the read-only `supabase/tests/verify_0019_supabase.sql`, apply only `0019_google_calendar_timesheet_suggestions.sql` (additive; stops if 0018 is missing or it is already applied), then add the four `GOOGLE_*` / `INTEGRATION_TOKEN_ENCRYPTION_KEY` variables and deploy. Rollback: `supabase/rollback/0019_rollback.sql` (deletes stored Google credentials, keeps suggestion records and every timesheet entry). Until real Google credentials are added the feature stays hidden and nothing changes for employees.
 
-> **Adding Jira suggestions (update 0020, optional)?** Follow **docs/UPDATE-0020-JIRA.md**: back up, apply only `0020_jira_timesheet_suggestions.sql` (additive; needs 0019), add `JIRA_OAUTH_CLIENT_ID` / `JIRA_OAUTH_CLIENT_SECRET` / `JIRA_OAUTH_REDIRECT_URI`, deploy. Rollback: `supabase/rollback/0020_rollback.sql`. Until the Atlassian credentials are added the Jira card shows "not configured" and nothing changes for employees.
+> **Adding Jira suggestions (update 0020, optional)?** Follow **docs/UPDATE-0020-JIRA.md**: back up, apply only `0020_jira_timesheet_suggestions.sql` and then `0021_jira_personal_data_reporting.sql` (additive; Atlassian personal data reporting), add `JIRA_OAUTH_CLIENT_ID` / `JIRA_OAUTH_CLIENT_SECRET` / `JIRA_OAUTH_REDIRECT_URI`, deploy. Rollback: `supabase/rollback/0020_rollback.sql`. Until the Atlassian credentials are added the Jira card shows "not configured" and nothing changes for employees.
 
 > **Upgrading to update 0018 (leave assistant: schedule, per-year balances, milestones)?** Follow **docs/UPDATE-0018.md**: back up, optionally run the read-only `supabase/tests/verify_0018_supabase.sql`, apply only `0018_leave_assistant_calendar_milestones.sql` (additive; stops if 0014 is missing or it is already applied), then deploy this build. Rollback: `supabase/rollback/0018_rollback.sql` (keeps milestone rows).
 >
