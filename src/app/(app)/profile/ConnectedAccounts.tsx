@@ -6,13 +6,17 @@ import { googleConfigStatus, GOOGLE_AUTHORIZE_PATH } from '@/lib/integrations/go
 import type { AppContext } from '@/lib/auth'
 import { jiraConfigStatus, JIRA_AUTHORIZE_PATH } from '@/lib/integrations/jira/config'
 import SubmitButton from '@/components/SubmitButton'
-import { chooseJiraSite, disconnectGoogleCalendar, disconnectJira } from './actions'
+import { chooseJiraSite, disconnectGoogleCalendar, disconnectJira, removeFutureLeaveEvents, setLeaveCalendarSync } from './actions'
 
 interface Connection {
   connected_account_email: string
   connection_status: 'active' | 'needs_reconnect'
   status_detail: string | null
   last_synced_at: string | null
+  /** update 0022; null when that database update has not been applied yet */
+  leave_sync_enabled?: boolean | null
+  leave_write_granted?: boolean | null
+  last_leave_sync_at?: string | null
 }
 
 const DETAIL: Record<string, string> = {
@@ -64,12 +68,25 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
   const cfg = googleConfigStatus(process.env)
   const { data, error } = await supabase
     .from('calendar_connections')
-    .select('connected_account_email, connection_status, status_detail, last_synced_at')
+    .select('connected_account_email, connection_status, status_detail, last_synced_at, leave_sync_enabled, leave_write_granted, last_leave_sync_at')
     .eq('user_id', profile.id)
     .eq('provider', 'google_calendar')
     .maybeSingle()
-  const conn = (data as Connection | null) ?? null
-  const dbMissing = Boolean(error)
+  let conn = (data as Connection | null) ?? null
+  let dbMissing = Boolean(error)
+  let leaveSyncAvailable = !error
+  if (error) {
+    // 0022 not applied yet: fall back to the columns update 0019 created, so the card still works.
+    const legacy = await supabase
+      .from('calendar_connections')
+      .select('connected_account_email, connection_status, status_detail, last_synced_at')
+      .eq('user_id', profile.id).eq('provider', 'google_calendar').maybeSingle()
+    conn = (legacy.data as Connection | null) ?? null
+    dbMissing = Boolean(legacy.error)
+    leaveSyncAvailable = false
+  }
+  const leaveOn = Boolean(conn?.leave_sync_enabled)
+  const leaveGranted = Boolean(conn?.leave_write_granted)
   const jcfg = jiraConfigStatus(process.env)
   const { data: jdata, error: jerror } = await supabase
     .from('calendar_connections')
@@ -145,9 +162,60 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             ['Status', conn ? (conn.connection_status === 'active' ? 'Connected' : 'Needs reconnection') : 'Not connected'],
             ['Google account', conn ? conn.connected_account_email : '—'],
             ['Last successful sync', conn?.last_synced_at ? fmtStamp(conn.last_synced_at, org.timezone) : conn ? 'Not yet — use Get Suggestions on My Timesheet' : '—'],
-            ['Permission', 'Read-only: events in your primary calendar. Nothing is ever created, changed or deleted in your calendar.'],
+            ['Permission', leaveOn && leaveGranted
+              ? 'Read-only for suggestions, plus permission to add and remove the leave events this app creates in your own calendar. Nothing else in your calendar is changed.'
+              : 'Read-only: events in your primary calendar. Nothing is ever created, changed or deleted in your calendar.'],
+            ...(leaveSyncAvailable && conn
+              ? [['Approved leave in your calendar', leaveOn
+                  ? `On — ${conn.last_leave_sync_at ? `last synced ${fmtStamp(conn.last_leave_sync_at, org.timezone)}` : 'nothing synced yet'}`
+                  : 'Off'] as [string, string]]
+              : []),
           ]}
         />
+
+        {leaveSyncAvailable && conn && (
+          <div className="conn-leave">
+            <h4>Automatically sync approved leave to Google Calendar</h4>
+            <p className="muted sm">
+              When this is on, every working day of your <b>approved</b> leave is blocked in your own Google Calendar as a
+              private <b>Out of Office</b> event, so colleagues see you as busy. Half-days use your own working hours.
+              Nothing is created while a request is still pending or after it is rejected, and if approved leave is
+              cancelled the event is removed again. Your leave type and reason are never sent to Google, and nobody is invited.
+            </p>
+            {conn.connection_status !== 'active' ? (
+              <Notice kind="warn">Reconnect Google Calendar first; leave events cannot be added until then.</Notice>
+            ) : leaveOn ? (
+              <div className="row">
+                <form action={setLeaveCalendarSync}>
+                  <input type="hidden" name="enabled" value="0" />
+                  <SubmitButton className="btn">Switch off</SubmitButton>
+                </form>
+                <form action={removeFutureLeaveEvents}>
+                  <ConfirmButton
+                    className="btn"
+                    confirmClassName="btn danger-solid"
+                    title="Remove your upcoming leave events?"
+                    message={<p>The leave events this app added to your calendar from today onwards are removed. Your approved leave, your balance and your timesheet are not affected.</p>}
+                    confirmLabel="Remove them"
+                  >
+                    Remove my leave events
+                  </ConfirmButton>
+                </form>
+              </div>
+            ) : leaveGranted ? (
+              <form action={setLeaveCalendarSync}>
+                <input type="hidden" name="enabled" value="1" />
+                <SubmitButton className="btn primary">Switch on</SubmitButton>
+              </form>
+            ) : (
+              <form method="post" action={GOOGLE_AUTHORIZE_PATH}>
+                <input type="hidden" name="leave_sync" value="1" />
+                <button className="btn primary" type="submit">Switch on (asks Google for permission)</button>
+                <p className="muted sm">Google will ask you once for permission to add events to your own calendar.</p>
+              </form>
+            )}
+          </div>
+        )}
 
         <details className="conn-privacy">
           <summary>What is used, and why</summary>

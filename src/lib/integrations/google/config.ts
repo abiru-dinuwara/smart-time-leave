@@ -12,6 +12,16 @@ export const GOOGLE_AUTHORIZE_PATH = '/api/integrations/google-calendar/authoriz
 export const GOOGLE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.events.readonly'] as const
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
 
+/**
+ * The extra permission for approved-leave synchronisation (update 0022). `calendar.events.owned` is the
+ * NARROWEST Google scope that can create, change and delete events on a calendar the person owns — their
+ * own primary calendar. It is asked for only when the employee switches the feature on, and it is added
+ * to what they already granted (incremental authorisation), so read-only suggestions keep working for
+ * everybody else.
+ */
+export const CALENDAR_WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned'
+export const GOOGLE_SCOPES_WITH_WRITE = [...GOOGLE_SCOPES, CALENDAR_WRITE_SCOPE] as const
+
 export interface GoogleConfig {
   clientId: string
   clientSecret: string

@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { type NextRequest } from 'next/server'
 import { describeRun } from '@/lib/reminders/run'
 import { runRemindersNow } from '@/lib/reminders/server'
+import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -20,10 +21,21 @@ export async function GET(req: NextRequest) {
   if (got.length !== want.length || !timingSafeEqual(got, want)) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
 
   try {
+    let calendar: Awaited<ReturnType<typeof runLeaveCalendarSync>> = null
+    // bounded: whatever is left over is picked up by the next run or by the employee's Retry
+    for (let pass = 0; pass < 8; pass++) {
+      const r = await runLeaveCalendarSync({ limit: 50 })
+      if (!r) break
+      calendar = calendar
+        ? { claimed: calendar.claimed + r.claimed, created: calendar.created + r.created, updated: calendar.updated + r.updated,
+            deleted: calendar.deleted + r.deleted, retrying: calendar.retrying + r.retrying, failed: calendar.failed + r.failed }
+        : r
+      if (r.claimed < 50) break
+    }
     const result = await runRemindersNow(false)
     // A missing server key is a set-up error the scheduler should report, not a quiet "nothing to do".
     const misconfigured = !result.ran && /server key/.test(result.reason ?? '')
-    return Response.json({ ok: !misconfigured, summary: describeRun(result), ...result, failures: result.failures.length }, { status: misconfigured ? 503 : 200 })
+    return Response.json({ ok: !misconfigured, summary: describeRun(result), ...result, failures: result.failures.length, leaveCalendar: calendar }, { status: misconfigured ? 503 : 200 })
   } catch (e) {
     console.error('[reminders] run failed:', e instanceof Error ? e.message : 'unknown error')
     return Response.json({ ok: false, error: 'The reminder run failed. See the server log.' }, { status: 500 })

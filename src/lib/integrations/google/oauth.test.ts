@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { GoogleError } from './errors'
-import { buildAuthUrl, exchangeCode, fetchAccount, hasCalendarScope, newPkce, newState, refreshAccessToken, revokeToken } from './oauth'
+import { buildAuthUrl, exchangeCode, fetchAccount, hasCalendarScope, hasCalendarWriteScope, newPkce, newState, refreshAccessToken, revokeToken } from './oauth'
 
 // MOCKED Google: every response below is a fixture, no network is used.
 const cfg = { clientId: 'cid.apps.googleusercontent.com', clientSecret: 'csecret', redirectUri: 'http://localhost:3000/api/integrations/google-calendar/callback' }
@@ -43,6 +43,26 @@ test('authorisation URL: code flow, exact scopes, offline access, state and PKCE
   assert.equal(q.get('code_challenge'), 'CHALLENGE')
   assert.equal(q.get('code_challenge_method'), 'S256')
   assert.ok(!u.toString().includes(cfg.clientSecret))
+})
+
+test('switching on leave sync asks for the narrowest write scope AND keeps what was granted before (update 0022)', () => {
+  const u = new URL(buildAuthUrl(cfg, 'S', 'C', true))
+  const q = u.searchParams
+  assert.equal(q.get('scope'), 'openid email https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.events.owned')
+  // incremental authorisation: read-only suggestions must survive this second consent
+  assert.equal(q.get('include_granted_scopes'), 'true')
+  // never the broad scopes
+  for (const wide of ['auth/calendar ', 'calendar.events ', 'calendar.readonly']) assert.ok(!`${q.get('scope')} `.includes(wide), wide)
+  assert.ok(!u.toString().includes(cfg.clientSecret))
+})
+
+test('what Google granted decides what the app may do', () => {
+  const read = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.events.readonly']
+  assert.equal(hasCalendarScope(read), true)
+  assert.equal(hasCalendarWriteScope(read), false)
+  assert.equal(hasCalendarWriteScope([...read, 'https://www.googleapis.com/auth/calendar.events.owned']), true)
+  // a different, broader scope is not treated as the one we asked for
+  assert.equal(hasCalendarWriteScope([...read, 'https://www.googleapis.com/auth/calendar.events']), false)
 })
 
 test('code exchange happens on the server with the secret and the PKCE verifier', async () => {

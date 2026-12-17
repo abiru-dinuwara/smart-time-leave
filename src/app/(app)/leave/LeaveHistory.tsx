@@ -5,6 +5,10 @@ import { Icon } from '@/components/Icon'
 import AddToCalendar from './AddToCalendar'
 import { fmtDate, fmtDateTime, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, LEAVE_STATUS_LABEL, roleLabel, waitingLabel, type StoredRole, type LeaveRequest, type LeaveStatus, type LeaveType } from '@/lib/types'
+import { leaveSyncState, LEAVE_SYNC_TEXT, type ConnectionState, type LeaveSyncRow } from '@/lib/integrations/google/leave-calendar'
+import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
+import SubmitButton from '@/components/SubmitButton'
+import { retryLeaveCalendarSync } from './actions'
 
 const PAGE_SIZE = 20
 const STATUSES: LeaveStatus[] = ['pending', 'approved', 'rejected', 'changes', 'cancelled', 'draft']
@@ -48,6 +52,35 @@ export default async function LeaveHistory({
     ? await supabase.from('leave_history').select('id, leave_id, action, note, created_at, actor_role, actor:profiles!actor_id(full_name)').in('leave_id', ids).order('created_at')
     : { data: [] }
   const history = (histRes.data ?? []) as unknown as Hist[]
+
+  // Calendar sync state of these requests (update 0022). Row-level security keeps this to the owner,
+  // and the table holds no calendar content — only which day is waiting, done or in trouble.
+  let syncRows: (LeaveSyncRow & { leave_request_id: string })[] = []
+  let conn: ConnectionState = { connected: false, needsReconnect: false, leaveSyncEnabled: false, writeGranted: false }
+  let syncAvailable = false
+  if (ids.length) {
+    const [syncRes, connRes] = await Promise.all([
+      supabase.from('leave_calendar_events').select('leave_request_id, work_date, desired_state, sync_status, google_event_id').in('leave_request_id', ids),
+      supabase.from('calendar_connections').select('connection_status, leave_sync_enabled, leave_write_granted').eq('user_id', profile.id).eq('provider', 'google_calendar').maybeSingle(),
+    ])
+    syncAvailable = !syncRes.error
+    syncRows = (syncRes.data ?? []) as unknown as (LeaveSyncRow & { leave_request_id: string })[]
+    const c = connRes.data as { connection_status?: string; leave_sync_enabled?: boolean; leave_write_granted?: boolean } | null
+    if (c) conn = {
+      connected: true,
+      needsReconnect: c.connection_status !== 'active',
+      leaveSyncEnabled: Boolean(c.leave_sync_enabled),
+      writeGranted: Boolean(c.leave_write_granted),
+    }
+    // Days that are due and were missed when the leave was decided (Google down, deploy, timeout) are
+    // picked up here as well, so the employee rarely has to press Retry at all.
+    if (syncRows.some((x) => x.sync_status === 'pending')) void runLeaveCalendarSync({ userId: profile.id, limit: 10 })
+  }
+  const syncFor = (leaveId: string) => {
+    if (!syncAvailable) return null
+    const rows = syncRows.filter((x) => x.leave_request_id === leaveId)
+    return leaveSyncState(rows, conn)
+  }
 
   const qs = (p: Record<string, string | number>) => {
     const u = new URLSearchParams({ tab: 'history' })
@@ -127,6 +160,23 @@ export default async function LeaveHistory({
                       <td>
                         <Badge label={label} tone={tone} />
                         {r.status === 'approved' && r.end_date >= today && <AddToCalendar leave={r} />}
+                        {(() => {
+                          const st = syncFor(r.id)
+                          if (!st) return null
+                          const tone = st === 'synced' || st === 'cancellation_synced' ? 'green' : st === 'failed' || st === 'reconnect' || st === 'left_behind' ? 'amber' : 'gray'
+                          return (
+                            <div className="leave-sync">
+                              <Badge label={LEAVE_SYNC_TEXT[st]} tone={tone} />
+                              {(st === 'failed' || st === 'left_behind') && (
+                                <form action={retryLeaveCalendarSync}>
+                                  <input type="hidden" name="id" value={r.id} />
+                                  <SubmitButton className="btn link xs">Retry sync</SubmitButton>
+                                </form>
+                              )}
+                              {st === 'reconnect' && <Link className="xs" href="/profile">Reconnect →</Link>}
+                            </div>
+                          )
+                        })()}
                         {r.status === 'pending' && r.approval_route && <div className="muted xs">{waitingLabel(r.approval_route)}</div>}
                       </td>
                       <td className="sm cell-wide">

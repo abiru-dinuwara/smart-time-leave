@@ -1,12 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requirePersonalWorkflow } from '@/lib/auth'
+import { requireContext, requirePersonalWorkflow } from '@/lib/auth'
 import { back, friendly } from '@/lib/flash'
 import { HALF_VALUES, REASON_MAX, field, hasErrors, isLeaveIntent, readLeave, tooLong, validateLeave, type FormState, type LeaveIntent } from '@/lib/validation'
 import { isIsoDate } from '@/lib/dates'
 import { UUID_RE } from '@/lib/approval-records'
 import { LEAVE_LABEL, type TeamClash } from '@/lib/types'
+import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 
 /**
  * Create / edit a leave request, either as a draft or submitted for approval.
@@ -180,4 +181,21 @@ export async function revokeCalendarFeed() {
   if (error) back('/leave', 'error', error.message)
   revalidatePath('/leave')
   back('/leave', 'ok', 'Your calendar link was turned off. Calendar apps that used it will stop showing your leave.')
+}
+
+/**
+ * "Retry calendar sync" for the signed-in employee's own leave (update 0022). It only resets the failed
+ * days and runs them again; the leave itself, its balance and its history are never touched.
+ */
+export async function retryLeaveCalendarSync(formData: FormData) {
+  const { supabase, user } = await requireContext()
+  const id = String(formData.get('id') ?? '').trim()
+  const path = '/leave?tab=history'
+  const { data, error } = await supabase.rpc('leave_calendar_retry', { p_leave: id || null })
+  if (error) back(path, 'error', 'Those days could not be queued again just now. Please try again.')
+  const n = Number(data ?? 0)
+  if (n === 0) back(path, 'ok', 'There is nothing waiting to be synced.')
+  await runLeaveCalendarSync({ userId: user.id })
+  revalidatePath('/', 'layout')
+  back(path, 'ok', `Trying Google Calendar again for ${n} day${n === 1 ? '' : 's'}.`)
 }

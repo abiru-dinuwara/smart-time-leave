@@ -715,3 +715,11 @@ label.check input { margin: 2px 0 0; flex: none; inline-size: 16px; block-size: 
 .sug-source { display: inline-flex; align-items: center; gap: 6px; }
 .sug-sources { display: flex; flex-wrap: wrap; gap: var(--space-3, 12px); align-items: center; }
 .sug-sources label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+
+/* Approved-leave calendar sync (update 0022) */
+.conn-leave { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); }
+.conn-leave h4 { margin: 0 0 4px; font-size: 14px; }
+.conn-leave p { margin: 0 0 8px; }
+.conn-leave .row { gap: 8px; flex-wrap: wrap; }
+.leave-sync { margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.leave-sync .btn.link { padding: 0; border: 0; background: none; color: var(--link, #1a56db); text-decoration: underline; cursor: pointer; }

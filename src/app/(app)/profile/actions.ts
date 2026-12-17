@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireContext } from '@/lib/auth'
 import { back } from '@/lib/flash'
 import { disconnect } from '@/lib/integrations/google/service'
-import { disconnectDeps } from '@/lib/integrations/google/runtime'
+import { disconnectDeps, runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 import { disconnect as disconnectJiraService } from '@/lib/integrations/jira/service'
 import { disconnectDeps as jiraDisconnectDeps } from '@/lib/integrations/jira/runtime'
 
@@ -60,4 +60,37 @@ export async function chooseJiraSite(formData: FormData) {
   if (error) back('/profile', 'error', 'That Jira site cannot be used with your connection.')
   revalidatePath('/', 'layout')
   back('/profile', data ? 'ok' : 'error', data ? 'Jira site saved. Use Get Suggestions on My Timesheet.' : 'Connect Jira first.')
+}
+
+/**
+ * Switch "block my approved leave in Google Calendar" on or off, for the SIGNED-IN person only.
+ * Switching on needs Google's extra permission; when it has not been granted yet the employee is sent
+ * to Google first (the Connect button does that). Switching off never deletes events already created.
+ */
+export async function setLeaveCalendarSync(formData: FormData) {
+  const { supabase, user } = await requireContext()
+  const enabled = String(formData.get('enabled') ?? '') === '1'
+  const { error } = await supabase.rpc('set_leave_calendar_sync', { p_enabled: enabled })
+  if (error) {
+    if (/LEAVE_SYNC_NEEDS_PERMISSION/.test(error.message)) back('/profile', 'error', 'Google has not given this app permission to add events to your calendar. Use “Allow leave in my calendar” to grant it.')
+    if (/LEAVE_SYNC_NOT_CONNECTED/.test(error.message)) back('/profile', 'error', 'Connect Google Calendar first.')
+    back('/profile', 'error', 'This needs a database update (0022) that has not been applied yet. Ask your System Administrator.')
+  }
+  revalidatePath('/', 'layout')
+  if (!enabled) back('/profile', 'ok', 'Approved leave will no longer be added to your Google Calendar. Events already created stay in your calendar — use “Remove my leave events” if you want them gone.')
+  void runLeaveCalendarSync({ userId: user.id })
+  back('/profile', 'ok', 'Approved leave will now be blocked in your Google Calendar. Upcoming approved leave is being added now.')
+}
+
+/** Remove the leave events THIS app created in the person's own calendar, from today onwards. */
+export async function removeFutureLeaveEvents() {
+  const { supabase, user } = await requireContext()
+  const { data, error } = await supabase.rpc('leave_calendar_remove_future')
+  if (error) back('/profile', 'error', 'The leave events could not be queued for removal just now. Please try again.')
+  const n = Number(data ?? 0)
+  if (n > 0) await runLeaveCalendarSync({ userId: user.id })
+  revalidatePath('/', 'layout')
+  back('/profile', 'ok', n > 0
+    ? `Removing ${n} upcoming leave event${n === 1 ? '' : 's'} from your Google Calendar.`
+    : 'There are no upcoming leave events from this app in your Google Calendar.')
 }

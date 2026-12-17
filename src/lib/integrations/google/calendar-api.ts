@@ -5,12 +5,13 @@
 // addresses, descriptions, locations, meeting links and attachments are never requested, so
 // they can never be stored or logged.
 import type { ActivityCandidate, FetchResult, SkipCounts, SkipReason } from '../types'
+import { APP_MARKER_KEY, APP_MARKER_VALUE } from './leave-events'
 import { zoned } from '@/lib/suggestions/time'
 import { GoogleError } from './errors'
 import type { Fetch } from './oauth'
 
 const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
-const FIELDS = 'nextPageToken,items(id,status,summary,start,end,eventType,transparency,attendees(self,responseStatus),attendeesOmitted,updated)'
+const FIELDS = 'nextPageToken,items(id,status,summary,start,end,eventType,transparency,attendees(self,responseStatus),attendeesOmitted,updated,extendedProperties/private)'
 export const MAX_PAGES = 8
 const PAGE_SIZE = 250
 
@@ -25,6 +26,7 @@ export interface RawEvent {
   attendees?: { self?: boolean; responseStatus?: string }[]
   attendeesOmitted?: boolean
   updated?: string
+  extendedProperties?: { private?: Record<string, string> }
 }
 
 /**
@@ -99,6 +101,9 @@ export function normaliseEvents(events: RawEvent[], o: NormaliseOptions): FetchR
     if (e.status === 'cancelled') { cancelledIds.push(e.id); bump(skipped, 'cancelled'); continue }
     if (seen.has(e.id)) continue
     seen.add(e.id)
+    // Approved leave this application put in the calendar is an ABSENCE, never worked time. It is
+    // recognised by the private marker it carries, not by its title, which the person may rename.
+    if (e.extendedProperties?.private?.[APP_MARKER_KEY] === APP_MARKER_VALUE) { bump(skipped, 'app_generated'); continue }
     const self = e.attendees?.find((a) => a.self)
     if (self?.responseStatus === 'declined') { bump(skipped, 'declined'); continue }
     if (!e.start?.dateTime || !e.end?.dateTime) {

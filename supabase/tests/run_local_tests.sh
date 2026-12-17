@@ -306,12 +306,36 @@ rm -f "$errf"
 echo "OK: 0021 applies, a second run stops, the rollback removes it, re-apply works."
 
 
+# ---- UPDATE 0022 ------------------------------------------------------------
+# Approved leave -> the employee's own Google Calendar: the outbox, the trigger on the absence
+# records, the employee controls and the worker functions; a second run must stop; two-session
+# concurrency; the rollback removes it and re-applying works.
+"${D[@]}" -f "$M/0022_leave_calendar_sync.sql"
+errf=$(mktemp)
+if "${D[@]}" -f "$M/0022_leave_calendar_sync.sql" >/dev/null 2>"$errf"; then echo "FAIL: 0022 ran twice." >&2; exit 1; fi
+grep -q "UPDATE 0022 STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+"${D[@]}" -f 104_update_0022_tests.sql
+PSQL_DB="$test_db" bash 104_concurrency_0022.sh
+"${D[@]}" -f ../rollback/0022_rollback.sql
+[[ -z "$("${D[@]}" -tA -c "select 1 where to_regclass('public.leave_calendar_events') is not null or to_regprocedure('public.leave_calendar_claim(int,uuid)') is not null or exists (select 1 from information_schema.columns where table_name = 'calendar_connections' and column_name = 'leave_sync_enabled')")" ]] || { echo "FAIL: rollback left 0022 in place." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from public.leave_calendar_events_0022_saved")" -ge 1 ]] || { echo "FAIL: rollback did not keep the calendar event records." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from public.leave_time_records where status = 'active'")" -ge 1 ]] || { echo "FAIL: rollback touched the approved absence records." >&2; exit 1; }
+[[ "$("${D[@]}" -tA -c "select count(*) from public.calendar_connections")" -ge 1 ]] || { echo "FAIL: rollback removed calendar connections." >&2; exit 1; }
+errf=$(mktemp)
+if "${D[@]}" -f ../rollback/0022_rollback.sql >/dev/null 2>"$errf"; then echo "FAIL: 0022 rollback ran twice." >&2; exit 1; fi
+grep -q "0022 ROLLBACK STOPPED" "$errf" || { cat "$errf" >&2; exit 1; }
+rm -f "$errf"
+"${D[@]}" -f "$M/0022_leave_calendar_sync.sql"
+echo "OK: 0022 applies, a second run stops, the rollback keeps the records aside, re-apply works."
+
+
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -322,7 +346,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -333,7 +357,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -355,7 +379,7 @@ rm -f "$errf"
 J=("${P[@]}" -d "$fresh12_db")
 "${J[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
+  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
   "${J[@]}" -f "$m"
 done
 "${J[@]}" -f 30_test_helpers.sql
@@ -419,5 +443,7 @@ PSQL_DB="$fresh20_db" bash 101_concurrency_0019.sh
 "${N[@]}" -f 102_update_0020_tests.sql
 PSQL_DB="$fresh20_db" bash 102_concurrency_0020.sh
 "${N[@]}" -f 103_update_0021_tests.sql
-echo "OK: 0020 and 0021 on a fresh install of every migration."
+"${N[@]}" -f 104_update_0022_tests.sql
+PSQL_DB="$fresh20_db" bash 104_concurrency_0022.sh
+echo "OK: 0020, 0021 and 0022 on a fresh install of every migration."
 echo "ALL DATABASE SUITES PASSED"

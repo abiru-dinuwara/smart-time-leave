@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getContext } from '@/lib/auth'
 import { completeConnect, connectFailureText } from '@/lib/integrations/google/service'
-import { googleDeps } from '@/lib/integrations/google/runtime'
-import { STATE_COOKIE, STATE_COOKIE_PATH } from '@/lib/integrations/google/cookie'
+import { googleDeps, runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
+import { LEAVE_SYNC_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH } from '@/lib/integrations/google/cookie'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
   const done = (kind: 'ok' | 'error', message: string) => {
     const res = NextResponse.redirect(new URL(`/profile?${kind}=${encodeURIComponent(message)}`, req.nextUrl.origin), 303)
     res.cookies.set(STATE_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: 0 })
+    res.cookies.set(LEAVE_SYNC_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: 0 })
     res.headers.set('Cache-Control', 'no-store')
     return res
   }
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
   if (!d.ok) return done('error', 'Google Calendar is not configured on this server yet. Ask the System Administrator.')
 
   const q = req.nextUrl.searchParams
+  const wantsLeaveSync = req.cookies.get(LEAVE_SYNC_COOKIE)?.value === '1'
   let result
   try {
     result = await completeConnect(d.deps, {
@@ -35,9 +37,19 @@ export async function GET(req: NextRequest) {
       cookieState: req.cookies.get(STATE_COOKIE)?.value ?? null,
       code: q.get('code'),
       googleError: q.get('error'),
+      wantsLeaveSync,
     })
   } catch {
     return done('error', 'Google Calendar could not be connected. This may need a database update (0019); ask the System Administrator.')
   }
-  return result.ok ? done('ok', `Google Calendar connected (${result.email}).`) : done('error', connectFailureText[result.reason])
+  if (!result.ok) return done('error', connectFailureText[result.reason])
+  if (result.leaveSync === 'on') {
+    // Start straight away so the first days appear while the employee is still looking at the page.
+    void runLeaveCalendarSync({ userId: ctx.user.id, appUrl: req.nextUrl.origin })
+    return done('ok', `Google Calendar connected (${result.email}). Approved leave will now be blocked in your calendar.`)
+  }
+  if (result.leaveSync === 'not_granted') {
+    return done('error', `Google Calendar is connected (${result.email}), but permission to add events was not granted, so approved leave cannot be blocked in your calendar. Try again and tick that permission on Google's page.`)
+  }
+  return done('ok', `Google Calendar connected (${result.email}).`)
 }

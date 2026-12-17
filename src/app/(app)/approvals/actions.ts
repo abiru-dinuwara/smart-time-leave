@@ -5,6 +5,18 @@ import { requireApprover } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
 import { back, friendly } from '@/lib/flash'
 import { isIsoDate } from '@/lib/dates'
+import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
+
+/**
+ * After a leave decision is COMMITTED, give the employee's own Google Calendar a nudge (update 0022).
+ * It runs outside the approval, never throws, and a Google problem leaves the decision untouched:
+ * anything that does not get through here is retried later from the durable queue.
+ */
+async function nudgeLeaveCalendar(owner: unknown) {
+  try {
+    if (typeof owner === 'string' && UUID_RE.test(owner)) await runLeaveCalendarSync({ userId: owner })
+  } catch { /* the decision stands either way */ }
+}
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const DECISIONS = ['approved', 'rejected', 'changes'] as const
@@ -52,6 +64,8 @@ export async function decideLeave(formData: FormData) {
   const revision = readRevision(formData, path)
   const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note, p_revision: revision })
   if (error) back(path, 'error', error.message)
+  const { data: owner } = await supabase.from('leave_requests').select('user_id').eq('id', id).maybeSingle()
+  await nudgeLeaveCalendar((owner as { user_id?: string } | null)?.user_id)
   revalidatePath('/', 'layout')
   back(path, 'ok', `Leave request ${LABEL[decision]}. The requester has been notified.`)
 }
@@ -89,6 +103,8 @@ export async function decideCancellation(formData: FormData) {
   if (decision === 'rejected' && !note) back(path, 'error', 'Please add a note so the employee knows why the cancellation was refused.')
   const { error } = await supabase.rpc('decide_leave_cancellation', { p_id: id, p_decision: decision, p_note: note })
   if (error) back(path, 'error', friendly(error.message))
+  const { data: cancelled } = await supabase.from('leave_cancellation_requests').select('leave_requests(user_id)').eq('id', id).maybeSingle()
+  await nudgeLeaveCalendar((cancelled as { leave_requests?: { user_id?: string } } | null)?.leave_requests?.user_id)
   revalidatePath('/', 'layout')
   back(path, 'ok', decision === 'approved' ? 'Leave cancelled. The booking and its balance have been released.' : 'Cancellation refused. The leave stays approved.')
 }

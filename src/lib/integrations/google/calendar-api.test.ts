@@ -82,6 +82,21 @@ test('daylight saving: wall-clock times are taken in the company zone (New York,
   assert.equal(r.candidates.length, 1)
 })
 
+test('leave events this app created are never imported as worked time (update 0022)', () => {
+  // Same shape as a normal meeting — only the private marker tells them apart, never the title.
+  const base = { status: 'confirmed', start: { dateTime: '2026-06-10T09:00:00Z' }, end: { dateTime: '2026-06-10T12:45:00Z' },
+                 attendees: [{ self: true, responseStatus: 'accepted' }, {}] }
+  const events: RawEvent[] = [
+    { ...base, id: 'leave-am', summary: 'Out of Office', extendedProperties: { private: { stlApp: 'smart-time-leave', stlKind: 'approved-leave' } } },
+    { ...base, id: 'renamed', summary: 'Team workshop', extendedProperties: { private: { stlApp: 'smart-time-leave', stlKind: 'approved-leave' } } },
+    { ...base, id: 'someone-elses', summary: 'Out of Office', extendedProperties: { private: { other: 'app' } } },
+    { ...base, id: 'real-meeting', summary: 'Design review' },
+  ]
+  const r = normaliseEvents(events, { timeZone: 'UTC', date: '2026-06-10', now: new Date('2026-06-10T20:00:00Z') })
+  assert.deepEqual(r.candidates.map((c) => c.externalId).sort(), ['real-meeting', 'someone-elses'])
+  assert.equal(r.skipped.app_generated, 2)
+})
+
 // ---- listing: pagination, request shape, error mapping -----------------------------------------------------------
 function pages(...bodies: { status?: number; json: unknown }[]) {
   const urls: string[] = []; const auth: (string | undefined)[] = []

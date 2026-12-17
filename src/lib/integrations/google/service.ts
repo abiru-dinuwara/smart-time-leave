@@ -9,7 +9,7 @@ import { PROVIDER_GOOGLE_CALENDAR, type SkipCounts } from '../types'
 import { listPrimaryEvents, normaliseEvents } from './calendar-api'
 import type { GoogleConfig } from './config'
 import { friendlyGoogleError, GoogleError, NEEDS_RECONNECT } from './errors'
-import { buildAuthUrl, exchangeCode, fetchAccount, hasCalendarScope, newPkce, newState, refreshAccessToken, revokeToken, type Fetch } from './oauth'
+import { buildAuthUrl, exchangeCode, fetchAccount, hasCalendarScope, hasCalendarWriteScope, newPkce, newState, refreshAccessToken, revokeToken, type Fetch } from './oauth'
 
 const P = PROVIDER_GOOGLE_CALENDAR
 
@@ -37,6 +37,8 @@ export interface Store {
   tokensUpdate(user: string, accessEnc: string, expires: Date, refreshEnc: string | null): Promise<boolean>
   connectionMark(user: string, detail: 'revoked' | 'expired' | 'missing_permission' | 'invalid'): Promise<void>
   connectionRemove(user: string): Promise<boolean>
+  /** Record whether Google granted the leave-writing permission, and switch the feature on when asked. */
+  writeGrantSet(user: string, granted: boolean, enable: boolean): Promise<void>
   syncSuggestions(user: string, calendar: string, date: string, items: SuggestionItem[]): Promise<SyncCounts>
 }
 
@@ -52,16 +54,19 @@ export const OAUTH_TTL_SECONDS = 600
 
 // ------------------------------------------------------------------ connect
 
-/** Step 1: a one-use state + PKCE verifier, bound to this signed-in person. Returns where to send the browser. */
-export async function beginConnect(d: Deps, userId: string): Promise<{ url: string; state: string }> {
+/**
+ * Step 1: a one-use state + PKCE verifier, bound to this signed-in person. Returns where to send the browser.
+ * `withWrite` also asks for the permission needed to put approved leave in the person's own calendar.
+ */
+export async function beginConnect(d: Deps, userId: string, withWrite = false): Promise<{ url: string; state: string }> {
   const state = newState()
   const pkce = newPkce()
   await d.store.oauthBegin(userId, sha256Hex(state), encrypt(pkce.verifier, ctx(userId, P, 'pkce'), d.key), OAUTH_TTL_SECONDS)
-  return { url: buildAuthUrl(d.cfg, state, pkce.challenge), state }
+  return { url: buildAuthUrl(d.cfg, state, pkce.challenge, withWrite), state }
 }
 
 export type ConnectFailure = 'denied' | 'state' | 'missing_permission' | 'google' | 'network'
-export type ConnectResult = { ok: true; email: string } | { ok: false; reason: ConnectFailure }
+export type ConnectResult = { ok: true; email: string; leaveSync: 'on' | 'not_granted' | 'untouched' } | { ok: false; reason: ConnectFailure }
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
@@ -72,7 +77,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
  */
 export async function completeConnect(
   d: Deps,
-  a: { userId: string; state: string | null; cookieState: string | null; code: string | null; googleError: string | null },
+  a: { userId: string; state: string | null; cookieState: string | null; code: string | null; googleError: string | null; wantsLeaveSync?: boolean },
 ): Promise<ConnectResult> {
   if (!a.state || !a.cookieState || !same(a.state, a.cookieState)) return { ok: false, reason: 'state' }
   const verifierEnc = await d.store.oauthConsume(a.userId, sha256Hex(a.state)) // single use, and only for the person who began it
@@ -95,7 +100,10 @@ export async function completeConnect(
       refreshEnc: t.refreshToken ? encrypt(t.refreshToken, ctx(a.userId, P, 'refresh'), d.key) : null,
       expires: t.expiresAt,
     })
-    return { ok: true, email: acct.email }
+    // Incremental authorisation: Google may hand back more scopes than were asked for this time.
+    const write = hasCalendarWriteScope(t.scopes)
+    await d.store.writeGrantSet(a.userId, write, Boolean(a.wantsLeaveSync) && write)
+    return { ok: true, email: acct.email, leaveSync: a.wantsLeaveSync ? (write ? 'on' : 'not_granted') : 'untouched' }
   } catch (e) {
     return { ok: false, reason: e instanceof GoogleError && e.code === 'network' ? 'network' : 'google' }
   }

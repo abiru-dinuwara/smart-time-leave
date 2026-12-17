@@ -38,7 +38,9 @@ class MemStore implements Store {
   async connectionMark(user: string, detail: 'revoked' | 'expired' | 'missing_permission' | 'invalid') {
     const c = this.conn.get(user); if (c) { c.status = 'needs_reconnect'; c.detail = detail; c.encryptedAccess = null; c.encryptedRefresh = null; c.expiresAt = null }
   }
-  async connectionRemove(user: string) { return this.conn.delete(user) }
+  async connectionRemove(user: string) { this.writeGrants.delete(user); return this.conn.delete(user) }
+  writeGrants = new Map<string, { granted: boolean; enabled: boolean }>()
+  async writeGrantSet(user: string, granted: boolean, enable: boolean) { this.writeGrants.set(user, { granted, enabled: enable }) }
   async syncSuggestions(user: string, calendar: string, date: string, items: SuggestionItem[]): Promise<SyncCounts> {
     const c: SyncCounts = { inserted: 0, updated: 0, withdrawn: 0, recorded_changes: 0, unchanged: 0 }
     for (const i of items) {
@@ -85,7 +87,7 @@ async function connect(d: Deps, user: string) {
 test('OAUTH success: state + PKCE bound to the person, code exchanged on the server, tokens stored ENCRYPTED, account shown', async () => {
   const s = new MemStore(), g = google(), d = deps(s, g)
   const { url, state, r } = await connect(d, 'u1')
-  assert.deepEqual(r, { ok: true, email: 'emp1@example.com' })
+  assert.deepEqual(r, { ok: true, email: 'emp1@example.com', leaveSync: 'untouched' })
   const q = new URL(url).searchParams
   assert.equal(q.get('state'), state); assert.equal(q.get('code_challenge_method'), 'S256')
   // the database only ever sees the hash of the state, and the verifier encrypted

@@ -11,6 +11,7 @@ export interface SummaryInput {
 const SKIP_TEXT: Record<SkipReason, string> = {
   cancelled: 'cancelled', declined: 'declined by you', all_day: 'all-day', not_a_meeting: 'out of office, focus time or similar',
   personal: 'personal (nobody else invited, or shown as free)', not_finished: 'not finished yet', crosses_midnight: 'running past midnight', no_duration: 'with no length',
+  app_generated: 'your approved leave (added by this app)',
 }
 
 export function syncSummary(r: SummaryInput, isToday: boolean): string {

@@ -1,7 +1,7 @@
 // Google OAuth 2.0 authorization-code flow with PKCE (update 0019). Pure functions over an
 // injectable fetch, so every step is tested with mocked Google responses.
 import { createHash, randomBytes } from 'node:crypto'
-import { CALENDAR_SCOPE, GOOGLE_SCOPES, type GoogleConfig } from './config'
+import { CALENDAR_SCOPE, CALENDAR_WRITE_SCOPE, GOOGLE_SCOPES, GOOGLE_SCOPES_WITH_WRITE, type GoogleConfig } from './config'
 import { GoogleError } from './errors'
 
 export type Fetch = typeof fetch
@@ -19,15 +19,20 @@ export function newPkce() {
   return { verifier, challenge: b64url(createHash('sha256').update(verifier).digest()) }
 }
 
-export function buildAuthUrl(cfg: GoogleConfig, state: string, challenge: string): string {
+/**
+ * Where to send the browser. With `withWrite` the extra leave-writing permission is asked for as well,
+ * and Google is told to KEEP what the person already granted (incremental authorisation), so an employee
+ * who only wants read-only suggestions never loses them.
+ */
+export function buildAuthUrl(cfg: GoogleConfig, state: string, challenge: string, withWrite = false): string {
   const q = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,
     response_type: 'code',
-    scope: GOOGLE_SCOPES.join(' '),
+    scope: (withWrite ? GOOGLE_SCOPES_WITH_WRITE : GOOGLE_SCOPES).join(' '),
     access_type: 'offline',        // a refresh token, so the connection survives the 1-hour access token
     prompt: 'consent',             // always return a refresh token, also when reconnecting
-    include_granted_scopes: 'false',
+    include_granted_scopes: withWrite ? 'true' : 'false',
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
@@ -118,3 +123,5 @@ export async function fetchAccount(accessToken: string, f: Fetch = fetch): Promi
 }
 
 export const hasCalendarScope = (scopes: string[]) => scopes.includes(CALENDAR_SCOPE)
+/** Did Google grant the permission needed to put approved leave in the person's own calendar? */
+export const hasCalendarWriteScope = (scopes: string[]) => scopes.includes(CALENDAR_WRITE_SCOPE)

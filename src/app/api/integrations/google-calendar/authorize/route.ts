@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getContext } from '@/lib/auth'
 import { beginConnect } from '@/lib/integrations/google/service'
 import { googleDeps } from '@/lib/integrations/google/runtime'
-import { STATE_COOKIE, STATE_COOKIE_PATH } from '@/lib/integrations/google/cookie'
+import { LEAVE_SYNC_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH } from '@/lib/integrations/google/cookie'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,9 +33,16 @@ export async function POST(req: NextRequest) {
   const d = googleDeps()
   if (!d.ok) return to(req, '/profile', 'error', 'Google Calendar is not configured on this server yet. Ask the System Administrator.')
 
+  // "Switch on approved-leave sync" asks Google for the extra write permission as well.
+  let wantsLeaveSync = false
+  try {
+    const form = await req.formData()
+    wantsLeaveSync = String(form.get('leave_sync') ?? '') === '1'
+  } catch { /* no form body: a plain connect */ }
+
   let begun
   try {
-    begun = await beginConnect(d.deps, ctx.user.id)
+    begun = await beginConnect(d.deps, ctx.user.id, wantsLeaveSync)
   } catch {
     return to(req, '/profile', 'error', 'Google Calendar could not be started. This needs a database update (0019) or a server key; ask the System Administrator.')
   }
@@ -44,6 +51,12 @@ export async function POST(req: NextRequest) {
     httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: 600,
     secure: new URL(d.deps.cfg.redirectUri).protocol === 'https:',
   })
+  if (wantsLeaveSync) {
+    res.cookies.set(LEAVE_SYNC_COOKIE, '1', {
+      httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: 600,
+      secure: new URL(d.deps.cfg.redirectUri).protocol === 'https:',
+    })
+  }
   res.headers.set('Cache-Control', 'no-store')
   return res
 }
