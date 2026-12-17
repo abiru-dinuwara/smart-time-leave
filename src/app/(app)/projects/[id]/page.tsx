@@ -9,7 +9,8 @@ import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
 import { APP_ROLES, ROLE_LABEL, roleLabel, type AppRole, type Project } from '@/lib/types'
 import { MILESTONE_KINDS, MILESTONE_KIND_LABEL, MILESTONE_NAME_MAX, type MilestoneKind } from '@/lib/milestones'
-import { addMilestone, assignMember, deleteMilestone, setProjectStatus, unassignMember, updateMilestone } from '../actions'
+import { addJiraMapping, addMilestone, assignMember, deleteMilestone, removeJiraMapping, setProjectStatus, unassignMember, updateMilestone } from '../actions'
+import { jiraConfigStatus } from '@/lib/integrations/jira/config'
 
 export const metadata = { title: 'Project team' }
 
@@ -79,6 +80,21 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
     supabase.from('project_milestones').select('id, name, kind, milestone_date').eq('project_id', id).order('milestone_date').order('name'),
   ])
   const milestones = (msRes.data ?? []) as Milestone[]
+  // Jira mappings (update 0020): visible only to people who manage this project (row-level security). Hidden when 0020 is not applied.
+  type JiraMap = { id: string; site_id: string; site_name: string; jira_project_key: string }
+  let jiraMappings = null as JiraMap[] | null
+  let jiraSites: { site_id: string; site_name: string }[] = []
+  if (canManage) {
+    const [mRes, sRes] = await Promise.all([
+      supabase.from('jira_project_mappings').select('id, site_id, site_name, jira_project_key').eq('project_id', id).order('jira_project_key'),
+      supabase.rpc('jira_sites_for_mapping'),
+    ])
+    if (!mRes.error) {
+      jiraMappings = (mRes.data ?? []) as JiraMap[]
+      jiraSites = ((sRes.data ?? []) as { site_id: string; site_name: string }[])
+    }
+  }
+  const jiraReady = jiraConfigStatus(process.env).ok
   const members = (memRes.data ?? []) as unknown as Member[]
   const current = members.filter((m) => m.active)
   const currentIds = new Set(current.map((m) => m.employee_id))
@@ -351,6 +367,65 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
           </form>
         )}
       </section>
+
+      {canManage && jiraMappings !== null && (
+        <section className="card flush" style={{ marginTop: 16 }} aria-labelledby="jm-h">
+          <div className="ch">
+            <h2 id="jm-h">Jira mapping <span className="muted">({jiraMappings.length})</span></h2>
+            <span className="muted sm">Lets Jira worklogs of your team suggest this project on their timesheet. Nobody is assigned and no project is created by it.</span>
+          </div>
+          {jiraMappings.length === 0 ? (
+            <Empty title="No Jira project mapped" icon="link">Add the Jira project key (for example PAY) and its Jira site. Employees assigned to this project then get it suggested when they import Jira work; everyone else still chooses a project themselves.</Empty>
+          ) : (
+            <TableScroll label="Jira project mappings">
+              <table>
+                <thead><tr><th scope="col">Jira project</th><th scope="col">Jira site</th><th scope="col"><span className="sr">Actions</span></th></tr></thead>
+                <tbody>
+                  {jiraMappings.map((m) => (
+                    <tr key={m.id}>
+                      <td><Tag>{m.jira_project_key}</Tag></td>
+                      <td className="sm">{m.site_name || m.site_id}</td>
+                      <td>
+                        <form action={removeJiraMapping}>
+                          <input type="hidden" name="project" value={project.id} />
+                          <input type="hidden" name="id" value={m.id} />
+                          <ConfirmButton
+                            className="btn danger s"
+                            confirmClassName="btn danger-solid"
+                            title={`Remove the mapping for ${m.jira_project_key}?`}
+                            message={<p>New Jira suggestions will no longer pick this project for {m.jira_project_key}. Suggestions already accepted and timesheet entries are not changed.</p>}
+                            confirmLabel="Remove mapping"
+                          >
+                            Remove
+                          </ConfirmButton>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+          {jiraSites.length === 0 ? (
+            <div style={{ padding: '12px 16px' }}>
+              <Notice kind="info">{jiraReady ? 'To add a mapping, connect your own Jira account first (My Profile → Connected accounts) so its sites are known.' : 'Jira is not set up on this server yet, so mappings cannot be added.'}</Notice>
+            </div>
+          ) : (
+            <form action={addJiraMapping} className="row tight" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', padding: '12px 16px' }}>
+              <input type="hidden" name="project" value={project.id} />
+              <div className="fld">
+                <label htmlFor="jm-site">Jira site</label>
+                <select id="jm-site" name="site_id" defaultValue={jiraSites.length === 1 ? jiraSites[0].site_id : ''} required>
+                  <option value="" disabled>Choose…</option>
+                  {jiraSites.map((x) => <option key={x.site_id} value={x.site_id}>{x.site_name || x.site_id}</option>)}
+                </select>
+              </div>
+              <div className="fld"><label htmlFor="jm-key">Jira project key</label><input id="jm-key" name="jira_key" maxLength={20} required placeholder="e.g. PAY" style={{ textTransform: 'uppercase' }} /></div>
+              <SubmitButton className="btn primary" pendingLabel="Mapping…">Map Jira project</SubmitButton>
+            </form>
+          )}
+        </section>
+      )}
 
       <section className="card flush" style={{ marginTop: 16 }}>
         <div className="ch">

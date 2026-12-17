@@ -18,9 +18,13 @@ export interface SuggestionView {
   task: string
   description: string
   dateLabel: string
-  start: string
-  end: string
-  durationMin: number
+  /** null for a Jira ACTIVITY item: Jira records no duration, so the person enters the times. */
+  start: string | null
+  end: string | null
+  durationMin: number | null
+  source: 'google_calendar' | 'jira'
+  kind: 'meeting' | 'worklog' | 'activity'
+  issueKey: string | null
   /** Accepting is refused until the person fixes this (leave or another entry / suggestion overlaps). */
   blocked: boolean
   warnings: { level: 'block' | 'warn'; text: string }[]
@@ -32,14 +36,15 @@ export interface SuggestionView {
  */
 export default function SuggestionCard({ s, projects, others, returnPath }: { s: SuggestionView; projects: P[]; others: { start_time: string; end_time: string }[]; returnPath: string }) {
   const [state, action, pending] = useActionState(acceptSuggestion, initialFormState)
-  const [editing, setEditing] = useState(false)
+  const needsTimes = s.start === null || s.end === null
+  const [editing, setEditing] = useState(needsTimes)
   const [clientErrors, setClientErrors] = useState<FieldErrors>({})
   const [checked, setChecked] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const needsNote = Boolean(state.errors.outside_dates_note)
   const open = editing || needsNote
   const errors: FieldErrors = checked ? clientErrors : state.errors
-  const v = state.values ?? { project_id: s.project?.id ?? '', task: s.task, description: s.description, start_time: s.start, end_time: s.end, break_min: '0', outside_dates_note: '' }
+  const v = state.values ?? { project_id: s.project?.id ?? '', task: s.task, description: s.description, start_time: s.start ?? '', end_time: s.end ?? '', break_min: '0', outside_dates_note: '' }
   const list = s.project ? projects : s.candidates.length ? s.candidates : projects
   const uid = `sg-${s.id}`
 
@@ -58,20 +63,26 @@ export default function SuggestionCard({ s, projects, others, returnPath }: { s:
         <div>
           <h3 id={`${uid}-t`} className="sug-title">{s.title}</h3>
           <div className="row tight">
-            <Badge label="Source: Google Calendar" tone="blue" icon={false} />
+            <Badge label={s.source === 'jira' ? (s.kind === 'activity' ? 'Source: Jira Activity' : 'Source: Jira Worklog') : 'Source: Google Calendar'} tone="blue" icon={false} />
+            {s.issueKey && <Tag>{s.issueKey}</Tag>}
             <Badge label="Pending review" tone="amber" icon={false} />
           </div>
         </div>
         <div className="right">
-          <strong>{fmtMinutes(s.durationMin)}</strong> <span className="muted sm">suggested</span>
-          <div className="muted xs">From the calendar times, not verified</div>
+          {s.durationMin === null ? (
+            <><strong>Duration: Requires employee confirmation</strong>
+              <div className="muted xs">Jira does not record how long this took</div></>
+          ) : (
+            <><strong>{fmtMinutes(s.durationMin)}</strong> <span className="muted sm">suggested</span>
+              <div className="muted xs">{s.source === 'jira' ? 'From the Jira worklog, not verified' : 'From the calendar times, not verified'}</div></>
+          )}
         </div>
       </div>
 
       <div className="sug-meta">
         <span><span className="muted">Project:</span> {s.project ? <><Tag>{s.project.code}</Tag> {s.project.name}</> : <b>{s.candidates.length > 1 ? 'Several match — choose one' : 'Not found — choose one'}</b>}</span>
         <span><span className="muted">Date:</span> {s.dateLabel}</span>
-        <span><span className="muted">Time:</span> {s.start}–{s.end}</span>
+        <span><span className="muted">Time:</span> {s.start && s.end ? `${s.start}–${s.end}` : 'Not recorded in Jira — enter it below'}</span>
         <span><span className="muted">Task:</span> {s.task}</span>
       </div>
 
@@ -119,7 +130,7 @@ export default function SuggestionCard({ s, projects, others, returnPath }: { s:
             )}
             <div className="sug-actions">
               <SubmitButton pendingLabel="Saving…">Save as draft entry</SubmitButton>
-              <button type="button" className="btn" onClick={() => { setEditing(false); setChecked(false) }}>Cancel edit</button>
+              {!needsTimes && <button type="button" className="btn" onClick={() => { setEditing(false); setChecked(false) }}>Cancel edit</button>}
             </div>
           </div>
         ) : (
@@ -132,7 +143,7 @@ export default function SuggestionCard({ s, projects, others, returnPath }: { s:
                 </select>
               </Field>
             )}
-            <SubmitButton pendingLabel="Adding…" disabled={s.blocked}>Accept</SubmitButton>
+            <SubmitButton pendingLabel="Adding…" disabled={s.blocked || needsTimes}>Accept</SubmitButton>
             <button type="button" className="btn" onClick={() => setEditing(true)}>Edit</button>
           </div>
         )}

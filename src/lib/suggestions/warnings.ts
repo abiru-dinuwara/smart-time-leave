@@ -15,7 +15,7 @@ export interface DayContext {
 export interface Slot { start_time: string; end_time: string }
 
 export interface Warning {
-  code: 'no_project' | 'ambiguous_project' | 'leave' | 'entry_overlap' | 'suggestion_overlap' | 'not_work_day' | 'outside_hours' | 'break' | 'unconfirmed' | 'changed' | 'cancelled'
+  code: 'no_project' | 'ambiguous_project' | 'needs_times' | 'leave' | 'entry_overlap' | 'suggestion_overlap' | 'not_work_day' | 'outside_hours' | 'break' | 'unconfirmed' | 'changed' | 'cancelled'
   /** block = accepting is refused until fixed; warn = review, can still be accepted. */
   level: 'block' | 'warn'
   text: string
@@ -34,33 +34,41 @@ export function hitsLeave(start: number, end: number, session: 'full' | 'AM' | '
 export function suggestionWarnings(
   s: {
     id: string
-    start_time: string; end_time: string
+    /** null for a Jira ACTIVITY suggestion: Jira does not record how long the work took, so no time is ever invented. */
+    start_time: string | null; end_time: string | null
     suggested_project_id: string | null
     candidate_project_ids: string[]
     self_response: string | null
     event_title: string
     source_change?: { kind?: string; title?: string; start?: string; end?: string } | null
     status?: string
+    /** 'jira' changes the wording of source-change warnings; anything else is treated as a calendar. */
+    provider?: string
   },
   ctx: DayContext | null,
   entries: Slot[],
-  otherPending: { id: string; start_time: string; end_time: string; event_title: string }[],
+  otherPending: { id: string; start_time: string | null; end_time: string | null; event_title: string; provider?: string }[],
   /** The values to check; when the person edits the card these replace the suggested ones. */
   chosen?: { project_id?: string | null; start_time?: string; end_time?: string },
 ): Warning[] {
   const w: Warning[] = []
-  const slot: Slot = { start_time: chosen?.start_time ?? s.start_time, end_time: chosen?.end_time ?? s.end_time }
+  const startT = chosen?.start_time ?? s.start_time
+  const endT = chosen?.end_time ?? s.end_time
+  const slot: Slot | null = startT && endT ? { start_time: startT, end_time: endT } : null
   const project = chosen && 'project_id' in chosen ? chosen.project_id : s.suggested_project_id
   if (!project) {
     w.push(s.candidate_project_ids.length > 1
       ? { code: 'ambiguous_project', level: 'block', text: 'More than one project matches the title. Choose the correct project.' }
       : { code: 'no_project', level: 'block', text: 'No project was found in the title. Choose the project.' })
   }
-  const clash = entries.find((e) => overlaps(slot, e))
+  if (!slot) {
+    w.push({ code: 'needs_times', level: 'warn', text: 'Jira does not record how long this took. Choose Edit and enter the start and end time yourself; no hours are assumed.' })
+  }
+  const clash = slot ? entries.find((e) => overlaps(slot, e)) : undefined
   if (clash) w.push({ code: 'entry_overlap', level: 'block', text: `Overlaps a timesheet entry you already have (${clash.start_time.slice(0, 5)}–${clash.end_time.slice(0, 5)}).` })
-  const sClash = otherPending.find((o) => o.id !== s.id && overlaps(slot, o))
-  if (sClash) w.push({ code: 'suggestion_overlap', level: 'block', text: `Overlaps another suggested meeting (${sClash.event_title || 'meeting'}, ${sClash.start_time.slice(0, 5)}–${sClash.end_time.slice(0, 5)}). Dismiss one of them or change the times.` })
-  if (ctx) {
+  const sClash = slot ? otherPending.find((o): o is typeof o & { start_time: string; end_time: string } => o.id !== s.id && !!o.start_time && !!o.end_time && overlaps(slot, { start_time: o.start_time, end_time: o.end_time })) : undefined
+  if (sClash) w.push({ code: 'suggestion_overlap', level: 'block', text: `Overlaps another suggestion (${sClash.provider === 'jira' ? 'Jira' : 'Google Calendar'}: ${sClash.event_title || 'untitled'}, ${sClash.start_time.slice(0, 5)}–${sClash.end_time.slice(0, 5)}). The same hours are never counted twice: dismiss one of them or change the times.` })
+  if (ctx && slot) {
     const a = toMin(slot.start_time), b = toMin(slot.end_time)
     const hit = ctx.leave_sessions.find((l) => hitsLeave(a, b, l, ctx))
     if (hit) w.push({ code: 'leave', level: 'block', text: `Overlaps your approved ${hit === 'AM' ? 'morning' : hit === 'PM' ? 'afternoon' : 'full-day'} leave. It cannot be added; log only the hours outside your leave.` })
@@ -71,7 +79,8 @@ export function suggestionWarnings(
   if (s.self_response === 'tentative' || s.self_response === 'needsAction')
     w.push({ code: 'unconfirmed', level: 'warn', text: 'You have not accepted this meeting in your calendar. Check you attended.' })
   const ch = s.source_change
-  if (ch?.kind === 'cancelled') w.push({ code: 'cancelled', level: 'warn', text: 'This meeting is no longer in your calendar (cancelled, declined or moved). Your timesheet entry was not changed.' })
-  else if (ch?.kind === 'changed') w.push({ code: 'changed', level: 'warn', text: `The calendar meeting changed after you decided${ch.start && ch.end ? ` (now ${ch.start}–${ch.end})` : ''}. Your timesheet entry was not changed.` })
+  const jira = s.provider === 'jira'
+  if (ch?.kind === 'cancelled') w.push({ code: 'cancelled', level: 'warn', text: jira ? 'This worklog or activity is no longer in Jira (deleted or moved). Your timesheet entry was not changed.' : 'This meeting is no longer in your calendar (cancelled, declined or moved). Your timesheet entry was not changed.' })
+  else if (ch?.kind === 'changed') w.push({ code: 'changed', level: 'warn', text: `The ${jira ? 'Jira worklog' : 'calendar meeting'} changed after you decided${ch.start && ch.end ? ` (now ${ch.start}–${ch.end})` : ''}. Your timesheet entry was not changed.` })
   return w
 }

@@ -168,3 +168,41 @@ export async function deleteMilestone(formData: FormData) {
   revalidatePath('/', 'layout')
   back(ret, 'ok', 'Milestone removed. The project deadline is not affected.')
 }
+
+// ---------------------------------------------------------------------------
+// Jira project mappings (update 0020)
+// ---------------------------------------------------------------------------
+
+/** The database function is the authority (it checks can_manage_project and the site again); this only words its answer. */
+function mappingMessage(message: string): string {
+  const tagged = message.match(/JIRA_MAPPING_[A-Z]+:\s*([\s\S]*)$/)
+  return tagged ? tagged[1] : message
+}
+
+/** Map a Jira project (of one Jira site) to an internal project the signed-in person manages. */
+export async function addJiraMapping(formData: FormData) {
+  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const project = text(formData, 'project')
+  const site = text(formData, 'site_id')
+  const key = text(formData, 'jira_key').toUpperCase()
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid request.')
+  if (!site || site.length > 100) back(ret, 'error', 'Choose the Jira site.')
+  if (!/^[A-Z][A-Z0-9_]{1,19}$/.test(key)) back(ret, 'error', 'Enter the Jira project KEY (letters and digits, for example PAY).')
+  const { error } = await supabase.rpc('set_jira_project_mapping', { p_project: project, p_site: site, p_key: key })
+  if (error) back(ret, 'error', mappingMessage(error.message))
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', `Jira project ${key} is now mapped to this project. Suggestions from Jira use it when the person is assigned to the project.`)
+}
+
+export async function removeJiraMapping(formData: FormData) {
+  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const project = text(formData, 'project')
+  const id = text(formData, 'id')
+  const ret = `/projects/${project}`
+  if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
+  const { data, error } = await supabase.rpc('remove_jira_project_mapping', { p_id: id })
+  if (error) back(ret, 'error', mappingMessage(error.message))
+  revalidatePath('/', 'layout')
+  back(ret, data ? 'ok' : 'error', data ? 'Jira mapping removed. Suggestions already accepted and timesheet entries are not affected.' : 'That mapping no longer exists.')
+}

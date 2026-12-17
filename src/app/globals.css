@@ -708,3 +708,10 @@ label.check input { margin: 2px 0 0; flex: none; inline-size: 16px; block-size: 
 .legal li { margin: var(--space-1) 0; }
 .legal a { text-decoration: underline; }
 .legal-back { margin-top: var(--space-8); }
+
+/* Connected accounts: a second integration (Jira) below Google Calendar (update 0020) */
+.conn-section { margin-top: var(--space-5, 20px); padding-top: var(--space-4, 16px); border-top: 1px solid var(--line, #e3e6ea); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.sug-source { display: inline-flex; align-items: center; gap: 6px; }
+.sug-sources { display: flex; flex-wrap: wrap; gap: var(--space-3, 12px); align-items: center; }
+.sug-sources label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }

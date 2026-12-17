@@ -10,8 +10,11 @@ import { cleanCalendarUrl } from '@/lib/calendar/url'
 import { googleDeps } from '@/lib/integrations/google/runtime'
 import { explainError, syncDay } from '@/lib/integrations/google/service'
 import { friendlyGoogleError } from '@/lib/integrations/google/errors'
+import { jiraDeps } from '@/lib/integrations/jira/runtime'
+import { explainError as explainJiraError, syncDay as syncJiraDay } from '@/lib/integrations/jira/service'
+import { friendlyJiraError } from '@/lib/integrations/jira/errors'
 import type { ProjectRef } from '@/lib/suggestions/engine'
-import { syncSummary } from '@/lib/suggestions/summary'
+import { jiraSyncSummary, syncSummary } from '@/lib/suggestions/summary'
 
 type Db = Awaited<ReturnType<typeof requirePersonalWorkflow>>['supabase']
 
@@ -264,8 +267,9 @@ export async function addMeetings(formData: FormData) {
 // ---------------------------------------------------------------------------
 
 /**
- * Read the person's finished meetings for the day they are looking at and store them as suggestions.
- * Nothing is added to the timesheet. The date, time zone and projects come from the server, never the browser.
+ * Read the person's own work activity for the day they are looking at, from the sources they chose (Google Calendar,
+ * Jira, or both), and store it as suggestions. Nothing is added to the timesheet. The date, time zone and projects
+ * come from the server, never the browser. One source failing never blocks or hides the other.
  */
 export async function getSuggestions(formData: FormData) {
   const { supabase, profile, org, today } = await requirePersonalWorkflow()
@@ -276,18 +280,36 @@ export async function getSuggestions(formData: FormData) {
   const { data: editable } = await supabase.rpc('timesheet_day_editable', { p_user: profile.id, p_date: date })
   if (!editable) back(path, 'error', 'This day can no longer be edited, so suggestions cannot be added to it.')
 
-  const d = googleDeps()
-  if (!d.ok) back(path, 'error', friendlyGoogleError('config'))
-  const { data: projects } = await supabase.rpc('my_loggable_projects')
-  let result
-  try {
-    result = await syncDay((d as Extract<typeof d, { ok: true }>).deps, { userId: profile.id, date, timeZone: org.timezone, projects: (projects ?? []) as ProjectRef[] })
-  } catch (e) {
-    const x = explainError(e)
-    back(path, 'error', x.text)
+  const wanted = new Set(formData.getAll('source').map(String))
+  const sources = (['google_calendar', 'jira'] as const).filter((x) => wanted.has(x))
+  if (!sources.length) back(path, 'error', 'Choose at least one source: Google Calendar or Jira.')
+
+  const parts: string[] = []
+  let succeeded = 0
+  for (const source of sources) {
+    if (source === 'google_calendar') {
+      const d = googleDeps()
+      if (!d.ok) { parts.push(`Google Calendar: ${friendlyGoogleError('config')}`); continue }
+      try {
+        const { data: projects } = await supabase.rpc('my_loggable_projects')
+        const result = await syncDay(d.deps, { userId: profile.id, date, timeZone: org.timezone, projects: (projects ?? []) as ProjectRef[] })
+        parts.push(syncSummary(result, date === today)); succeeded++
+      } catch (e) {
+        parts.push(`Google Calendar: ${explainError(e).text}`)
+      }
+    } else {
+      const d = jiraDeps()
+      if (!d.ok) { parts.push(`Jira: ${friendlyJiraError('config')}`); continue }
+      try {
+        const result = await syncJiraDay(d.deps, { userId: profile.id, date, timeZone: org.timezone })
+        parts.push(jiraSyncSummary(result, date === today)); succeeded++
+      } catch (e) {
+        parts.push(`Jira: ${explainJiraError(e).text}`)
+      }
+    }
   }
   revalidatePath('/', 'layout')
-  back(path, 'ok', syncSummary(result, date === today))
+  back(path, succeeded ? 'ok' : 'error', parts.join(' '))
 }
 
 /**
@@ -305,10 +327,12 @@ export async function acceptSuggestion(prev: FormState, formData: FormData): Pro
   const { data } = await supabase.from('timesheet_suggestions')
     .select('id, status, work_date, task, description, start_time, end_time, suggested_project_id')
     .eq('id', sid).eq('user_id', profile.id).maybeSingle()
-  const s = data as { id: string; status: string; work_date: string; task: string; description: string; start_time: string; end_time: string; suggested_project_id: string | null } | null
+  // start_time / end_time are null for a Jira ACTIVITY suggestion: Jira records no duration, so the person must type the times.
+  const s = data as { id: string; status: string; work_date: string; task: string; description: string; start_time: string | null; end_time: string | null; suggested_project_id: string | null } | null
   if (!s) return failed(prev, values, 'This suggestion no longer exists.')
   if (s.status === 'accepted') return failed(prev, values, 'This suggestion was already accepted. Nothing was added again.')
-  if (s.status !== 'pending') return failed(prev, values, 'This meeting is no longer in your calendar for this day, or was dismissed.')
+  if (s.status !== 'pending') return failed(prev, values, 'This item is no longer available for this day (it is gone from the source, or was dismissed).')
+  if (mode === 'accept' && (!s.start_time || !s.end_time)) return failed(prev, values, 'Jira does not record how long this took. Choose Edit and enter the start and end time yourself.')
 
   const fd = new FormData()
   fd.set('suggestion_id', s.id)
@@ -316,8 +340,8 @@ export async function acceptSuggestion(prev: FormState, formData: FormData): Pro
   fd.set('project_id', mode === 'edit' ? input.project_id : (s.suggested_project_id ?? input.project_id))
   fd.set('task', mode === 'edit' ? input.task : s.task)
   fd.set('description', mode === 'edit' ? input.description : s.description)
-  fd.set('start_time', mode === 'edit' ? input.start_time : s.start_time.slice(0, 5))
-  fd.set('end_time', mode === 'edit' ? input.end_time : s.end_time.slice(0, 5))
+  fd.set('start_time', mode === 'edit' ? input.start_time : (s.start_time ?? '').slice(0, 5))
+  fd.set('end_time', mode === 'edit' ? input.end_time : (s.end_time ?? '').slice(0, 5))
   fd.set('break_min', mode === 'edit' ? input.break_min : '0')
   fd.set('outside_dates_note', field(formData, 'outside_dates_note'))
   const r = await saveEntryCore(prev, fd)

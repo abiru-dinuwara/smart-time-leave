@@ -4,7 +4,9 @@ import { Icon } from '@/components/Icon'
 import { fmtStamp } from '@/lib/dates'
 import { googleConfigStatus, GOOGLE_AUTHORIZE_PATH } from '@/lib/integrations/google/config'
 import type { AppContext } from '@/lib/auth'
-import { disconnectGoogleCalendar } from './actions'
+import { jiraConfigStatus, JIRA_AUTHORIZE_PATH } from '@/lib/integrations/jira/config'
+import SubmitButton from '@/components/SubmitButton'
+import { chooseJiraSite, disconnectGoogleCalendar, disconnectJira } from './actions'
 
 interface Connection {
   connected_account_email: string
@@ -18,6 +20,29 @@ const DETAIL: Record<string, string> = {
   expired: 'The authorisation expired.',
   missing_permission: 'The calendar permission was not granted.',
   invalid: 'The stored authorisation could not be used.',
+}
+
+interface JiraConnection extends Connection {
+  site_id: string | null
+  site_name: string | null
+  site_url: string | null
+  sites: { id: string; name: string; url?: string }[] | null
+}
+
+const JIRA_DETAIL: Record<string, string> = {
+  revoked: 'Access was removed in your Atlassian account, or Atlassian stopped accepting it.',
+  expired: 'The authorisation expired (Atlassian expires an unused connection after 90 days).',
+  missing_permission: 'The permission to read Jira work was not granted.',
+  invalid: 'The stored authorisation could not be used.',
+}
+
+/** Small neutral Jira-style mark (not Atlassian's logo). */
+function JiraMark() {
+  return (
+    <span className="conn-mark" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 28 28"><rect x="3" y="3" width="22" height="22" rx="5" fill="#fff" stroke="#0c66e4" strokeWidth="2" /><path d="M9 15l4 4 7-9" fill="none" stroke="#0c66e4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </span>
+  )
 }
 
 /** Small neutral calendar mark (not Google's logo). */
@@ -45,6 +70,17 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
     .maybeSingle()
   const conn = (data as Connection | null) ?? null
   const dbMissing = Boolean(error)
+  const jcfg = jiraConfigStatus(process.env)
+  const { data: jdata, error: jerror } = await supabase
+    .from('calendar_connections')
+    .select('connected_account_email, connection_status, status_detail, last_synced_at, site_id, site_name, site_url, sites')
+    .eq('user_id', profile.id)
+    .eq('provider', 'jira')
+    .maybeSingle()
+  const jconn = (jdata as JiraConnection | null) ?? null
+  const jiraDbMissing = Boolean(jerror)
+  const jstatus = jconn ? (jconn.connection_status === 'active' ? <Badge label="Connected" tone="green" /> : <Badge label="Reconnect needed" tone="amber" />) : <Badge label="Not connected" tone="gray" />
+  const jsites = jconn?.sites ?? []
 
   const status = conn ? (conn.connection_status === 'active' ? <Badge label="Connected" tone="green" /> : <Badge label="Reconnect needed" tone="amber" />) : <Badge label="Not connected" tone="gray" />
 
@@ -121,6 +157,102 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             <li><b>You decide:</b> nothing is added to your timesheet until you accept a suggestion, and nothing is submitted for approval automatically. You can edit or dismiss every suggestion.</li>
             <li><b>Private:</b> your managers, HR and administrators cannot see your calendar, your connection or your suggestions. They only see the timesheet entries you submit.</li>
             <li><b>Your control:</b> you sign in on Google’s own page (this app never sees your Google password). Disconnecting revokes access at Google and deletes the stored credentials.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section aria-labelledby="jira-h" className="conn-section">
+        <div className="row between conn-head">
+          <div className="row">
+            <JiraMark />
+            <h3 id="jira-h">Jira</h3>
+            {jstatus}
+          </div>
+          {!jiraDbMissing && jcfg.ok && (
+            <div className="row">
+              {!jconn && (
+                <form method="post" action={JIRA_AUTHORIZE_PATH}>
+                  <button className="btn primary" type="submit">Connect Jira</button>
+                </form>
+              )}
+              {jconn && jconn.connection_status !== 'active' && (
+                <form method="post" action={JIRA_AUTHORIZE_PATH}>
+                  <button className="btn primary" type="submit">Reconnect Jira</button>
+                </form>
+              )}
+              {jconn && (
+                <form action={disconnectJira}>
+                  <ConfirmButton
+                    className="btn danger"
+                    confirmClassName="btn danger-solid"
+                    title="Disconnect Jira?"
+                    message={<p>Your stored Jira credentials are deleted here. Atlassian offers no way to cancel the grant from this app, so you can also remove “Smart Time &amp; Leave” in your Atlassian account’s connected apps. Jira suggestions you have not accepted are removed. Timesheet entries you already added are kept.</p>}
+                    confirmLabel="Disconnect"
+                  >
+                    Disconnect
+                  </ConfirmButton>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+
+        {jiraDbMissing && <Notice kind="warn">This needs a database update (0020) that has not been applied yet. Ask your System Administrator.</Notice>}
+        {!jiraDbMissing && !jcfg.ok && (
+          <Notice kind="info" title="Not available yet">
+            Jira has not been set up for this application.{' '}
+            {profile.role === 'admin'
+              ? jcfg.missing.length ? `Missing server settings: ${jcfg.missing.join(', ')}. See docs/UPDATE-0020-JIRA.md.` : jcfg.problem
+              : 'Ask your System Administrator. You can keep adding time by hand in the meantime.'}
+          </Notice>
+        )}
+        {jconn && jconn.connection_status !== 'active' && (
+          <Notice kind="warn" title="Your Jira authorisation is no longer valid">
+            {JIRA_DETAIL[jconn.status_detail ?? ''] ?? JIRA_DETAIL.invalid} Click <b>Reconnect Jira</b> to sign in with Atlassian again. Nothing you already added to your timesheet is affected.
+          </Notice>
+        )}
+        {jconn && jconn.connection_status === 'active' && !jconn.site_id && jsites.length > 0 && (
+          <Notice kind="warn" title="Choose your Jira site">
+            Your Atlassian account can use more than one Jira site. Choose the one you log work on.
+            <form action={chooseJiraSite} className="row" style={{ marginTop: 8 }}>
+              <label className="sr-only" htmlFor="jira-site">Jira site</label>
+              <select id="jira-site" name="site_id" defaultValue="" required>
+                <option value="" disabled>Choose…</option>
+                {jsites.map((x) => <option key={x.id} value={x.id}>{x.name || x.url || x.id}</option>)}
+              </select>
+              <SubmitButton pendingLabel="Saving…">Use this site</SubmitButton>
+            </form>
+          </Notice>
+        )}
+        {jconn && jconn.connection_status === 'active' && jconn.site_id && jsites.length > 1 && (
+          <form action={chooseJiraSite} className="row" style={{ margin: '8px 0' }}>
+            <label htmlFor="jira-site2" className="muted sm">Switch Jira site</label>
+            <select id="jira-site2" name="site_id" defaultValue={jconn.site_id}>
+              {jsites.map((x) => <option key={x.id} value={x.id}>{x.name || x.url || x.id}</option>)}
+            </select>
+            <SubmitButton className="btn" pendingLabel="Saving…">Switch</SubmitButton>
+          </form>
+        )}
+
+        <KV
+          items={[
+            ['Status', jconn ? (jconn.connection_status === 'active' ? 'Connected' : 'Needs reconnection') : 'Not connected'],
+            ['Atlassian account', jconn ? jconn.connected_account_email : '—'],
+            ['Jira site', jconn ? (jconn.site_name || jconn.site_url || (jsites.length ? 'Not chosen yet' : '—')) : '—'],
+            ['Last successful sync', jconn?.last_synced_at ? fmtStamp(jconn.last_synced_at, org.timezone) : jconn ? 'Not yet — use Get Suggestions on My Timesheet' : '—'],
+            ['Permission', 'Read-only: your Jira worklogs and your own status changes. Nothing is ever created, changed or deleted in Jira.'],
+          ]}
+        />
+
+        <details className="conn-privacy">
+          <summary>What is used, and why</summary>
+          <ul className="muted sm">
+            <li><b>Used:</b> the worklogs you logged yourself and the status changes you made, for the day you choose: issue key, issue title, project key and the times. Only to suggest timesheet entries.</li>
+            <li><b>Not used:</b> comments, descriptions, attachments, other people’s worklogs or changes, or anything else in Jira. Location, browsing, screenshots and keyboard activity are never collected.</li>
+            <li><b>No invented hours:</b> a worklog suggests its logged start and duration. A status change has no duration in Jira, so you must enter the hours yourself.</li>
+            <li><b>You decide:</b> nothing is added to your timesheet until you accept a suggestion, and nothing is submitted for approval automatically.</li>
+            <li><b>Private:</b> your managers, HR and administrators cannot see your Jira connection or suggestions. They only see the timesheet entries you submit.</li>
+            <li><b>Your control:</b> you sign in on Atlassian’s own page (this app never sees your Atlassian password and no API token is needed). Disconnecting deletes the stored credentials.</li>
           </ul>
         </details>
       </section>

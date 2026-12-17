@@ -17,3 +17,17 @@ test('counts, singular/plural, skips and recorded changes are explained', () => 
   assert.match(s, /Skipped: 1 all-day, 2 declined by you\./)
   assert.ok(!/cancelled/.test(s.split('Skipped')[1] ?? ''))
 })
+
+import { jiraSyncSummary } from './summary'
+
+test('Jira summary: worklogs and issues you moved are reported, with the "enter the hours yourself" notice', () => {
+  const s = jiraSyncSummary({ counts: { inserted: 3, updated: 0, withdrawn: 0, recorded_changes: 0, unchanged: 0 }, skipped: {}, worklogs: 2, activities: 1, activityNote: null }, true)
+  assert.ok(s.includes('2 worklogs')); assert.ok(s.includes('1 issue you moved')); assert.ok(s.includes('you must enter them')); assert.ok(s.includes('3 new suggestions'))
+})
+
+test('Jira summary: empty day, removed items, recorded changes, skipped items and the activity note', () => {
+  assert.ok(jiraSyncSummary({ counts: { inserted: 0, updated: 0, withdrawn: 0, recorded_changes: 0, unchanged: 0 }, skipped: {}, worklogs: 0, activities: 0, activityNote: null }, false).startsWith('No Jira worklogs'))
+  const s = jiraSyncSummary({ counts: { inserted: 0, updated: 1, withdrawn: 2, recorded_changes: 1, unchanged: 0 }, skipped: { crosses_midnight: 1, no_duration: 2 }, worklogs: 1, activities: 0, activityNote: 'This Jira site could not list your status changes, so only worklogs were imported.' }, true)
+  assert.ok(s.includes('2 Jira suggestions were removed')); assert.ok(s.includes('your timesheet was not touched')); assert.ok(s.includes('1 worklogs running past midnight') || s.includes('1 worklogs running past midnight,'))
+  assert.ok(s.includes('only worklogs were imported'))
+})

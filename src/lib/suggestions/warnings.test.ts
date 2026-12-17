@@ -48,3 +48,31 @@ test('unconfirmed attendance and later calendar changes are surfaced; the entry 
   assert.deepEqual(codes(ch), ['changed']); assert.match(ch[0].text, /not changed/)
   assert.deepEqual(codes(suggestionWarnings({ ...base, source_change: { kind: 'cancelled' } }, ctx, [], [])), ['cancelled'])
 })
+
+// ---------------------------------------------------------------- Jira (update 0020)
+test('a Jira ACTIVITY suggestion has no times: it asks for them and never assumes hours', () => {
+  const a = { ...base, start_time: null, end_time: null }
+  const w = suggestionWarnings(a, ctx, [{ start_time: '09:00:00', end_time: '18:00:00' }], [{ id: 's2', start_time: '09:30', end_time: '10:15', event_title: 'Other' }])
+  assert.deepEqual(codes(w), ['needs_times'])
+  assert.equal(w[0].level, 'warn')
+  // once the person types times, the normal checks apply to them
+  const edited = suggestionWarnings(a, ctx, [{ start_time: '10:30:00', end_time: '12:00:00' }], [], { start_time: '10:00', end_time: '11:00' })
+  assert.deepEqual(codes(edited), ['entry_overlap'])
+})
+
+test('a Jira worklog that overlaps a Google meeting is blocked, and the message names the other source (hours never counted twice)', () => {
+  const w = suggestionWarnings({ ...base, start_time: '09:00:00', end_time: '11:00:00', provider: 'jira' }, ctx, [], [{ id: 'g1', start_time: '09:00', end_time: '10:00', event_title: 'Planning', provider: 'google_calendar' }])
+  assert.deepEqual(codes(w), ['suggestion_overlap'])
+  assert.ok(w[0].text.includes('Google Calendar: Planning')); assert.equal(w[0].level, 'block')
+  const w2 = suggestionWarnings(base, ctx, [], [{ id: 'j1', start_time: '10:30', end_time: '12:00', event_title: 'PAY-1 - Task', provider: 'jira' }])
+  assert.ok(w2[0].text.includes('Jira: PAY-1 - Task'))
+  // an activity suggestion in the list has no times and can never "overlap"
+  assert.deepEqual(codes(suggestionWarnings(base, ctx, [], [{ id: 'j2', start_time: null, end_time: null, event_title: 'activity', provider: 'jira' }])), [])
+})
+
+test('source-change wording is Jira-specific for Jira items', () => {
+  const j = suggestionWarnings({ ...base, provider: 'jira', source_change: { kind: 'cancelled' } }, ctx, [], [])
+  assert.ok(j[0].text.includes('no longer in Jira')); assert.ok(!j[0].text.includes('calendar'))
+  const c = suggestionWarnings({ ...base, source_change: { kind: 'changed', start: '10:00', end: '11:30' } }, ctx, [], [])
+  assert.ok(c[0].text.includes('calendar meeting changed'))
+})
