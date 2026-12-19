@@ -747,3 +747,15 @@ label.check input { margin: 2px 0 0; flex: none; inline-size: 16px; block-size: 
 /* Leadership utilisation (update 0023) */
 .warn-text { color: var(--err); }
 ul.defs { margin: 0; padding-left: 18px; list-style: disc; display: grid; gap: 6px; font-size: 13px; }
+
+
+/* Private calendar subscription URL — a responsive input and a single copy action. */
+.feed-link { margin-bottom: var(--space-3); }
+.feed-link-row { display: flex; align-items: stretch; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.feed-link-row input { flex: 1 1 230px; width: auto; min-width: 0; text-overflow: ellipsis; }
+.feed-copy-btn { flex: 0 0 auto; min-width: 116px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .feed-link-row { flex-direction: column; }
+  .feed-link-row input { flex: auto; width: 100%; }
+  .feed-copy-btn { width: 100%; }
+}

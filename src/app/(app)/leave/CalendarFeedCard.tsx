@@ -3,6 +3,7 @@ import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/ui'
 import type { AppContext } from '@/lib/auth'
 import { rotateCalendarFeed, revokeCalendarFeed } from './actions'
+import CalendarFeedLink from './CalendarFeedLink'
 
 /** "Leave in my calendar": one private link that Google Calendar, Outlook or Apple Calendar can subscribe to. */
 export default async function CalendarFeedCard({ ctx }: { ctx: Pick<AppContext, 'supabase' | 'profile'> }) {
@@ -28,8 +29,7 @@ export default async function CalendarFeedCard({ ctx }: { ctx: Pick<AppContext, 
           </>
         ) : (
           <>
-            <label htmlFor="feed-url" className="sm"><b>Your private calendar link</b></label>
-            <input id="feed-url" readOnly value={url} style={{ width: '100%' }} aria-describedby="feed-help" />
+            <CalendarFeedLink key={url} url={url} />
             <ul className="muted sm" id="feed-help">
               <li><b>Google Calendar:</b> Other calendars <b>+</b> → <i>From URL</i> → paste the link.</li>
               <li><b>Outlook:</b> Add calendar → <i>Subscribe from web</i> → paste the link.</li>
