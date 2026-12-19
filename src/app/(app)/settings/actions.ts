@@ -6,6 +6,7 @@ import { back, friendly, isMissingFunction } from '@/lib/flash'
 import { hhmmToMin, isIsoDate } from '@/lib/dates'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
 import { UUID_RE } from '@/lib/approval-records'
+import { reminderSchedule } from '@/lib/reminders/schedule'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const NOTE_MAX = 300
@@ -268,10 +269,21 @@ export async function clearEmployeeSchedule(formData: FormData) {
 /** Reminder settings (System Administrator, update 0015). public.save_reminder_settings checks and audits. */
 export async function saveReminders(formData: FormData) {
   const { supabase } = await requireAdmin()
-  const hour = Number(text(formData, 'reminder_hour'))
   const wait = Number(text(formData, 'approval_reminder_hours'))
-  if (!Number.isInteger(hour) || hour < 0 || hour > 23) back('/settings', 'error', 'Choose a reminder hour between 0 and 23. Nothing was saved.')
   if (!Number.isInteger(wait) || wait < 1 || wait > 168) back('/settings', 'error', 'Approval reminders must wait between 1 and 168 hours. Nothing was saved.')
+  let hour: number
+  if (reminderSchedule.kind === 'hourly') {
+    const raw = text(formData, 'reminder_hour')
+    hour = Number(raw)
+    if (!/^\d{1,2}$/.test(raw) || !Number.isInteger(hour) || hour < 0 || hour > 23) back('/settings', 'error', 'Choose a reminder hour between 0 and 23. Nothing was saved.')
+  } else {
+    // In daily mode the time is not editable. Keep the stored preference for a future
+    // hourly deployment; a stale or tampered form must not change it.
+    if (formData.has('reminder_hour')) back('/settings', 'error', 'The reminder time is fixed by the daily schedule. Refresh this page and try again.')
+    const { data, error } = await supabase.from('org_settings').select('reminder_hour').maybeSingle()
+    if (error || !data || !Number.isInteger(data.reminder_hour) || data.reminder_hour < 0 || data.reminder_hour > 23) back('/settings', 'error', 'Reminder settings could not be loaded. Nothing was saved.')
+    hour = data.reminder_hour
+  }
   const { error } = await supabase.rpc('save_reminder_settings', {
     p_enabled: formData.get('reminders_enabled') === 'on',
     p_hour: hour,

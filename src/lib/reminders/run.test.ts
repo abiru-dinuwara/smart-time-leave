@@ -56,11 +56,11 @@ test('switched off → nothing is sent', async () => {
   assert.equal(log.length + calls.length, 0)
 })
 
-test('before the chosen hour → nothing is sent; "send now" overrides', async () => {
+test('hourly mode: before chosen hour → nothing is sent; "send now" overrides', async () => {
   const { store } = fakeStore(base, rows)
   const { f } = fakeFetch()
-  assert.equal((await runReminders(store, { env: ENV_ALL, fetch: f, now: AT_0900 })).ran, false)
-  assert.equal((await runReminders(store, { env: ENV_ALL, fetch: f, now: AT_0900, force: true })).inApp, 2)
+  assert.equal((await runReminders(store, { env: ENV_ALL, fetch: f, now: AT_0900, schedule: { kind: 'hourly', minuteUTC: 30 } })).ran, false)
+  assert.equal((await runReminders(store, { env: ENV_ALL, fetch: f, now: AT_0900, force: true, schedule: { kind: 'hourly', minuteUTC: 30 } })).inApp, 2)
 })
 
 test('in-app, email and Slack DM per person, with absolute links', async () => {
@@ -120,4 +120,42 @@ test('channel configuration reports what is missing, never values', () => {
   assert.deepEqual(c.email.missing, ['REMINDER_FROM_EMAIL'])
   assert.equal(c.slack.mode, 'none')
   assert.equal(JSON.stringify(c).includes('re_x'), false)
+})
+
+
+test('daily cron no longer skips legacy 20:00 preference on consecutive days', async () => {
+  const { store, log } = fakeStore({ ...base, hour: 20 }, rows)
+  const { f } = fakeFetch()
+  for (const day of ['2026-12-20', '2026-12-21', '2026-12-22']) {
+    // Hobby can invoke within the scheduled UTC hour, including BEFORE the nominal minute.
+    const now = new Date(day + 'T12:05:00Z')
+    const opts = { now, env: ENV_ALL, fetch: f, schedule: { kind: 'daily', hourUTC: 12, minuteUTC: 30 } as const }
+    const first = await runReminders(store, opts)
+    assert.equal(first.ran, true)
+    assert.equal(first.date, day)
+    assert.equal(first.inApp, 2)
+    assert.equal((await runReminders(store, opts)).inApp, 0)
+  }
+  assert.equal(log.filter(x => x.channel === 'app').length, 6)
+})
+
+test('hourly mode preserves a 20:00 local preference and sends only when due', async () => {
+  const { store, log } = fakeStore({ ...base, hour: 20 }, rows)
+  const { f } = fakeFetch()
+  const opts = { env: ENV_ALL, fetch: f, schedule: { kind: 'hourly', minuteUTC: 30 } as const }
+  const before = await runReminders(store, { ...opts, now: new Date('2026-12-21T14:29:00Z') })
+  assert.equal(before.ran, false)
+  assert.equal(log.length, 0)
+  assert.equal((await runReminders(store, { ...opts, now: new Date('2026-12-21T14:30:00Z') })).inApp, 2)
+  assert.equal((await runReminders(store, { ...opts, now: new Date('2026-12-21T15:30:00Z') })).inApp, 0)
+})
+
+test('daily mode uses the actual company-local date even when UTC is a different day', async () => {
+  const { store } = fakeStore({ ...base, timezone: 'Pacific/Kiritimati', hour: 23, email: false, slack: false }, rows)
+  const dates: string[] = []
+  store.due = async date => { dates.push(date); return rows }
+  const { f } = fakeFetch()
+  const r = await runReminders(store, { env: {}, fetch: f, now: new Date('2026-12-20T12:30:00Z'), schedule: { kind: 'daily', hourUTC: 12, minuteUTC: 30 } })
+  assert.equal(r.date, '2026-12-21')
+  assert.deepEqual(dates, ['2026-12-21'])
 })

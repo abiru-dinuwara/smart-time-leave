@@ -113,7 +113,7 @@ No password is stored in the code, the migrations or this README.
 
 1. Put this folder in a GitHub repository (the `.gitignore` already keeps `.env.local` out).
 2. On vercel.com choose **Add New → Project**, import the repository.
-3. Under **Environment Variables** add the same two values as `.env.local`, plus any optional server values from `.env.example` (account creation, reminders: `CRON_SECRET`, `RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `SLACK_BOT_TOKEN` or `SLACK_WEBHOOK_URL`, `APP_URL`). `vercel.json` schedules the daily reminder job at 12:30 UTC; change it to suit your time zone.
+3. Under **Environment Variables** add the same two values as `.env.local`, plus any optional server values from `.env.example` (account creation, reminders: `CRON_SECRET`, `RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `SLACK_BOT_TOKEN` or `SLACK_WEBHOOK_URL`, `APP_URL`). `vercel.json` schedules the daily reminder job at 12:30 UTC (nominally 18:00 in Asia/Colombo); System Settings displays this fixed time in the company time zone. Configurable hours are available when the configured job runs hourly on a supported plan. See **docs/UPDATE-0015.md**.
 4. Click **Deploy**.
 5. In Supabase open **Authentication → URL Configuration** and set **Site URL** to your Vercel address (or your own domain).
 

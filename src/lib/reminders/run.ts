@@ -3,14 +3,14 @@
 //
 // Rules:
 //  * Off unless a System Administrator switched reminders on (System Settings).
-//  * Sent once a day at or after the chosen hour in the company time zone; a scheduled
-//    job may call this every hour, and calling it again later the same day sends nothing
-//    new (public.reminders_due() leaves out anyone already reminded in-app that day).
+//  * The daily scheduler sends on its single invocation; an hourly scheduler honours
+//    the chosen company-local hour. Repeated runs remain safe (database deduplication).
 //  * In-app notification first: record_reminder(app) is the "lock". If another run
 //    recorded it first, this run skips that person entirely.
 //  * Email and Slack direct messages go to the person only. A Slack channel webhook gets
 //    a single summary with counts, never names.
 
+import { reminderSchedule, type ReminderSchedule } from './schedule'
 import { absolute, channelConfig, sendEmail, sendSlackDM, sendSlackSummary, type Env, type Fetch } from './channels'
 
 export type Kind = 'timesheet_missing' | 'approvals_waiting'
@@ -67,12 +67,14 @@ export function localParts(now: Date, tz: string): { date: string; hour: number 
   }
 }
 
-export async function runReminders(store: Store, opts: { env: Env; fetch: Fetch; now?: Date; force?: boolean }): Promise<RunResult> {
+export async function runReminders(store: Store, opts: { env: Env; fetch: Fetch; now?: Date; force?: boolean; schedule?: ReminderSchedule }): Promise<RunResult> {
   const empty: RunResult = { ran: false, due: 0, inApp: 0, email: { sent: 0, failed: 0 }, slack: { sent: 0, failed: 0 }, failures: [] }
   const s = await store.settings()
   if (!s.enabled && !opts.force) return { ...empty, reason: 'Reminders are switched off in System Settings.' }
   const { date, hour } = localParts(opts.now ?? new Date(), s.timezone)
-  if (!opts.force && hour < s.hour) return { ...empty, reason: `Not yet: reminders go out from ${String(s.hour).padStart(2, '0')}:00 (${s.timezone}).`, date }
+  // A daily cron cannot wait for another invocation later today. Only an hourly job
+  // can safely enforce a configurable threshold; the daily time is fixed by vercel.json.
+  if (!opts.force && (opts.schedule ?? reminderSchedule).kind === 'hourly' && hour < s.hour) return { ...empty, reason: `Not yet: reminders go out from ${String(s.hour).padStart(2, '0')}:00 (${s.timezone}).`, date }
 
   const cfg = channelConfig(opts.env)
   const rows = await store.due(date)

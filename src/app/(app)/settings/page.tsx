@@ -3,6 +3,7 @@ import type { AppContext } from '@/lib/auth'
 import { TableScroll, Empty, Field, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
 import { addDays, fmtDateY, fmtMinutes, minToHHMM } from '@/lib/dates'
 import { channelConfig } from '@/lib/reminders/channels'
+import { dailyScheduleTime, reminderSchedule } from '@/lib/reminders/schedule'
 import { remindersConfigured } from '@/lib/reminders/server'
 import { LEAVE_LABEL, WEEKDAY_LONG, WEEKDAY_SHORT, type EmployeeSchedule, type LeaveType } from '@/lib/types'
 import ConfirmButton from '@/components/ConfirmButton'
@@ -127,12 +128,18 @@ async function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP>
         ) : (
           <>
             <p className="hint-line" style={{ marginBottom: 12 }}>
-              Once a day, from the chosen hour in the company time zone: people who track time and have not submitted today&apos;s timesheet, and approvers with requests waiting too long, get an in-app notification, plus email and Slack if switched on. Nobody gets the same reminder twice in a day. Reminders go only to the person concerned; a Slack channel gets counts, never names.
+              Once a day: people who track time and have not submitted today&apos;s timesheet, and approvers with requests waiting too long, get an in-app notification, plus email and Slack if switched on. Nobody gets the same reminder twice in a day. Reminders go only to the person concerned; a Slack channel gets counts, never names.
             </p>
             <form action={saveReminders}>
               <div className="frow">
                 <Field label="Reminders"><label className="row tight"><input type="checkbox" name="reminders_enabled" defaultChecked={rem.reminders_enabled} /> Send reminders every working day</label></Field>
-                <Field label="Send from (hour)" hint={`0–23, ${org.timezone}`}><input type="number" min="0" max="23" step="1" name="reminder_hour" defaultValue={rem.reminder_hour} required /></Field>
+                {reminderSchedule.kind === 'hourly' ? (
+                  <Field label="Send from (hour)" hint={`0–23, ${org.timezone}; sent on the next hourly run`}><input type="number" min="0" max="23" step="1" name="reminder_hour" defaultValue={rem.reminder_hour} required /></Field>
+                ) : (
+                  <Field label="Scheduled reminder time" hint={`Daily hosting schedule; actual execution time may vary. Custom hours require an hourly scheduler.`}>
+                    <span className="sm">{dailyScheduleTime(reminderSchedule, org.timezone)} ({org.timezone})</span>
+                  </Field>
+                )}
                 <Field label="Remind approvers after (hours)" hint="A request waiting longer than this triggers a reminder (1–168)"><input type="number" min="1" max="168" step="1" name="approval_reminder_hours" defaultValue={rem.approval_reminder_hours} required /></Field>
               </div>
               <div className="frow">

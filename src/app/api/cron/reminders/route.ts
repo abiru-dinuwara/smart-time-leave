@@ -10,8 +10,8 @@ export const runtime = 'nodejs'
 /**
  * Scheduled reminder run (update 0015). Called by Vercel Cron (vercel.json) or any
  * scheduler with the header  Authorization: Bearer <CRON_SECRET>.
- * Safe to call every hour: nothing is sent before the hour chosen in System Settings,
- * and nobody gets the same reminder twice on one day.
+ * The daily schedule sends on its single run; hourly scheduling respects the chosen
+ * local hour. Repeated calls remain safe through the database's once-per-day lock.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET?.trim()

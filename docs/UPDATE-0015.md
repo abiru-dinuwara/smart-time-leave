@@ -50,7 +50,7 @@ themselves, so the rule holds even if the web page is bypassed.
 
 Off by default. The System Administrator turns them on in **System Settings → Reminders**.
 
-* **Who is reminded, once a day from the chosen hour (company time zone):**
+* **Who is reminded, once a day on the configured scheduler:**
   * people who track time, have an approver, are scheduled to work today, are not fully on
     leave and have not submitted today's timesheet;
   * Managers, CHROs and CEOs with requests (leave, timesheets, cancellations) waiting longer
@@ -75,11 +75,21 @@ Off by default. The System Administrator turns them on in **System Settings → 
 | `RESEND_API_KEY`, `REMINDER_FROM_EMAIL` | Email |
 | `SLACK_BOT_TOKEN` *or* `SLACK_WEBHOOK_URL` | Slack |
 
-**Schedule.** `vercel.json` runs `/api/cron/reminders` once a day at **12:30 UTC (18:00 in
-Asia/Colombo)**. Set this a little after the hour chosen in System Settings, in UTC. On a Vercel
-plan that allows it, `"0 * * * *"` (hourly) also works: nothing is sent before the chosen hour,
-and nobody is reminded twice. Any other scheduler can call the same URL with the header
-`Authorization: Bearer <CRON_SECRET>`.
+**Schedule (corrected).** `vercel.json` runs `/api/cron/reminders` once a day, nominally
+at **12:30 UTC (18:00 in Asia/Colombo)**. On the daily schedule, System Settings displays
+the fixed nominal time in the organisation time zone and does not offer an unsupported
+custom hour. The single scheduled run sends eligible reminders even if a previously saved
+custom hour is later; actual execution time may vary on Vercel Hobby. The original preference
+is retained in the database. No database migration is required.
+
+On a hosting plan that supports hourly Vercel Cron, change the reminder job's expression to
+`"30 * * * *"` (or `"0 * * * *"`) and redeploy. The application reads that same expression,
+automatically restores the editable local hour, and sends on the first hourly invocation
+at or after it. Duplicate recipients are still prevented by the existing database lock.
+Keep the existing Jira job and cron authentication intact. Any other scheduler calling the
+same URL must send `Authorization: Bearer <CRON_SECRET>`; the application's schedule mode
+is determined by the expression in `vercel.json`. Do not set an hourly legacy cron on a plan
+that supports daily runs only.
 
 ## 4. Team Week
 

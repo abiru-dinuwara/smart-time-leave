@@ -2,7 +2,7 @@
 // by the preview on the Reports page, so both always run exactly the same query.
 import { addDays, isIsoDate } from './dates'
 import { UUID_RE } from './approval-records'
-import { LEAVE_TYPES, TIMESHEET_STATUSES, type ReportDef } from './reports'
+import { LEAVE_TYPES, TIMESHEET_STATUSES, type FilterId, type ReportDef } from './reports'
 
 export interface ReportParams {
   from?: string
@@ -16,6 +16,10 @@ export interface ReportParams {
 }
 
 const one = (sp: URLSearchParams, k: string) => (sp.get(k) ?? '').trim()
+const FILTER_KEYS: Record<FilterId, readonly string[]> = {
+  range: ['from', 'to'], year: ['year'], status: ['status'],
+  department: ['department'], project: ['project'], employee: ['employee'], leave_type: ['leave_type'],
+}
 
 /** Defaults: this month so far for a range, the current year for a year. */
 export function defaultParams(def: ReportDef, today: string): ReportParams {
@@ -26,42 +30,60 @@ export function defaultParams(def: ReportDef, today: string): ReportParams {
 }
 
 export function readReportParams(def: ReportDef, sp: URLSearchParams, today: string): ReportParams | { error: string } {
+  // A missing or explicitly empty filter means the documented default / all.
+  // Reject malformed nonempty values and repeated keys instead of silently widening a report.
+  for (const key of def.filters.flatMap((f) => FILTER_KEYS[f])) {
+    const values = sp.getAll(key)
+    if (values.length > 1) return { error: `Choose only one value for "${key}".` }
+    if (values[0] && !values[0].trim()) return { error: `The "${key}" filter is invalid. Clear it or choose a valid value.` }
+  }
   const d = defaultParams(def, today)
   const p: ReportParams = { ...d }
 
   if (def.filters.includes('range')) {
     const f = one(sp, 'from')
     const t = one(sp, 'to')
-    p.from = isIsoDate(f) ? f : d.from
-    p.to = isIsoDate(t) ? t : d.to
+    if (f && !isIsoDate(f)) return { error: 'Enter a valid "from" date (YYYY-MM-DD).' }
+    if (t && !isIsoDate(t)) return { error: 'Enter a valid "to" date (YYYY-MM-DD).' }
+    p.from = f || d.from
+    p.to = t || d.to
     if (p.to! < p.from!) return { error: 'The "to" date is before the "from" date.' }
     const days = Math.round((Date.parse(p.to!) - Date.parse(p.from!)) / 86_400_000)
     if (days > def.maxDays) return { error: `Choose a range of at most ${def.maxDays + 1} days for this report.` }
   }
   if (def.filters.includes('year')) {
-    const y = Number.parseInt(one(sp, 'year'), 10)
+    const raw = one(sp, 'year')
     const now = Number(today.slice(0, 4))
-    p.year = Number.isInteger(y) && y >= now - 10 && y <= now + 1 ? y : now
+    const y = raw ? Number(raw) : now
+    if (raw && (!/^\d{4}$/.test(raw) || !Number.isInteger(y) || y < now - 10 || y > now + 1)) {
+      return { error: `Choose a year between ${now - 10} and ${now + 1}.` }
+    }
+    p.year = y
   }
   if (def.filters.includes('status')) {
     const s = one(sp, 'status')
-    p.status = (TIMESHEET_STATUSES as readonly (readonly [string, string])[]).some(([k]) => k === s) ? s : 'approved'
+    if (s && !TIMESHEET_STATUSES.some(([k]) => k === s)) return { error: 'Choose a valid timesheet status.' }
+    p.status = s || 'approved'
   }
   if (def.filters.includes('leave_type')) {
     const t = one(sp, 'leave_type')
-    p.leaveType = (LEAVE_TYPES as readonly string[]).includes(t) ? t : null
+    if (t && !(LEAVE_TYPES as readonly string[]).includes(t)) return { error: 'Choose a valid leave type.' }
+    p.leaveType = t || null
   }
   if (def.filters.includes('department')) {
     const dep = one(sp, 'department')
-    p.department = dep && dep.length <= 100 ? dep : null
+    if (dep.length > 100) return { error: 'The department filter must be 100 characters or fewer.' }
+    p.department = dep || null
   }
   if (def.filters.includes('project')) {
     const pr = one(sp, 'project')
-    p.project = UUID_RE.test(pr) ? pr : null
+    if (pr && !UUID_RE.test(pr)) return { error: 'Choose a valid project.' }
+    p.project = pr || null
   }
   if (def.filters.includes('employee')) {
     const e = one(sp, 'employee')
-    p.employee = UUID_RE.test(e) ? e : null
+    if (e && !UUID_RE.test(e)) return { error: 'Choose a valid employee.' }
+    p.employee = e || null
   }
   return p
 }

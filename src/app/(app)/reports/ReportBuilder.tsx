@@ -36,8 +36,8 @@ export default async function ReportBuilder({
 
   const query = new URLSearchParams()
   for (const [k, v] of Object.entries(sp)) {
-    const s = Array.isArray(v) ? v[0] : v
-    if (s) query.set(k, s)
+    // Preserve repeated and explicitly empty values so preview and downloads use identical validation.
+    for (const value of Array.isArray(v) ? v : v === undefined ? [] : [v]) query.append(k, value)
   }
   const parsed = def ? readReportParams(def, query, today) : null
   const params = parsed && !('error' in parsed) ? parsed : def ? defaultParams(def, today) : null
@@ -169,7 +169,7 @@ export default async function ReportBuilder({
         </div>
       )}
 
-      {paramError && <Notice kind="warn">{paramError}</Notice>}
+      {paramError && <Notice kind="warn">{paramError} No report was generated. Review the filters and preview again.</Notice>}
       {error && <Notice kind="bad">{error}</Notice>}
 
       {!def && (
