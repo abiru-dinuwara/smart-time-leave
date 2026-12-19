@@ -60,10 +60,14 @@ function serviceStore(): Store | null {
       await call('calendar_connection_mark', { p_user: user, p_provider: P, p_detail: detail })
     },
     async writeGrantSet(user, granted, enable) {
-      // Update 0022; on a database that has not had it applied yet the feature simply stays off.
+      // A read-only legacy connection can still work without 0022, but never report
+      // successful leave sync unless the write grant and queue were actually saved.
       try {
-        await call('calendar_leave_write_set', { p_user: user, p_provider: P, p_granted: granted, p_enable: enable })
-      } catch { /* the connection itself is saved either way */ }
+        const saved = await call<boolean>('calendar_leave_write_set', { p_user: user, p_provider: P, p_granted: granted, p_enable: enable })
+        if (!saved) throw new Error('Google Calendar connection was not found')
+      } catch (error) {
+        if (granted || enable) throw error
+      }
     },
     async connectionRemove(user) {
       return (await call<boolean>('calendar_connection_remove', { p_user: user, p_provider: P })) === true

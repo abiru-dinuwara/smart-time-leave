@@ -92,19 +92,27 @@ export async function runLeaveCalendarJobs(
     }
     for (const j of list) {
       try {
-        if (j.desiredState === 'absent') {
-          if (j.googleEventId) await deleteLeaveEvent(token, j.googleEventId, d.fetch)
-          await store.complete({ id: j.id, ok: true })
-          r.deleted++
-        } else if (j.googleEventId) {
-          const out = await patchLeaveEvent(token, j.googleEventId, j, d.fetch, o.appUrl)
-          await store.complete({ id: j.id, ok: true, eventId: out.eventId })
-          r.updated++
-        } else {
-          const out = await insertLeaveEvent(token, j, d.fetch, o.appUrl)
-          await store.complete({ id: j.id, ok: true, eventId: out.eventId })
-          r.created++
+        // Google can refuse a locally unexpired access token. Refresh once, then retry
+        // only the API operation (never a database completion that may already have committed).
+        const write = async () => {
+          if (j.desiredState === 'absent') {
+            if (j.googleEventId) await deleteLeaveEvent(token, j.googleEventId, d.fetch)
+            return { ok: true } as const
+          }
+          return j.googleEventId
+            ? patchLeaveEvent(token, j.googleEventId, j, d.fetch, o.appUrl)
+            : insertLeaveEvent(token, j, d.fetch, o.appUrl)
         }
+        let out
+        try { out = await write() } catch (error) {
+          if (!(error instanceof GoogleError) || error.code !== 'unauthorized') throw error
+          token = (await getAccessToken(d, userId, true)).token
+          out = await write()
+        }
+        await store.complete({ id: j.id, ...out })
+        if (j.desiredState === 'absent') r.deleted++
+        else if (j.googleEventId) r.updated++
+        else r.created++
       } catch (e) {
         const c = classify(e)
         if (c.permission) await store.clearWritePermission(userId)
@@ -119,7 +127,7 @@ export async function runLeaveCalendarJobs(
 // --------------------------------------------------------------- what the employee is shown
 
 export type LeaveSyncState =
-  | 'disabled' | 'not_connected' | 'pending' | 'synced' | 'failed' | 'cancellation_synced' | 'reconnect' | 'left_behind'
+  | 'disabled' | 'permission_required' | 'not_connected' | 'pending' | 'synced' | 'failed' | 'cancellation_synced' | 'reconnect' | 'left_behind'
 
 export interface LeaveSyncRow {
   work_date: string
@@ -138,12 +146,15 @@ export interface ConnectionState {
 /** One plain state for one leave request, from its day rows and the state of the connection. */
 export function leaveSyncState(rows: LeaveSyncRow[], c: ConnectionState): LeaveSyncState | null {
   if (!rows.length) {
-    if (!c.connected) return c.leaveSyncEnabled ? 'not_connected' : null
+    if (!c.connected) return 'not_connected'
+    if (c.needsReconnect) return 'reconnect'
+    if (c.leaveSyncEnabled && !c.writeGranted) return 'permission_required'
     return c.leaveSyncEnabled && c.writeGranted ? null : 'disabled'
   }
   if (rows.some((x) => x.sync_status === 'orphaned')) return 'left_behind'
   if (!c.connected) return 'not_connected'
   if (c.needsReconnect && rows.some((x) => x.sync_status !== 'synced')) return 'reconnect'
+  if (!c.writeGranted && rows.some((x) => x.sync_status !== 'synced')) return 'permission_required'
   if (rows.some((x) => x.sync_status === 'failed')) return 'failed'
   if (rows.some((x) => x.sync_status === 'pending' || x.sync_status === 'working')) return 'pending'
   // everything settled
@@ -152,6 +163,7 @@ export function leaveSyncState(rows: LeaveSyncRow[], c: ConnectionState): LeaveS
 
 export const LEAVE_SYNC_TEXT: Record<LeaveSyncState, string> = {
   disabled: 'Calendar sync off',
+  permission_required: 'Google Calendar write permission required',
   not_connected: 'Google Calendar not connected',
   pending: 'Calendar sync pending',
   synced: 'Synced to Google Calendar',

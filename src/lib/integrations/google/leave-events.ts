@@ -46,7 +46,7 @@ export interface EventBody {
   start: { date?: string; dateTime?: string; timeZone?: string }
   end: { date?: string; dateTime?: string; timeZone?: string }
   reminders: { useDefault: false; overrides: [] }
-  source: { title: string; url?: string }
+  source?: { title: string; url: string }
   extendedProperties: { private: Record<string, string> }
   id?: string
 }
@@ -66,7 +66,7 @@ export function buildLeaveEvent(job: LeaveEventJob, appUrl?: string): EventBody 
     visibility: 'private',
     start: {}, end: {},
     reminders: { useDefault: false, overrides: [] },  // a day off needs no alarm
-    source: { title: LEAVE_EVENT_SOURCE, ...(appUrl ? { url: appUrl } : {}) },
+    ...(appUrl && /^https?:\/\//i.test(appUrl) ? { source: { title: LEAVE_EVENT_SOURCE, url: appUrl } } : {}),
     extendedProperties: {
       private: {
         [APP_MARKER_KEY]: APP_MARKER_VALUE,
@@ -82,7 +82,7 @@ export function buildLeaveEvent(job: LeaveEventJob, appUrl?: string): EventBody 
   } else {
     if (job.startMin === null || job.endMin === null) throw new Error('a half-day leave event needs both times')
     base.start = { dateTime: `${job.workDate}T${clock(job.startMin)}`, timeZone: job.timeZone }
-    base.end = { dateTime: `${job.workDate}T${clock(job.endMin)}`, timeZone: job.timeZone }
+    base.end = { dateTime: `${job.endMin === 1440 ? nextDay(job.workDate) : job.workDate}T${clock(job.endMin)}`, timeZone: job.timeZone }
   }
   return base
 }

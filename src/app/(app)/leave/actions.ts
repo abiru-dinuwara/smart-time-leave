@@ -194,8 +194,10 @@ export async function retryLeaveCalendarSync(formData: FormData) {
   const { data, error } = await supabase.rpc('leave_calendar_retry', { p_leave: id || null })
   if (error) back(path, 'error', 'Those days could not be queued again just now. Please try again.')
   const n = Number(data ?? 0)
-  if (n === 0) back(path, 'ok', 'There is nothing waiting to be synced.')
-  await runLeaveCalendarSync({ userId: user.id })
+  const sync = await runLeaveCalendarSync({ userId: user.id })
   revalidatePath('/', 'layout')
-  back(path, 'ok', `Trying Google Calendar again for ${n} day${n === 1 ? '' : 's'}.`)
+  if (!sync) back(path, 'error', 'Calendar sync could not run. Check the Google Calendar connection or ask your administrator to check the server logs.')
+  if (sync.failed || sync.retrying) back(path, 'error', 'Some calendar events could not be synced. Check the status below and reconnect if needed.')
+  if (!sync.claimed) back(path, 'ok', n > 0 ? 'The failed days were queued. Check your connection and try again shortly.' : 'No calendar events are due for retry yet. Check your connection and try again shortly.')
+  back(path, 'ok', 'Calendar sync completed for the available days. Check the status below.')
 }

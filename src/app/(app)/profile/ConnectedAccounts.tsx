@@ -122,6 +122,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
               )}
               {conn && conn.connection_status !== 'active' && (
                 <form method="post" action={GOOGLE_AUTHORIZE_PATH}>
+                  {leaveOn && <input type="hidden" name="leave_sync" value="1" />}
                   <button className="btn primary" type="submit">Reconnect Google Calendar</button>
                 </form>
               )}
@@ -143,6 +144,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
         </div>
 
         {dbMissing && <Notice kind="warn">This needs a database update (0019) that has not been applied yet. Ask your System Administrator.</Notice>}
+        {!dbMissing && !leaveSyncAvailable && <Notice kind="warn">Approved leave sync is unavailable. Ask your System Administrator to check database update 0022.</Notice>}
         {!dbMissing && !cfg.ok && (
           <Notice kind="info" title="Not available yet">
             Google Calendar has not been set up for this application.{' '}
@@ -166,9 +168,11 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
               ? 'Read-only for suggestions, plus permission to add and remove the leave events this app creates in your own calendar. Nothing else in your calendar is changed.'
               : 'Read-only: events in your primary calendar. Nothing is ever created, changed or deleted in your calendar.'],
             ...(leaveSyncAvailable && conn
-              ? [['Approved leave in your calendar', leaveOn
-                  ? `On — ${conn.last_leave_sync_at ? `last synced ${fmtStamp(conn.last_leave_sync_at, org.timezone)}` : 'nothing synced yet'}`
-                  : 'Off'] as [string, string]]
+              ? [['Approved leave in your calendar', leaveOn && !leaveGranted
+                  ? 'Permission required'
+                  : leaveOn
+                    ? `On — ${conn.last_leave_sync_at ? `last synced ${fmtStamp(conn.last_leave_sync_at, org.timezone)}` : 'nothing synced yet'}`
+                    : 'Off'] as [string, string]]
               : []),
           ]}
         />
@@ -184,7 +188,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             </p>
             {conn.connection_status !== 'active' ? (
               <Notice kind="warn">Reconnect Google Calendar first; leave events cannot be added until then.</Notice>
-            ) : leaveOn ? (
+            ) : leaveOn && leaveGranted ? (
               <div className="row">
                 <form action={setLeaveCalendarSync}>
                   <input type="hidden" name="enabled" value="0" />

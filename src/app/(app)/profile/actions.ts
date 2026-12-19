@@ -78,8 +78,9 @@ export async function setLeaveCalendarSync(formData: FormData) {
   }
   revalidatePath('/', 'layout')
   if (!enabled) back('/profile', 'ok', 'Approved leave will no longer be added to your Google Calendar. Events already created stay in your calendar — use “Remove my leave events” if you want them gone.')
-  void runLeaveCalendarSync({ userId: user.id })
-  back('/profile', 'ok', 'Approved leave will now be blocked in your Google Calendar. Upcoming approved leave is being added now.')
+  const sync = await runLeaveCalendarSync({ userId: user.id })
+  if (!sync || sync.failed || sync.retrying) back('/profile', 'error', 'Leave sync is enabled, but some events could not be synced. Open My Leave to check the status and retry.')
+  back('/profile', 'ok', 'Approved leave sync is enabled. Upcoming approved leave has been queued and available days synced.')
 }
 
 /** Remove the leave events THIS app created in the person's own calendar, from today onwards. */

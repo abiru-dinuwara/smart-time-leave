@@ -22,7 +22,7 @@ test('a full day becomes an all-day busy, private event with no leave detail and
   assert.deepEqual(b.end, { date: '2026-12-25' })      // Google's end date is exclusive
   assert.equal(b.transparency, 'opaque')               // shown as busy
   assert.equal(b.visibility, 'private')
-  assert.equal(b.source.title, 'Smart Time & Leave')
+  assert.equal(b.source?.title, 'Smart Time & Leave')
   assert.equal(b.extendedProperties.private[APP_MARKER_KEY], APP_MARKER_VALUE)
   assert.equal(b.extendedProperties.private[APP_KIND_KEY], APP_KIND_LEAVE)
   assert.deepEqual(b.reminders, { useDefault: false, overrides: [] })
@@ -99,4 +99,13 @@ test('Google errors are translated, never passed through as text', async () => {
   }
   const dead = (async () => { throw new Error('offline') }) as unknown as typeof fetch
   await assert.rejects(deleteLeaveEvent('tok', 'ev', dead), (e: unknown) => e instanceof GoogleError && e.code === 'network')
+})
+
+test('normal approval/cron calls omit source metadata when no source URL is available', () => {
+  assert.equal(buildLeaveEvent(JOB).source, undefined)
+  assert.equal(buildLeaveEvent(JOB, 'https://app.example.com').source?.url, 'https://app.example.com')
+})
+
+test('a half-day ending at minute 1440 ends at midnight the next day', () => {
+  assert.deepEqual(buildLeaveEvent(half(1200, 1440)).end, { dateTime: '2026-12-25T00:00:00', timeZone: 'Asia/Colombo' })
 })

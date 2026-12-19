@@ -45,8 +45,10 @@ export async function GET(req: NextRequest) {
   if (!result.ok) return done('error', connectFailureText[result.reason])
   if (result.leaveSync === 'on') {
     // Start straight away so the first days appear while the employee is still looking at the page.
-    void runLeaveCalendarSync({ userId: ctx.user.id, appUrl: req.nextUrl.origin })
-    return done('ok', `Google Calendar connected (${result.email}). Approved leave will now be blocked in your calendar.`)
+    const sync = await runLeaveCalendarSync({ userId: ctx.user.id, appUrl: req.nextUrl.origin })
+    if (!sync) return done('error', 'Google Calendar connected and leave sync enabled, but the sync worker could not run. Open My Leave to retry or ask your administrator to check the server logs.')
+    if (sync.failed || sync.retrying) return done('error', 'Google Calendar connected and leave sync enabled, but some events could not be added. Open My Leave to check the sync status.')
+    return done('ok', `Google Calendar connected (${result.email}). Approved leave sync is now enabled.`)
   }
   if (result.leaveSync === 'not_granted') {
     return done('error', `Google Calendar is connected (${result.email}), but permission to add events was not granted, so approved leave cannot be blocked in your calendar. Try again and tick that permission on Google's page.`)

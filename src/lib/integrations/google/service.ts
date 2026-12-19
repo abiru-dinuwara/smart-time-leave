@@ -65,7 +65,7 @@ export async function beginConnect(d: Deps, userId: string, withWrite = false): 
   return { url: buildAuthUrl(d.cfg, state, pkce.challenge, withWrite), state }
 }
 
-export type ConnectFailure = 'denied' | 'state' | 'missing_permission' | 'google' | 'network'
+export type ConnectFailure = 'denied' | 'state' | 'missing_permission' | 'google' | 'network' | 'leave_setup'
 export type ConnectResult = { ok: true; email: string; leaveSync: 'on' | 'not_granted' | 'untouched' } | { ok: false; reason: ConnectFailure }
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -102,7 +102,11 @@ export async function completeConnect(
     })
     // Incremental authorisation: Google may hand back more scopes than were asked for this time.
     const write = hasCalendarWriteScope(t.scopes)
-    await d.store.writeGrantSet(a.userId, write, Boolean(a.wantsLeaveSync) && write)
+    try {
+      await d.store.writeGrantSet(a.userId, write, Boolean(a.wantsLeaveSync) && write)
+    } catch {
+      return { ok: false, reason: 'leave_setup' }
+    }
     return { ok: true, email: acct.email, leaveSync: a.wantsLeaveSync ? (write ? 'on' : 'not_granted') : 'untouched' }
   } catch (e) {
     return { ok: false, reason: e instanceof GoogleError && e.code === 'network' ? 'network' : 'google' }
@@ -115,6 +119,7 @@ export const connectFailureText: Record<ConnectFailure, string> = {
   missing_permission: 'Google Calendar was not connected: the calendar permission was not granted. Tick the calendar permission on Google’s page and try again.',
   google: 'Google could not complete the connection. Please try again.',
   network: 'Google could not be reached. Please try again.',
+  leave_setup: 'Google Calendar connected, but the approved-leave permission could not be saved. Ask your administrator to check database update 0022 and the server logs, then try again.',
 }
 
 // ------------------------------------------------------------- access token

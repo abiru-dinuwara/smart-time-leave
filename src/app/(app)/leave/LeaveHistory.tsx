@@ -74,7 +74,11 @@ export default async function LeaveHistory({
     }
     // Days that are due and were missed when the leave was decided (Google down, deploy, timeout) are
     // picked up here as well, so the employee rarely has to press Retry at all.
-    if (syncRows.some((x) => x.sync_status === 'pending')) void runLeaveCalendarSync({ userId: profile.id, limit: 10 })
+    if (syncRows.some((x) => x.sync_status === 'pending') && conn.connected && conn.writeGranted && !conn.needsReconnect) {
+      await runLeaveCalendarSync({ userId: profile.id, limit: 10 })
+      const fresh = await supabase.from('leave_calendar_events').select('leave_request_id, work_date, desired_state, sync_status, google_event_id').in('leave_request_id', ids)
+      if (!fresh.error) syncRows = (fresh.data ?? []) as typeof syncRows
+    }
   }
   // Shown on approved leave, and on anything that still has calendar days of its own (a cancelled
   // request whose events were removed, for instance). Never on drafts, pending or rejected requests.
@@ -165,18 +169,21 @@ export default async function LeaveHistory({
                         {r.status === 'approved' && r.end_date >= today && <AddToCalendar leave={r} />}
                         {(() => {
                           const st = syncFor(r.id, r.status)
-                          if (!st) return null
+                          if (!st) return r.status === 'approved' && r.end_date >= today && !syncAvailable
+                            ? <div className="muted xs">Calendar sync unavailable — check database update 0022.</div>
+                            : null
                           const tone = st === 'synced' || st === 'cancellation_synced' ? 'green' : st === 'failed' || st === 'reconnect' || st === 'left_behind' ? 'amber' : 'gray'
                           return (
                             <div className="leave-sync">
                               <Badge label={LEAVE_SYNC_TEXT[st]} tone={tone} />
-                              {(st === 'failed' || st === 'left_behind') && (
+                              {(st === 'failed' || st === 'pending' || (st === 'left_behind' && conn.connected && conn.writeGranted)) && (
                                 <form action={retryLeaveCalendarSync}>
                                   <input type="hidden" name="id" value={r.id} />
                                   <SubmitButton className="btn link xs">Retry sync</SubmitButton>
                                 </form>
                               )}
                               {st === 'reconnect' && <Link className="xs" href="/profile">Reconnect →</Link>}
+                              {(st === 'permission_required' || st === 'disabled' || st === 'not_connected') && <Link className="xs" href="/profile">Set up calendar sync →</Link>}
                             </div>
                           )
                         })()}

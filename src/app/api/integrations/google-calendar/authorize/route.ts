@@ -51,12 +51,10 @@ export async function POST(req: NextRequest) {
     httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: 600,
     secure: new URL(d.deps.cfg.redirectUri).protocol === 'https:',
   })
-  if (wantsLeaveSync) {
-    res.cookies.set(LEAVE_SYNC_COOKIE, '1', {
-      httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: 600,
-      secure: new URL(d.deps.cfg.redirectUri).protocol === 'https:',
-    })
-  }
+  res.cookies.set(LEAVE_SYNC_COOKIE, wantsLeaveSync ? '1' : '', {
+    httpOnly: true, sameSite: 'lax', path: STATE_COOKIE_PATH, maxAge: wantsLeaveSync ? 600 : 0,
+    secure: new URL(d.deps.cfg.redirectUri).protocol === 'https:',
+  })
   res.headers.set('Cache-Control', 'no-store')
   return res
 }

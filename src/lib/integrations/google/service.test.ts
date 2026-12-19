@@ -328,3 +328,13 @@ test('SECRETS: no request URL, log line or error text contains a client secret o
   assert.ok(g.log.filter((l) => l.body.includes('csecret')).every((l) => l.url.includes('/token')))
   assert.equal(sha256Hex('x').length, 64)
 })
+
+test('Google write grant persistence failure must not report leave sync enabled', async () => {
+  const s = new MemStore()
+  s.writeGrantSet = async () => { throw new Error('database unavailable') }
+  const g = google([(u, b) => u.pathname === '/token' && b?.get('grant_type') === 'authorization_code'
+    ? { status: 200, json: { access_token: 'AT', refresh_token: 'RT', expires_in: 3600, scope: SCOPE + ' https://www.googleapis.com/auth/calendar.events.owned' } } : undefined])
+  const d = deps(s, g)
+  const { state } = await beginConnect(d, 'u1', true)
+  assert.deepEqual(await completeConnect(d, { userId: 'u1', state, cookieState: state, code: 'CODE', googleError: null, wantsLeaveSync: true }), { ok: false, reason: 'leave_setup' })
+})

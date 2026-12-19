@@ -197,6 +197,34 @@ test('the leave list shows one plain state per request', () => {
   // nothing queued for this request
   assert.equal(leaveSyncState([], conn()), null)
   assert.equal(leaveSyncState([], conn({ leaveSyncEnabled: false })), 'disabled')
-  assert.equal(leaveSyncState([], { connected: false, needsReconnect: false, leaveSyncEnabled: false, writeGranted: false }), null)
+  assert.equal(leaveSyncState([], { connected: false, needsReconnect: false, leaveSyncEnabled: false, writeGranted: false }), 'not_connected')
+  assert.equal(leaveSyncState([row({ sync_status: 'failed' })], conn({ writeGranted: false })), 'permission_required')
+  assert.equal(leaveSyncState([], conn({ writeGranted: false })), 'permission_required')
   for (const k of Object.keys(LEAVE_SYNC_TEXT)) assert.ok(LEAVE_SYNC_TEXT[k as keyof typeof LEAVE_SYNC_TEXT].length > 3)
+})
+
+
+test('a refused access token is refreshed once and the calendar write succeeds', async () => {
+  const calls: string[] = []
+  const f = (async (url: string, init: RequestInit) => {
+    if (String(url).includes('oauth2.googleapis.com/token')) {
+      calls.push('refresh')
+      return res(200, { access_token: 'fresh', expires_in: 3600 })
+    }
+    const auth = (init.headers as Record<string, string>).Authorization
+    calls.push(auth)
+    return auth === 'Bearer fresh' ? res(200, { id: 'ev-new' }) : res(401, {})
+  }) as unknown as typeof fetch
+  const d = deps({ u1: { token: 'stale' } }, f)
+  const originalGet = d.store.tokensGet.bind(d.store)
+  d.store.tokensGet = async (user) => {
+    const row = await originalGet(user)
+    return row && { ...row, encryptedRefresh: encrypt('refresh-token', ctx(user, 'google_calendar', 'refresh'), KEY) }
+  }
+  d.store.tokensUpdate = async () => true
+  const box = new MemOutbox([job()])
+  const result = await runLeaveCalendarJobs(d, box)
+  assert.equal(result.created, 1)
+  assert.deepEqual(calls, ['Bearer stale', 'refresh', 'Bearer fresh'])
+  assert.equal(box.done[0].eventId, 'ev-new')
 })
