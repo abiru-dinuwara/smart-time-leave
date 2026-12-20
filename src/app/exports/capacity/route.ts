@@ -1,8 +1,9 @@
 import { type NextRequest } from 'next/server'
 import { UUID_RE } from '@/lib/approval-records'
-import { WEEK_CHOICES, fetchCapacity, horizon, scopesFor, type CapacityScope } from '@/lib/capacity'
+import { capacityViewParams, fetchPlan, fetchCapacity, horizon, planWindow, scopesFor, type CapacityScope } from '@/lib/capacity'
 import { csvResponse, hours, textResponse, toCsv } from '@/lib/csv'
 import { dbErrorResponse, exportGuard } from '@/lib/exports'
+import { cellFromRow, STATE_LABEL, stateOf } from '@/lib/capacity-plan'
 import { roleLabel } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -17,10 +18,20 @@ export async function GET(req: NextRequest) {
 
   const sp = req.nextUrl.searchParams
   const scope = (scopes as string[]).includes(sp.get('scope') ?? '') ? (sp.get('scope') as CapacityScope) : scopes[0]
-  const w = Number.parseInt(sp.get('weeks') ?? '', 10)
-  const weeks = (WEEK_CHOICES as readonly number[]).includes(w) ? w : 4
+  const {view, unit, span, offset, weeks} = capacityViewParams(k => sp.get(k))
   const project = scope === 'project' && UUID_RE.test(sp.get('project') ?? '') ? sp.get('project') : null
   if (scope === 'project' && !project) return textResponse(400, 'Choose a project first.')
+  if (view === 'plan' && sp.get('view') === 'plan') {
+    const { from, to } = planWindow(today, unit, span, offset)
+    const res = await fetchPlan(supabase, from, to, scope, project, unit)
+    if (res.error) return dbErrorResponse(res.error, 'The plan could not be read. Try again.')
+    const rows = res.rows.map(r => {
+      const c = cellFromRow(r)
+      return [from,to,r.bucket_start,r.full_name,r.department,roleLabel(r.role),hours(c.scheduled),hours(c.leave),hours(c.pending),hours(c.available),hours(c.planned),hours(c.free),hours(c.over),c.allocation === null ? '' : Math.round(c.allocation*100), STATE_LABEL[stateOf(c)]]
+    })
+    return csvResponse(`capacity_plan_${unit}_${from}_to_${to}.csv`, toCsv(
+      ['Range from','Range to','Period starting','Name','Department','Role','Scheduled hours','Approved leave hours','Pending leave hours','Available hours','All project planned hours','Free hours','Overallocated hours','Allocation %','State'], rows))
+  }
   const { from, to } = horizon(today, weeks)
 
   const res = await fetchCapacity(supabase, from, to, scope, project)

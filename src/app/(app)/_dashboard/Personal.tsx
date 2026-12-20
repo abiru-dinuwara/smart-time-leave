@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
-import { Badge, Bar, Card, Empty, Stat } from '@/components/ui'
+import { Badge, Bar, Card, Empty, Stat, Notice, TableScroll } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { addDays, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, fmtRange, fmtTime, mondayOf, n1 } from '@/lib/dates'
 import { ENTRY_STATUS_LABEL, LEAVE_LABEL, LEAVE_STATUS_LABEL, type EntryStatus, type LeaveBalanceRow, type LeaveRequest } from '@/lib/types'
@@ -16,7 +16,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
   const year = Number(today.slice(0, 4))
 
   const weekEnd = addDays(weekStart, 6)
-  const [approver, todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, daysRes] = await Promise.all([
+  const [approver, todaySheet, weekEnt, balance, leaves, sheets, changesTs, changesLv, drafts, notifs, daysRes, planRes, upcomingRes] = await Promise.all([
     approverInfo(ctx),
     tracks ? supabase.from('daily_timesheets').select('status, submitted_at, edit_until, reviewed_at').eq('user_id', profile.id).eq('work_date', today).maybeSingle() : Promise.resolve({ data: null }),
     tracks ? supabase.from('time_entries').select('work_date, start_time, end_time, break_min').eq('user_id', profile.id).gte('work_date', weekStart).lte('work_date', weekEnd) : Promise.resolve({ data: [] }),
@@ -29,8 +29,12 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
     supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(5),
     // per-day scheduled AND leave minutes for this week (BUG-DB-02: the target excludes approved leave)
     tracks ? supabase.rpc('person_days', { p_user: profile.id, p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
+    tracks ? supabase.rpc('my_project_plan', { p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
+    tracks ? supabase.rpc('my_project_plan', { p_from: addDays(weekEnd,1), p_to: addDays(weekEnd,28) }) : Promise.resolve({ data: [], error: null }),
   ])
 
+  const myPlans = (planRes.data ?? []) as {project_id: string; code: string; project_name: string; planned_minutes: number}[]
+  const upcoming = new Map(((upcomingRes.data ?? []) as typeof myPlans).map(p=>[p.project_id,p.planned_minutes]))
   const sheet = todaySheet.data as { status: EntryStatus; submitted_at: string | null; edit_until: string | null; reviewed_at: string | null } | null
   const week = (weekEnt.data ?? []) as Ent[]
   const todayMin = week.filter((e) => e.work_date === today).reduce((s, e) => s + entryMinutes(e), 0)
@@ -97,6 +101,14 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
         )}
         {sick && <Stat label="Sick leave left" value={sick.remaining == null ? 'Unlimited' : <>{n1(sick.remaining)}<small> days</small></>} sub={sick.allocated == null ? 'No annual limit' : `of ${n1(sick.allocated)} days`} icon="leave" href="/leave" />}
       </div>
+      {tracks && <Card title="My assigned projects" flush action={<Link href="/timesheet" className="btn s">Log actual time</Link>}>
+        {(planRes.error || upcomingRes.error) ? <Notice kind="bad">Your project plan could not be loaded. Refresh after database update 0027.</Notice> : myPlans.length === 0 ? <Empty title="No active projects assigned" icon="folder"/> :
+          <TableScroll label="My assigned projects and planned hours"><table><thead><tr><th>Project</th><th className="num">Planned this week</th><th className="num">Planned next 4 weeks</th></tr></thead><tbody>
+          {myPlans.map(p => <tr key={p.project_id}><td><b>{p.code}</b> — {p.project_name}</td><td className="num">{fmtMinutes(p.planned_minutes)}</td><td className="num">{fmtMinutes(upcoming.get(p.project_id) ?? 0)}</td></tr>)}
+          </tbody></table></TableScroll>}
+        <p className="muted sm" style={{padding:12}}>Plans are assigned work, not timesheet entries. Log only the time you actually work.</p>
+      </Card>}
+
 
       <div className="grid g2">
         <Card title="Pending actions" action={actions.length ? <span className="count-pill">{actions.length}</span> : undefined}>

@@ -183,6 +183,8 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
             : `Log today's work, then submit it once for approval. ${approver.sentence}`}
       >
         {(correcting || backdating) && <Link className="btn" href="/timesheet">← Back to today</Link>}
+        <a className="btn" href="#entries-heading"><Icon name="list" size={15}/> Entries</a>
+        <a className="btn" href="#submission-heading"><Icon name="check" size={15}/> Review day</a>
       </PageHead>
 
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
@@ -381,7 +383,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
         {editable && !editId && (
           <div className="entry-compose">
             <details className="form" open={entries.length === 0}>
-              <summary className="btn"><Icon name="plus" size={16} /> Add entry</summary>
+              <summary className="btn primary"><Icon name="plus" size={16} /> Add entry</summary>
               {projects.length === 0 ? (
                 <Notice kind="warn" title="You are not assigned to any active project">Ask a project manager to add you to their project team. Only projects you are assigned to can be used in your timesheet.</Notice>
               ) : (

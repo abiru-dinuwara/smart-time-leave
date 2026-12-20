@@ -1,0 +1,519 @@
+{
+  "summary": {
+    "suite": "100_update_0018_tests.sql",
+    "passed": 85,
+    "failed": 0
+  },
+  "rows": [
+    {
+      "n": 1,
+      "name": "CAL covers 730 days starting today (company time zone)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 2,
+      "name": "CAL days parameter is respected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 3,
+      "name": "CAL zero days refused",
+      "pass": true,
+      "detail": "Choose a period between 1 and 800 days."
+    },
+    {
+      "n": 4,
+      "name": "CAL more than 800 days refused",
+      "pass": true,
+      "detail": "Choose a period between 1 and 800 days."
+    },
+    {
+      "n": 5,
+      "name": "CAL the CEO has no personal leave",
+      "pass": true,
+      "detail": "Not allowed."
+    },
+    {
+      "n": 6,
+      "name": "CAL needs a signed-in user",
+      "pass": true,
+      "detail": "Not allowed."
+    },
+    {
+      "n": 7,
+      "name": "CAL anon cannot execute",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 8,
+      "name": "CAL authenticated can execute",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 9,
+      "name": "CAL default week: agrees with is_work_day() on every date",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 10,
+      "name": "CAL default week: no Saturday or Sunday scheduled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 11,
+      "name": "CAL Saturday working day: Saturdays are scheduled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 12,
+      "name": "CAL Saturday working day: agrees with is_work_day() on every date",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 13,
+      "name": "CAL Friday off: no Friday scheduled, Sunday scheduled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 14,
+      "name": "CAL Friday off: agrees with is_work_day() on every date",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 15,
+      "name": "CAL override: the employee works Saturdays, a colleague does not",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 16,
+      "name": "CAL override: Monday is a day off for the employee only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 17,
+      "name": "CAL override: agrees with is_work_day() for both people",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 18,
+      "name": "CAL schedule change: before the change Saturday works",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 19,
+      "name": "CAL schedule change: inside the Mon–Wed window nothing else works",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 20,
+      "name": "CAL schedule change: after the change Thursday works and Saturday does not",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 21,
+      "name": "CAL schedule change: agrees with is_work_day() on every date",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 22,
+      "name": "CAL schedule change: employee_leave_days() over the change equals the calendar count",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 23,
+      "name": "CAL holidays are listed with their names",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 24,
+      "name": "CAL holiday dates are not working days (agrees with is_work_day())",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 25,
+      "name": "CAL holiday inside a request: the workflow does not count it",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 26,
+      "name": "HALF unequal sessions: the calendar reports 60 / 420 minutes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 27,
+      "name": "HALF unequal sessions: a half day consumes 0.5 whichever session is taken",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 28,
+      "name": "HALF empty morning: the calendar reports 0 morning minutes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 29,
+      "name": "HALF empty morning: leave_request_preview reports 0 days and a zero session",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 30,
+      "name": "HALF empty morning: the afternoon is 0.5 day",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 31,
+      "name": "HALF empty morning: submitting that session is refused",
+      "pass": true,
+      "detail": "The morning session on 2026-12-27 has no scheduled working time in your working schedule, so it cannot be taken as half-day leave."
+    },
+    {
+      "n": 32,
+      "name": "YEAR Dec 31 + Jan 1 with 1 day allowed in each year: both years pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 33,
+      "name": "YEAR each year carries its own requested days (1 + 1, not 2 against one year)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 34,
+      "name": "YEAR the same request really can be submitted (authoritative check agrees)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 35,
+      "name": "PENDING the pending request now reduces both years (remaining_after -1 for a second identical request)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 36,
+      "name": "PENDING editing the pending request excludes it from its own balance",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 37,
+      "name": "YEAR insufficient in the first year only: that year is identified",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 38,
+      "name": "YEAR the database refuses that request and names the year",
+      "pass": true,
+      "detail": "Not enough annual leave in 2027: 0.0 day(s) left, 1 requested for that year."
+    },
+    {
+      "n": 39,
+      "name": "YEAR setup: cancel the earlier cross-year request",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 40,
+      "name": "YEAR insufficient in the second year only: that year is identified",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 41,
+      "name": "YEAR the database refuses it and names the second year",
+      "pass": true,
+      "detail": "Not enough annual leave in 2028: 0.0 day(s) left, 1 requested for that year."
+    },
+    {
+      "n": 42,
+      "name": "YEAR a request entirely next year reports that year only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 43,
+      "name": "UNLIMITED unpaid leave: unlimited = true, no allowance, no remaining figure",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 44,
+      "name": "UNLIMITED a limited type is not reported as unlimited",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 45,
+      "name": "POLICIES the calendar lists every leave type, unpaid as an explicit null",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 46,
+      "name": "MS no milestone exists for an existing project and its deadline is intact",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 47,
+      "name": "MS table has row level security and no anonymous access",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 48,
+      "name": "MS the PM adds a release milestone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 49,
+      "name": "MS the PM adds a second release (different name)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 50,
+      "name": "MS the PM adds a launch",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 51,
+      "name": "MS the release date differs from the project deadline",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 52,
+      "name": "MS created_by is the PM who entered it",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 53,
+      "name": "MS duplicate name and type refused",
+      "pass": true,
+      "detail": "duplicate key value violates unique constraint \"project_milestones_unique_name\""
+    },
+    {
+      "n": 54,
+      "name": "MS same name with another type is allowed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 55,
+      "name": "MS blank name refused",
+      "pass": true,
+      "detail": "The milestone name is required."
+    },
+    {
+      "n": 56,
+      "name": "MS name over 120 characters refused",
+      "pass": true,
+      "detail": "The milestone name must be 120 characters or fewer (121 entered). Nothing was saved."
+    },
+    {
+      "n": 57,
+      "name": "MS unknown type refused",
+      "pass": true,
+      "detail": "new row for relation \"project_milestones\" violates check constraint \"project_milestones_kind_check\""
+    },
+    {
+      "n": 58,
+      "name": "MS absurd date refused",
+      "pass": true,
+      "detail": "new row for relation \"project_milestones\" violates check constraint \"project_milestones_date_range\""
+    },
+    {
+      "n": 59,
+      "name": "MS created_by cannot be forged",
+      "pass": true,
+      "detail": "permission denied for table project_milestones"
+    },
+    {
+      "n": 60,
+      "name": "MS a milestone cannot be moved to another project",
+      "pass": true,
+      "detail": "permission denied for table project_milestones"
+    },
+    {
+      "n": 61,
+      "name": "MS the PM edits a milestone date",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 62,
+      "name": "MS the edit was saved",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 63,
+      "name": "MS audit log has the add and change entries (read as operator)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 64,
+      "name": "MS an assigned team member reads the project milestones",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 65,
+      "name": "MS a team member cannot add one",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"project_milestones\""
+    },
+    {
+      "n": 66,
+      "name": "MS a team member cannot edit one (no row updated)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 67,
+      "name": "MS a team member cannot delete one (no row deleted)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 68,
+      "name": "MS an employee outside the project sees its milestones only if they can read the project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 69,
+      "name": "MS ...and cannot add one",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"project_milestones\""
+    },
+    {
+      "n": 70,
+      "name": "MS another PM reads this project's milestones only if they can read the project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 71,
+      "name": "MS another PM cannot add one",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"project_milestones\""
+    },
+    {
+      "n": 72,
+      "name": "MS another PM cannot edit (no row updated)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 73,
+      "name": "MS another PM cannot delete (no row deleted)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 74,
+      "name": "MS ...but can keep milestones on their own project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 75,
+      "name": "MS HR can read milestones (read-only)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 76,
+      "name": "MS HR cannot add one",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"project_milestones\""
+    },
+    {
+      "n": 77,
+      "name": "MS HR cannot delete one",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 78,
+      "name": "MS the CHRO can read milestones",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 79,
+      "name": "MS the CHRO cannot add one",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"project_milestones\""
+    },
+    {
+      "n": 80,
+      "name": "MS the CEO can read milestones",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 81,
+      "name": "MS the CEO cannot edit one",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 82,
+      "name": "MS no milestone can be added to an archived project",
+      "pass": true,
+      "detail": "Project U18A is archived. Reactivate it before changing its milestones."
+    },
+    {
+      "n": 83,
+      "name": "MS no milestone can be edited on an archived project",
+      "pass": true,
+      "detail": "Project U18A is archived. Reactivate it before changing its milestones."
+    },
+    {
+      "n": 84,
+      "name": "MS the PM deletes a milestone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 85,
+      "name": "MS the delete is audited (read as operator)",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

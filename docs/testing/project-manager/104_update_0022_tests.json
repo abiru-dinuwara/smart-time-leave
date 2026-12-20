@@ -1,0 +1,357 @@
+{
+  "summary": {
+    "suite": "104_update_0022_tests.sql",
+    "passed": 58,
+    "failed": 0
+  },
+  "rows": [
+    {
+      "n": 268,
+      "name": "OFF a new connection has leave sync switched off and no write permission",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 269,
+      "name": "OFF switching it on without the Google permission is refused",
+      "pass": true,
+      "detail": "LEAVE_SYNC_NEEDS_PERMISSION: Google has not given this app permission to add events to your calendar."
+    },
+    {
+      "n": 270,
+      "name": "PRIV an employee cannot record the Google permission themselves",
+      "pass": true,
+      "detail": "permission denied for function calendar_leave_write_set"
+    },
+    {
+      "n": 271,
+      "name": "PRIV an employee cannot claim synchronisation jobs",
+      "pass": true,
+      "detail": "permission denied for function leave_calendar_claim"
+    },
+    {
+      "n": 272,
+      "name": "PRIV an employee cannot report a synchronisation outcome",
+      "pass": true,
+      "detail": "permission denied for function leave_calendar_complete"
+    },
+    {
+      "n": 273,
+      "name": "ON the permission and the choice are recorded",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 274,
+      "name": "ON switching it on alone creates no calendar jobs (no approved leave yet)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 275,
+      "name": "PEND a pending request creates no calendar event",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 276,
+      "name": "FULL one approved full day creates exactly one all-day job",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 277,
+      "name": "MULTI a multi-day request creates exactly one job per approved working day",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 278,
+      "name": "AM the morning session uses the employee's own schedule (08:30-12:45), not a hard-coded 09:00",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 279,
+      "name": "PM the afternoon session starts after the break and ends at 17:30 (13:30-17:30)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 280,
+      "name": "WEEKEND no job exists for the Saturday or Sunday inside any request",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 281,
+      "name": "HOLIDAY the company holiday inside the period gets no calendar event",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 282,
+      "name": "REJECTED a rejected request creates no calendar event",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 283,
+      "name": "HISTORY approved leave in the past is never pushed into the calendar",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 284,
+      "name": "CLAIM every pending day of this employee is claimed once, with the company time zone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 285,
+      "name": "CLAIM claimed rows are marked as working so a second run does not take them again",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 286,
+      "name": "CLAIM the claim carries the leave type and the connected account, never a token",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 287,
+      "name": "DONE every day is now synced and carries its Google event id",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 288,
+      "name": "DONE the connection records the last successful leave sync",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 289,
+      "name": "IDEMPOTENT nothing is due any more (no duplicate events on a repeat run)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 290,
+      "name": "IDEMPOTENT re-synchronising the same approved leave leaves the day synced and unqueued",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 291,
+      "name": "CHANGE a corrected morning session is queued again with the new times (09:00-12:00)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 292,
+      "name": "CANCEL a PENDING cancellation leaves the calendar events alone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 293,
+      "name": "CANCEL an APPROVED cancellation queues the removal of every day of that leave",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 294,
+      "name": "CANCEL other leave of the same employee is untouched",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 295,
+      "name": "CANCEL the removal jobs carry the event id to delete at Google",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 296,
+      "name": "CANCEL after a successful deletion the day is settled and holds no event id",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 297,
+      "name": "RETRY a temporary failure goes back to pending with a later attempt time",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 298,
+      "name": "RETRY a backed-off day is not claimed before its time",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 299,
+      "name": "FAIL after the last attempt the day is marked failed and is not retried on its own",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 300,
+      "name": "FAIL the employee is told once, and the message carries no Google detail",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 301,
+      "name": "FAIL repeated failures of the same leave do not repeat the message",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 302,
+      "name": "REVOKED nothing is claimed while the connection needs reconnecting",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 303,
+      "name": "REVOKED an expired authorisation marks the connection for reconnection",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 304,
+      "name": "REVOKED the employee is asked to reconnect, and no leave record changed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 305,
+      "name": "RETRY the employee can retry their own failed days",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 306,
+      "name": "RETRY the retried days are pending again with no error",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 307,
+      "name": "OFF the employee can switch the feature off",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 308,
+      "name": "OFF switching off keeps the events already created (nothing is deleted behind the employee's back)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 309,
+      "name": "OFF no new day is handed to the worker while the feature is off",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 310,
+      "name": "REMOVE the employee can ask for their upcoming leave events to be removed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 311,
+      "name": "REMOVE those days are queued for deletion, not deleted from the records",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 312,
+      "name": "REMOVE deletions still run after the feature was switched off",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 313,
+      "name": "DISCONNECT the stored credentials and the connection are gone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 314,
+      "name": "DISCONNECT upcoming days whose event is still in the calendar are marked, so the employee can be told",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 315,
+      "name": "DISCONNECT approved leave, absence records and timesheet entries are untouched",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 316,
+      "name": "DISCONNECT the audit log records how many events were left behind",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 317,
+      "name": "RLS another employee sees none of these rows",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 318,
+      "name": "RLS another employee cannot retry somebody else's leave",
+      "pass": true,
+      "detail": "Leave request not found."
+    },
+    {
+      "n": 319,
+      "name": "RLS an employee cannot change these rows by hand",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 320,
+      "name": "RLS the manager who approves the leave sees no calendar rows or event ids of the employee",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 321,
+      "name": "PRIV browsers cannot reach the worker functions",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 322,
+      "name": "PRIV the employee functions stay signed-in only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 323,
+      "name": "PRIV the credential table is still unreadable by signed-in users",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 324,
+      "name": "KEEP leave balances, consumption snapshots and absence records still exist for this employee",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 325,
+      "name": "KEEP the 0019 Google suggestion functions are unchanged",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

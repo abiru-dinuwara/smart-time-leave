@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
 import { back } from '@/lib/flash'
 import { isIsoDate } from '@/lib/dates'
+import { projectTabHref } from '@/lib/project-workspace'
 import { MILESTONE_NAME_MAX, isMilestoneKind } from '@/lib/milestones'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -21,13 +22,13 @@ export async function createProject(formData: FormData) {
   const prior = hours(text(formData, 'prior_hours'))
   const description = text(formData, 'description')
 
-  if (!/^[A-Z0-9_-]{2,10}$/.test(code)) back('/projects', 'error', 'The code must be 2–10 letters or numbers, e.g. WEB.')
-  if (!name) back('/projects', 'error', 'Enter a project name.')
-  if (name.length > 120) back('/projects', 'error', `The project name must be 120 characters or fewer (${name.length} entered). Nothing was saved.`)
-  if (description.length > 1000) back('/projects', 'error', `The description must be 1,000 characters or fewer (${description.length} entered). Nothing was saved.`)
-  if ((start && !isIsoDate(start)) || (deadline && !isIsoDate(deadline))) back('/projects', 'error', 'Check the dates.')
-  if (start && deadline && deadline < start) back('/projects', 'error', 'The deadline cannot be before the start date.')
-  if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects', 'error', 'Enter planned hours and earlier hours as numbers (0 or more). Nothing was saved.')
+  if (!/^[A-Z0-9_-]{2,10}$/.test(code)) back('/projects?new=1', 'error', 'The code must be 2–10 letters or numbers, e.g. WEB.')
+  if (!name) back('/projects?new=1', 'error', 'Enter a project name.')
+  if (name.length > 120) back('/projects?new=1', 'error', `The project name must be 120 characters or fewer (${name.length} entered). Nothing was saved.`)
+  if (description.length > 1000) back('/projects?new=1', 'error', `The description must be 1,000 characters or fewer (${description.length} entered). Nothing was saved.`)
+  if ((start && !isIsoDate(start)) || (deadline && !isIsoDate(deadline))) back('/projects?new=1', 'error', 'Check the dates.')
+  if (start && deadline && deadline < start) back('/projects?new=1', 'error', 'The deadline cannot be before the start date.')
+  if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back('/projects?new=1', 'error', 'Enter planned hours and earlier hours as numbers (0 or more). Nothing was saved.')
 
   // Project managers create and own their own projects (the database enforces pm_id = you).
   const pm_id = profile.id
@@ -48,21 +49,45 @@ export async function createProject(formData: FormData) {
     .single()
   if (error) {
     // BUG-001 / STLA-098 (update 0012): name the real problem instead of a generic message
-    if (error.code === '23505') back('/projects', 'error', `A project with the code ${code} already exists. Choose a different code. Nothing was saved.`)
+    if (error.code === '23505') back('/projects?new=1', 'error', `A project with the code ${code} already exists. Choose a different code. Nothing was saved.`)
     if (error.code === '42501' || /row-level security/i.test(error.message)) {
-      back('/projects', 'error', 'The project could not be created: the database did not allow it for your account. If you are a Project Manager, ask your System Administrator to apply database update 0012. Nothing was saved.')
+      back('/projects?new=1', 'error', 'The project could not be created: the database did not allow it for your account. If you are a Project Manager, ask your System Administrator to apply database update 0012. Nothing was saved.')
     }
-    back('/projects', 'error', error.message)
+    back('/projects?new=1', 'error', error.message)
   }
-  if (!data) back('/projects', 'error', 'The project could not be confirmed after saving. Refresh the Projects page before trying again.')
+  if (!data) back('/projects?new=1', 'error', 'The project could not be confirmed after saving. Refresh the Projects page before trying again.')
   revalidatePath('/', 'layout')
-  back(`/projects/${(data as { id: string }).id}`, 'ok', `Project ${code} created. Now assign the team members who will log time on it.`)
+  back(projectTabHref((data as { id: string }).id, 'team'), 'ok', `Project ${code} created. Now assign the team members who will log time on it.`)
+}
+
+/** Edit the lifetime estimate and dates of an owned active project. */
+export async function updateProject(formData: FormData) {
+  const { supabase, profile } = await requireRole('pm')
+  const id = text(formData, 'project')
+  if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
+  const ret = projectTabHref(id, "settings")
+  const name = text(formData, 'name')
+  const description = text(formData, 'description')
+  const start = text(formData, 'start_date')
+  const deadline = text(formData, 'deadline')
+  const planned = hours(text(formData, 'planned_hours'))
+  const prior = hours(text(formData, 'prior_hours'))
+  if (!name || name.length > 120 || description.length > 1000) back(ret, 'error', 'Check the project name (1–120 characters) and description (up to 1,000 characters).')
+  if ((start && !isIsoDate(start)) || (deadline && !isIsoDate(deadline)) || (start && deadline && deadline < start)) back(ret, 'error', 'Check the start date and deadline.')
+  if (!Number.isFinite(planned) || planned < 0 || !Number.isFinite(prior) || prior < 0) back(ret, 'error', 'Enter non-negative planned and earlier hours.')
+  const { data, error } = await supabase.from('projects').update({
+    name, description, start_date: start || null, deadline: deadline || null, planned_hours: planned, prior_hours: prior
+  }).eq('id', id).eq('pm_id', profile.id).eq('status', 'active').select('id')
+  if (error) back(ret, 'error', error.message)
+  if (!data?.length) back(ret, 'error', 'Only the owner can edit an active project.')
+  revalidatePath('/', 'layout')
+  back(ret, 'ok', 'Project details updated. Existing time entries are unchanged.')
 }
 
 export async function setProjectStatus(formData: FormData) {
   const { supabase } = await requireRole('pm')
   const id = text(formData, 'id')
-  const ret = text(formData, 'return') === 'detail' ? `/projects/${id}` : '/projects'
+  const ret = text(formData, 'return') === 'detail' ? projectTabHref(id, 'settings') : '/projects'
   if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
   // PRJ-06 / BUG-FM-04: only the two real statuses; anything else is refused, not mapped to "active"
   const status = text(formData, 'status')
@@ -71,7 +96,7 @@ export async function setProjectStatus(formData: FormData) {
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it.')
   revalidatePath('/', 'layout')
-  back(ret, 'ok', status === 'archived' ? 'Project archived. It no longer appears in timesheets; past hours are kept.' : 'Project reactivated.')
+  back(ret, 'ok', status === 'archived' ? 'Project archived. It no longer appears in timesheets; past hours are kept and future allocations ended.' : 'Project reactivated. Add new planned work as needed.')
 }
 
 /**
@@ -83,7 +108,13 @@ export async function assignMember(formData: FormData) {
   const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
-  const ret = `/projects/${project}${text(formData, 'qs')}`
+  const filters = new URLSearchParams(text(formData, 'qs'))
+  const safe = new URLSearchParams({tab:'team'})
+  for (const k of ['q','department','role']) {
+    const value = filters.get(k)
+    if (value) safe.set(k,value)
+  }
+  const ret = `/projects/${project}?${safe.toString()}`
   if (!UUID_RE.test(project) || !UUID_RE.test(employee)) back('/projects', 'error', 'Invalid request.')
   const { error } = await supabase.rpc('assign_project_member', { p_project: project, p_employee: employee })
   if (error) back(ret, 'error', error.message)
@@ -95,12 +126,12 @@ export async function unassignMember(formData: FormData) {
   const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "team")
   if (!UUID_RE.test(project) || !UUID_RE.test(employee)) back('/projects', 'error', 'Invalid request.')
   const { error } = await supabase.rpc('unassign_project_member', { p_project: project, p_employee: employee })
   if (error) back(ret, 'error', error.message)
   revalidatePath('/', 'layout')
-  back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged.`)
+  back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged. Future planned work has ended.`)
 }
 
 /* ------------------------------------------------------------------ */
@@ -126,7 +157,7 @@ function readMilestone(formData: FormData, ret: string) {
 export async function addMilestone(formData: FormData) {
   const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "milestones")
   if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid project.')
   const m = readMilestone(formData, ret)
   const { error } = await supabase.from('project_milestones').insert({ project_id: project, ...m })
@@ -143,7 +174,7 @@ export async function updateMilestone(formData: FormData) {
   const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const id = text(formData, 'id')
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "milestones")
   if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
   const m = readMilestone(formData, ret)
   const { data, error } = await supabase.from('project_milestones').update(m).eq('id', id).eq('project_id', project).select('id')
@@ -160,7 +191,7 @@ export async function deleteMilestone(formData: FormData) {
   const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const id = text(formData, 'id')
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "milestones")
   if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
   const { data, error } = await supabase.from('project_milestones').delete().eq('id', id).eq('project_id', project).select('id')
   if (error) back(ret, 'error', error.message)
@@ -185,7 +216,7 @@ export async function addJiraMapping(formData: FormData) {
   const project = text(formData, 'project')
   const site = text(formData, 'site_id')
   const key = text(formData, 'jira_key').toUpperCase()
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "jira")
   if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid request.')
   if (!site || site.length > 100) back(ret, 'error', 'Choose the Jira site.')
   if (!/^[A-Z][A-Z0-9_]{1,19}$/.test(key)) back(ret, 'error', 'Enter the Jira project KEY (letters and digits, for example PAY).')
@@ -199,7 +230,7 @@ export async function removeJiraMapping(formData: FormData) {
   const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const id = text(formData, 'id')
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "jira")
   if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
   const { data, error } = await supabase.rpc('remove_jira_project_mapping', { p_id: id })
   if (error) back(ret, 'error', mappingMessage(error.message))
@@ -215,31 +246,33 @@ export async function addAllocation(formData: FormData) {
   const from = text(formData, 'from')
   const to = text(formData, 'to')
   const hours = Number(text(formData, 'hours'))
+  const allocationId = text(formData, 'id')
   const note = text(formData, 'note').slice(0, 200)
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "plan")
   if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid request.')
   if (!UUID_RE.test(employee)) back(ret, 'error', 'Choose a team member.')
   if (!isIsoDate(from) || !isIsoDate(to)) back(ret, 'error', 'Choose the first and last day of the plan.')
   if (to < from) back(ret, 'error', 'The last day must not be before the first day.')
-  if (!Number.isFinite(hours) || hours <= 0 || hours > 80) back(ret, 'error', 'Planned hours per week must be between 0.5 and 80.')
+  if (!Number.isFinite(hours) || hours < 0.5 || hours > 80 || hours * 2 % 1 !== 0) back(ret, 'error', 'Planned hours per week must be between 0.5 and 80, in half-hour steps.')
+  if (allocationId && !UUID_RE.test(allocationId)) back(ret, 'error', 'Invalid allocation.')
   const { error } = await supabase.rpc('set_project_allocation', {
-    p_project: project, p_employee: employee, p_from: from, p_to: to, p_hours: hours, p_note: note,
+    p_project: project, p_employee: employee, p_from: from, p_to: to, p_hours: hours, p_note: note, p_id: allocationId || null,
   })
   if (error) back(ret, 'error', allocationMessage(error.message))
   revalidatePath('/', 'layout')
-  back(ret, 'ok', `Planned ${hours} h a week. The capacity plan now shows it for that person.`)
+  back(ret, 'ok', `${allocationId ? "Updated" : "Planned"} ${hours} h a week. The capacity plan now shows it for that person.`)
 }
 
 export async function removeAllocation(formData: FormData) {
   const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const id = text(formData, 'id')
-  const ret = `/projects/${project}`
+  const ret = projectTabHref(project, "plan")
   if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
-  const { error } = await supabase.rpc('remove_project_allocation', { p_id: id })
+  const { data, error } = await supabase.rpc('remove_project_allocation', { p_id: id })
   if (error) back(ret, 'error', allocationMessage(error.message))
   revalidatePath('/', 'layout')
-  back(ret, 'ok', 'That planned work was removed. Nobody was unassigned from the project.')
+  back(ret, data ? 'ok' : 'error', data ? 'Future planned work ended. Past plans, assignments and time entries are unchanged.' : 'That plan is already ended or no longer exists.')
 }
 
 function allocationMessage(message: string): string {
@@ -250,6 +283,6 @@ function allocationMessage(message: string): string {
     return 'Planning work needs database update 0023. Ask whoever manages the database to apply it.'
   }
   if (/only plan work on projects you manage/i.test(message)) return 'You can only plan work on projects you manage.'
-  if (/two years|between 0.5 and 80|last day/i.test(message)) return message
+  if (/two years|between 0.5 and 80|last day|Reactivate|Plan dates|no longer exists/i.test(message)) return message
   return 'That planned work could not be saved. Please try again.'
 }

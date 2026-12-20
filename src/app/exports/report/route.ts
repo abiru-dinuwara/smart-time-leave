@@ -3,6 +3,7 @@ import { exportGuard, dbErrorResponse } from '@/lib/exports'
 import { csvResponse, textResponse, toCsv } from '@/lib/csv'
 import { toXlsx, xlsxResponse } from '@/lib/xlsx'
 import { reportById, reportFileName, reportRows, rpcArgs, type Row } from '@/lib/reports'
+import { fetchProjectEffort } from '@/lib/project-effort'
 import { readReportParams } from '@/lib/report-params'
 
 export const dynamic = 'force-dynamic'
@@ -28,10 +29,12 @@ export async function GET(req: NextRequest) {
   if ('error' in parsed) return textResponse(400, parsed.error)
   const format = sp.get('format') === 'xlsx' ? 'xlsx' : 'csv'
 
-  const { data, error } = await ctx.supabase.rpc(def.rpc, rpcArgs(def, parsed))
+  const { data, error } = def.id === 'project_effort'
+    ? await fetchProjectEffort(ctx.supabase, parsed.from!, parsed.to!, parsed.project ?? null).then(r => ({ data: r.rows, error: r.error ? { message: r.error } : null }))
+    : await ctx.supabase.rpc(def.rpc, rpcArgs(def, parsed))
   if (error) return dbErrorResponse(error.message, 'The report could not be produced. Please try again.')
 
-  const rows = (data ?? []) as Row[]
+  const rows = (data ?? []) as unknown as Row[]
   const headers = def.columns.map((c) => c.label)
   const body = reportRows(def, rows)
   const name = reportFileName(def, parsed, format)

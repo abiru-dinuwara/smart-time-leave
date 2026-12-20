@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireContext } from '@/lib/auth'
-import { Badge, Empty, Flash, PageHead, one, type SP } from '@/components/ui'
+import { Badge, Empty, Flash, Notice, PageHead, Tabs, one, type SP } from '@/components/ui'
 import SubmitButton from '@/components/SubmitButton'
 import { fmtDateTime } from '@/lib/dates'
 import { markAllRead, markRead } from './actions'
@@ -12,24 +12,28 @@ interface N { id: string; text: string; link: string | null; read: boolean; crea
 export default async function NotificationsPage({ searchParams }: { searchParams: SP }) {
   const { supabase, org } = await requireContext()
   const sp = await searchParams
-  const { data } = await supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(100)
+  const { data, error } = await supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(100)
   const list = (data ?? []) as N[]
   const unread = list.filter((n) => !n.read).length
+  const view = one(sp.view) === 'unread' ? 'unread' : 'all'
+  const visible = view === 'unread' ? list.filter(n => !n.read) : list
 
   return (
     <>
-      <PageHead title="Notifications" sub={unread ? `${unread} unread` : 'You are all caught up.'}>
+      <PageHead title="Notifications" sub={error ? "Could not load recent notifications" : unread ? `${unread} unread in your latest notifications` : 'No unread notifications in your recent history.'}>
         {unread > 0 && (
           <form action={markAllRead}><SubmitButton className="btn" pendingLabel="Marking…">Mark all as read</SubmitButton></form>
         )}
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
+      {error && <Notice kind="bad">Notifications could not be loaded. Refresh to try again.</Notice>}
+      <Tabs current={view} items={[{key:'all',label:'Recent',href:'/notifications'},{key:'unread',label:'Unread',href:'/notifications?view=unread',count:error ? undefined : unread}]}/>
       <section className="card flush notification-list" aria-label="Recent notifications">
-        {list.length === 0 ? (
-          <Empty title="No notifications yet" icon="bell">Approvals, decisions and reminders will show up here.</Empty>
+        {error ? <Empty title="Notifications unavailable" icon="bell"/> : visible.length === 0 ? (
+          <Empty title={view === 'unread' ? 'No unread notifications here' : 'No notifications yet'} icon="bell">{view === 'unread' ? 'Switch to Recent to see earlier messages.' : 'Approvals, decisions and reminders will show up here.'}</Empty>
         ) : (
           <ul className="list">
-            {list.map((n) => (
+            {visible.map((n) => (
               <li className={`li notification-item${n.read ? '' : ' is-unread'}`} key={n.id}>
                 {!n.read && <span className="unread-dot" aria-hidden="true" />}
                 <div className="grow">

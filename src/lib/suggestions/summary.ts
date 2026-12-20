@@ -10,7 +10,10 @@ export interface SummaryInput {
 
 const SKIP_TEXT: Record<SkipReason, string> = {
   cancelled: 'cancelled', declined: 'declined by you', all_day: 'all-day', not_a_meeting: 'out of office, focus time or similar',
-  personal: 'personal (nobody else invited, or shown as free)', not_finished: 'not finished yet', crosses_midnight: 'running past midnight', no_duration: 'with no length',
+  personal: 'excluded by the older personal-event filter',
+  free: 'marked Free in Google Calendar',
+  no_visible_guests: 'with no other guest visible in the Google response',
+  not_finished: 'not finished yet', crosses_midnight: 'running past midnight', no_duration: 'with no length',
   app_generated: 'your approved leave (added by this app)',
 }
 
@@ -21,10 +24,11 @@ export function syncSummary(r: SummaryInput, isToday: boolean): string {
     const fresh = r.counts.inserted
     parts.push(`${r.found} finished meeting${r.found === 1 ? '' : 's'} found: ${fresh} new suggestion${fresh === 1 ? '' : 's'}${r.counts.updated ? `, ${r.counts.updated} updated from your calendar` : ''}${r.counts.unchanged ? `, ${r.counts.unchanged} already listed` : ''}.`)
   }
-  if (r.counts.withdrawn) parts.push(`${r.counts.withdrawn} suggestion${r.counts.withdrawn === 1 ? ' was' : 's were'} removed because the meeting is no longer in your calendar.`)
+  if (r.counts.withdrawn) parts.push(`${r.counts.withdrawn} suggestion${r.counts.withdrawn === 1 ? ' was' : 's were'} removed because the meeting is no longer eligible or available for this day.`)
   if (r.counts.recorded_changes) parts.push(`${r.counts.recorded_changes} meeting${r.counts.recorded_changes === 1 ? ' you already decided on has' : 's you already decided on have'} changed in your calendar; your timesheet was not touched.`)
   const skipped = (Object.keys(r.skipped) as SkipReason[]).filter((k) => r.skipped[k])
   if (skipped.length) parts.push(`Skipped: ${skipped.map((k) => `${r.skipped[k]} ${SKIP_TEXT[k]}`).join(', ')}.`)
+  if (r.skipped.no_visible_guests) parts.push('If you know these were work events, tick "Include busy events without visible guests" and get suggestions again. Review each event before accepting.')
   return parts.join(' ')
 }
 

@@ -11,8 +11,10 @@ import { roleLabel } from '@/lib/types'
 export interface MatrixProps {
   rows: PlanRow[]
   unit: 'week' | 'month'
-  breakdown: { user_id: string; project_id: string; code: string; project_name: string; allocated_minutes: number }[]
+  breakdown: { user_id: string; project_id: string | null; code: string; project_name: string; allocated_minutes: number }[]
   error: string | null
+  breakdownError?: string | null
+  projectId?: string | null
 }
 
 const bucketLabel = (iso: string, unit: 'week' | 'month') =>
@@ -25,7 +27,7 @@ const bucketLabel = (iso: string, unit: 'week' | 'month') =>
  * coloured AND labelled (colour is never the only signal). Planned work comes from the project
  * plans; approved leave is already taken off the available hours; pending leave is a risk flag.
  */
-export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps) {
+export default function PlanMatrix({ rows, unit, breakdown, error, breakdownError, projectId }: MatrixProps) {
   if (error) {
     return <Notice kind="bad">{error}</Notice>
   }
@@ -41,6 +43,7 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
   }
 
   const overPeople = people.filter((p) => p.total.over > 0)
+  const pendingRisk = people.filter(p => [...p.cells.values()].some(c => c.pending > 0 && c.planned > Math.max(0,c.available - c.pending)))
   const unplanned = people.filter((p) => p.total.planned === 0 && p.total.available > 0)
   const byPerson = new Map<string, { code: string; name: string; minutes: number }[]>()
   for (const b of breakdown) {
@@ -51,15 +54,16 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
 
   return (
     <>
+      {breakdownError && <Notice kind="bad">Per-project commitments could not be loaded. Refresh to see their breakdown.</Notice>}
       <div className="stats">
         <Stat label="Available capacity" value={`${n1(hours(grand.available))} h`}
           sub={`${n1(hours(grand.scheduled))} h scheduled − ${n1(hours(grand.leave))} h approved leave`} icon="trend" />
-        <Stat label="Planned work" value={`${n1(hours(grand.planned))} h`}
-          sub={grand.allocation === null ? 'no available time' : `${pct(grand.allocation)} of available capacity`}
+        <Stat label="All project commitments" value={`${n1(hours(grand.planned))} h`}
+          sub={grand.allocation === null ? 'No available time' : `${pct(grand.allocation)} of available capacity`}
           tone={grand.allocation !== null && grand.allocation > 1 ? 'warn' : undefined} icon="folder" />
-        <Stat label="Still free" value={`${n1(hours(Math.max(0, grand.remaining)))} h`}
+        <Stat label="Still free" value={`${n1(hours(grand.free))} h`}
           sub={`${unplanned.length} ${unplanned.length === 1 ? 'person has' : 'people have'} no planned work`} icon="calendar" />
-        <Stat label="Overallocated" value={overPeople.length}
+        <Stat label="People over capacity" value={overPeople.length}
           sub={overPeople.length ? `${n1(hours(grand.over))} h more planned than available` : 'nobody is over capacity'}
           tone={overPeople.length ? 'bad' : undefined} icon="alert" />
       </div>
@@ -69,8 +73,9 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
           <ul style={{ listStyle: 'disc', paddingLeft: 18, marginTop: 4 }}>
             {overPeople.slice(0, 6).map((p) => (
               <li key={p.id}>
-                <b>{p.name}</b>: {n1(hours(p.total.planned))} h planned, {n1(hours(p.total.available))} h available
-                {' '}(<b>{n1(hours(p.total.over))} h too much</b>){p.total.pending > 0 && <> · {n1(hours(p.total.pending))} h of leave still pending</>}
+                <b>{p.name}</b>: {n1(hours(p.total.over))} h over across the displayed periods.
+                {' '}{[...p.cells.entries()].filter(([,c]) => c.over > 0).slice(0,2).map(([date,c]) => `${bucketLabel(date,unit)}: ${n1(hours(c.planned))} h planned / ${n1(hours(c.available))} h available`).join('; ')}
+                {[...p.cells.values()].filter(c => c.over > 0).length > 2 && ' · More conflicts in the table below.'}
               </li>
             ))}
             {overPeople.length > 6 && <li>…and {overPeople.length - 6} more.</li>}
@@ -78,6 +83,9 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
         </Notice>
       )}
 
+      {pendingRisk.length > 0 && <Notice kind="warn" title="Pending leave could reduce available capacity">
+        {pendingRisk.map(p=>p.name).join(', ')} may be overallocated if their pending leave is approved. Pending leave is not deducted yet.
+      </Notice>}
       <Card title={`Capacity by ${unit === 'month' ? 'month' : 'week'}`} flush
         action={<Legend />}>
         <TableScroll label="Resource allocation matrix">
@@ -97,12 +105,8 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
                       <Avatar name={p.name} />
                       <div>
                         <b>{p.name}</b>
-                        <div className="muted xs">
-                          {p.department}{p.role ? ` · ${roleLabel(p.role)}` : ''}
-                          {(byPerson.get(p.id)?.length ?? 0) > 0 && (
-                            <> · {byPerson.get(p.id)!.map((x) => `${x.code} ${n1(hours(x.minutes))} h`).join(', ')}</>
-                          )}
-                        </div>
+                        <div className="muted xs">{p.department}{p.role ? ` · ${roleLabel(p.role)}` : ''}</div>
+                        {(byPerson.get(p.id)?.length ?? 0) > 0 && <ul className="capacity-projects" aria-label="Commitments in selected period">{byPerson.get(p.id)!.map(x => <li key={x.code} title={x.name}>{x.code === "OTHER" ? "Other projects" : x.code} {n1(hours(x.minutes))} h</li>)}</ul>}
                       </div>
                     </div>
                   </th>
@@ -118,12 +122,12 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
                   const t = totals.get(b)
                   return (
                     <td key={b} className="num nowrap">
-                      <b>{n1(hours(t?.available ?? 0))} h</b>
-                      <div className="xs muted">{t && t.planned > 0 ? `${n1(hours(t.planned))} h planned` : 'no plan'}</div>
+                      <b>{n1(hours(t?.available ?? 0))} h available</b>
+                      <div className="xs muted">{t && t.planned > 0 ? `${n1(hours(t.planned))} h planned` : 'no plan'}</div>{t && <div className="xs">{n1(hours(t.free))} h free · {n1(hours(t.over))} h over</div>}
                     </td>
                   )
                 })}
-                <td className="num nowrap"><b>{n1(hours(grand.available))} h</b><div className="xs muted">{n1(hours(grand.planned))} h planned</div></td>
+                <td className="num nowrap"><b>{n1(hours(grand.available))} h available</b><div className="xs muted">{n1(hours(grand.planned))} h planned</div><div className="xs">{n1(hours(grand.free))} h free · {n1(hours(grand.over))} h over</div></td>
               </tr>
             </tfoot>
           </table>
@@ -132,8 +136,8 @@ export default function PlanMatrix({ rows, unit, breakdown, error }: MatrixProps
 
       <p className="muted sm">
         Available hours are each person&apos;s own working schedule minus company holidays and <b>approved</b> leave.
-        Pending leave is flagged (⧗) but never deducted — it may still be rejected. Planned hours come from the
-        project plans on each <Link href="/projects">project page</Link>.
+        Pending leave is labelled but never deducted — it may still be rejected. Planned hours come from the
+        project plans on each <Link href={projectId ? `/projects/${projectId}?tab=plan` : "/projects"}>project page</Link>. All project commitments count for each person, including work on other projects. Free and overallocated hours are summed separately across people and visible periods. A monthly view shows monthly totals; use weekly view to spot shorter overloads.
       </p>
     </>
   )
@@ -147,20 +151,14 @@ function MatrixCell({ cell, who, when, total }: { cell?: Cell; who: string; when
   return (
     <td className={`num nowrap cap-cell cap-${STATE_TONE[s]}${total ? ' cap-total' : ''}`} title={summary}>
       <span className="sr-only">{summary}</span>
-      <span aria-hidden="true">
-        {s === 'non_working' ? <span className="muted">Non-working</span> : (
-          <>
-            <b>{n1(hours(cell.available))} h</b>
-            <span className="muted"> free {n1(hours(Math.max(0, cell.remaining)))} h</span>
-            <div className="xs">
-              {s === 'full_leave' ? 'On leave'
-                : cell.planned === 0 ? <span className="muted">No planned work</span>
-                : <>{pct(u)} planned{cell.over > 0 && <b> · {n1(hours(cell.over))} h over</b>}</>}
-              {cell.pending > 0 && <span title="Pending leave, not deducted"> ⧗{n1(hours(cell.pending))}</span>}
-            </div>
-          </>
-        )}
-      </span>
+      <div aria-hidden="true" className="capacity-cell-content">
+        <b className="capacity-cell-main">{s === 'non_working' ? 'Non-working' : s === 'full_leave' ? 'On leave' : cell.over > 0 ? `${n1(hours(cell.over))} h over` : `${n1(hours(cell.free))} h free`}</b>
+        <span>{n1(hours(cell.available))} h available</span>
+        <span>{n1(hours(cell.planned))} h planned{u !== null ? ` · ${pct(u)}` : ''}</span>
+        {cell.over > 0 && cell.free > 0 && <span>{n1(hours(cell.free))} h free in other periods</span>}
+        {cell.leave > 0 && <span>{n1(hours(cell.leave))} h approved leave</span>}
+        {cell.pending > 0 && <span className="capacity-pending">{n1(hours(cell.pending))} h pending leave</span>}
+      </div>
     </td>
   )
 }

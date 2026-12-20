@@ -65,9 +65,7 @@ export async function fetchCapacity(
   scope: CapacityScope,
   project?: string | null,
 ): Promise<{ rows: CapacityRow[]; error: string | null }> {
-  const { data, error } = await supabase.rpc('capacity_forecast', { p_from: from, p_to: to, p_scope: scope, p_project: project ?? null })
-  if (error) return { rows: [], error: error.message }
-  return { rows: (data ?? []) as CapacityRow[], error: null }
+  return fetchCapacityRows<CapacityRow>(supabase, 'capacity_forecast', { p_from: from, p_to: to, p_scope: scope, p_project: project ?? null })
 }
 
 export function summariseWeeks(rows: CapacityRow[]): WeekSummary[] {
@@ -153,21 +151,13 @@ export function planWindow(today: string, unit: CapacityUnit, span: number, offs
 export async function fetchPlan(
   supabase: AppContext['supabase'], from: string, to: string, scope: CapacityScope, project: string | null, unit: CapacityUnit,
 ): Promise<{ rows: PlanRow[]; error: string | null }> {
-  const { data, error } = await supabase.rpc('capacity_plan', {
-    p_from: from, p_to: to, p_scope: scope, p_project: project, p_unit: unit,
-  })
-  if (error) return { rows: [], error: error.message }
-  return { rows: (data ?? []) as PlanRow[], error: null }
+  return fetchCapacityRows<PlanRow>(supabase, 'capacity_plan', { p_from: from, p_to: to, p_scope: scope, p_project: project, p_unit: unit })
 }
 
 export async function fetchAllocationBreakdown(
   supabase: AppContext['supabase'], from: string, to: string, scope: CapacityScope, project: string | null,
 ) {
-  const { data, error } = await supabase.rpc('capacity_allocation_breakdown', {
-    p_from: from, p_to: to, p_scope: scope, p_project: project,
-  })
-  if (error) return []
-  return (data ?? []) as { user_id: string; full_name: string; project_id: string; code: string; project_name: string; allocated_minutes: number }[]
+  return fetchCapacityRows<{ user_id: string; full_name: string; project_id: string | null; code: string; project_name: string; allocated_minutes: number }>(supabase, 'capacity_allocation_breakdown', { p_from: from, p_to: to, p_scope: scope, p_project: project })
 }
 
 /** A database error turned into something a non-technical person can act on. */
@@ -179,4 +169,28 @@ export function planError(message: string | null): string | null {
   if (/Not allowed/i.test(message)) return 'Your role cannot see this capacity plan.'
   if (/shorter range|valid range/i.test(message)) return 'Choose a shorter period.'
   return 'The capacity plan could not be loaded. Refresh to try again.'
+}
+
+/** Shared by the filtered view and the exact same CSV export. */
+export function capacityViewParams(get: (key: string) => string | null | undefined) {
+  const view = get('view') === 'summary' ? 'summary' : 'plan'
+  const unit: CapacityUnit = get('unit') === 'month' ? 'month' : 'week'
+  const raw = Number(get('span'))
+  const span = SPAN_CHOICES[unit].includes(raw) ? raw : unit === 'month' ? 3 : 6
+  const o = Number(get('offset'))
+  const offset = Number.isInteger(o) && Math.abs(o) <= 52 ? o : 0
+  const w = Number(get('weeks'))
+  const weeks = (WEEK_CHOICES as readonly number[]).includes(w) ? w : 4
+  return { view, unit, span, offset, weeks } as const
+}
+
+async function fetchCapacityRows<T>(supabase: AppContext['supabase'], rpc: string, args: Record<string, unknown>): Promise<{rows: T[]; error: string | null}> {
+  const rows: T[] = []
+  for (let start = 0; ; start += 500) {
+    const {data, error} = await supabase.rpc(rpc, args).range(start, start + 499)
+    if (error) return {rows: [], error: error.message}
+    const page = (data ?? []) as T[]
+    rows.push(...page)
+    if (page.length < 500) return {rows, error: null}
+  }
 }

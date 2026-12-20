@@ -1,0 +1,375 @@
+{
+  "summary": {
+    "suite": "105_update_0023_tests.sql",
+    "passed": 61,
+    "failed": 0
+  },
+  "rows": [
+    {
+      "n": 326,
+      "name": "PLAN the project manager can plan work for a team member",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 327,
+      "name": "PLAN a second plan that overlaps the same period is refused",
+      "pass": true,
+      "detail": "ALLOCATION_OVERLAP: This person already has planned work on this project from 2027-01-11 to 2027-01-22. Change that period instead."
+    },
+    {
+      "n": 328,
+      "name": "PLAN somebody who is not on the project team cannot be planned",
+      "pass": true,
+      "detail": "ALLOCATION_NOT_MEMBER: Add the person to the project team first."
+    },
+    {
+      "n": 329,
+      "name": "PLAN zero or negative hours are refused",
+      "pass": true,
+      "detail": "Planned hours per week must be between 0.5 and 80."
+    },
+    {
+      "n": 330,
+      "name": "PLAN the last day cannot be before the first",
+      "pass": true,
+      "detail": "The last day must not be before the first day."
+    },
+    {
+      "n": 331,
+      "name": "PLAN a part-time team member can be planned too",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 332,
+      "name": "PLAN a manager who does not manage the project cannot plan on it",
+      "pass": true,
+      "detail": "You can only plan work on projects you manage."
+    },
+    {
+      "n": 333,
+      "name": "SPREAD a full-time plan is spread over that person's own working days",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 334,
+      "name": "SPREAD a part-time plan follows the part-time days only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 335,
+      "name": "SPREAD a weekend plans nothing",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 336,
+      "name": "SPREAD a day outside the planned period plans nothing",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 337,
+      "name": "SPREAD a company holiday plans nothing, so that week plans less",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 338,
+      "name": "CAPACITY the full-timer's week: 32 h scheduled (one holiday), no leave, all available",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 339,
+      "name": "CAPACITY planned hours follow the working days that remain (4 days x 4 h = 16 h)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 340,
+      "name": "CAPACITY the part-timer is counted with their own hours (18 h scheduled, 9 h planned)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 341,
+      "name": "CAPACITY the project manager themself is included in the project scope",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 342,
+      "name": "CAPACITY somebody who is not on the project team is not included",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 343,
+      "name": "LEAVE approved leave is deducted from available capacity (32 h - 8 h = 24 h)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 344,
+      "name": "LEAVE pending leave is reported separately and never deducted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 345,
+      "name": "LEAVE the plan is NOT reduced by leave, so the overallocation becomes visible",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 346,
+      "name": "LEAVE scheduled hours are unchanged by leave",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 347,
+      "name": "CANCEL an approved cancellation restores the available capacity",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 348,
+      "name": "MONTHS a monthly plan returns one row per person per calendar month",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 349,
+      "name": "RANGE an impossible range is refused",
+      "pass": true,
+      "detail": "Choose a valid range."
+    },
+    {
+      "n": 350,
+      "name": "RANGE too long a weekly range is refused",
+      "pass": true,
+      "detail": "Choose a shorter range (at most 17 weeks, or 13 months)."
+    },
+    {
+      "n": 351,
+      "name": "RBAC an employee cannot read the organisation capacity plan",
+      "pass": true,
+      "detail": "Not allowed."
+    },
+    {
+      "n": 352,
+      "name": "RBAC an employee cannot read the utilisation overview",
+      "pass": true,
+      "detail": "Only HR and leadership can see the utilisation overview."
+    },
+    {
+      "n": 353,
+      "name": "RBAC an employee cannot run the payroll report",
+      "pass": true,
+      "detail": "Only HR or the CHRO can export payroll data."
+    },
+    {
+      "n": 354,
+      "name": "RBAC an employee cannot run the timesheet report",
+      "pass": true,
+      "detail": "Only HR or the CHRO can export timesheet reports."
+    },
+    {
+      "n": 355,
+      "name": "RBAC an employee cannot run the attendance report",
+      "pass": true,
+      "detail": "Only HR or the CHRO can export attendance reports."
+    },
+    {
+      "n": 356,
+      "name": "RBAC an employee sees their own planned work and nobody else's",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 357,
+      "name": "RBAC an employee cannot plan work for themselves",
+      "pass": true,
+      "detail": "You can only plan work on projects you manage."
+    },
+    {
+      "n": 358,
+      "name": "RBAC an employee cannot write to the planning table directly",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 359,
+      "name": "RBAC a manager sees their own team, not the whole organisation",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 360,
+      "name": "RBAC a manager cannot read the organisation plan",
+      "pass": true,
+      "detail": "Not allowed."
+    },
+    {
+      "n": 361,
+      "name": "PRIV the internal planning helpers are not callable from a browser",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 362,
+      "name": "PRIV anonymous visitors can reach none of the new functions",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 363,
+      "name": "REPORT the timesheet report returns approved entries with their hours",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 364,
+      "name": "REPORT the status filter can show what is still awaiting approval",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 365,
+      "name": "REPORT the payroll summary keeps approved work and leave apart, and never adds them together",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 366,
+      "name": "REPORT planned project hours appear in the payroll summary without touching worked hours",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 367,
+      "name": "REPORT a department filter narrows the payroll summary",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 368,
+      "name": "REPORT the attendance report marks non-working days and leave instead of showing a blank",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 369,
+      "name": "REPORT the attendance report shows the approved worked time of a day",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 370,
+      "name": "REPORT the attendance report refuses a range longer than four months",
+      "pass": true,
+      "detail": "Choose a range of at most 4 months."
+    },
+    {
+      "n": 371,
+      "name": "REPORT the leave report marks paid and unpaid leave correctly, in hours",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 372,
+      "name": "REPORT the leave report holds no leave reason at all",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 373,
+      "name": "REPORT the leave type filter narrows the report",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 374,
+      "name": "REPORT the department list is available for filtering",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 375,
+      "name": "REPORT every export is written to the audit log",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 376,
+      "name": "UTIL the overview reports totals, not people",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 377,
+      "name": "UTIL only APPROVED work counts as worked time (4 h, not the 3 h awaiting approval)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 378,
+      "name": "UTIL the trend has one entry per week with its own available and worked totals",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 379,
+      "name": "UTIL departments are grouped, with no employee named anywhere in the result",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 380,
+      "name": "UTIL pending leave is reported separately from approved leave",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 381,
+      "name": "UTIL planned work and overallocation are reported",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 382,
+      "name": "UTIL too long a range is refused",
+      "pass": true,
+      "detail": "Choose a range of at most 13 months."
+    },
+    {
+      "n": 383,
+      "name": "KEEP the 0015 capacity forecast still works and is unchanged",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 384,
+      "name": "KEEP the 0015 payroll and project effort exports are still there",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 385,
+      "name": "KEEP removing planned work leaves the project team untouched",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 386,
+      "name": "KEEP timesheet entries and leave records are untouched by any of this",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

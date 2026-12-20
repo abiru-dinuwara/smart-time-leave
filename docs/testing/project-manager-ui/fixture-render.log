@@ -1,0 +1,25 @@
+✔ rendered allocation matrix shows assigned names, other commitments, pending risk and separate free/over (28.37175ms)
+✔ capacity data error renders error rather than a fake empty plan (0.442107ms)
+✔ PM dashboard renders zero-logged assignee and separates weekly planned / actual / draft (6.126583ms)
+✔ PM report preview exposes eligible rows, project filter and matching CSV and Excel links (9.725755ms)
+✔ project workspace sections are real navigable links; permissions hide management tabs (0.368957ms)
+✔ PM project overview provides accurate summary, employee weekly plan and statuses and direct planning links (6.211169ms)
+✔ PM team tab keeps assignment search and planned/recorded hours, without unrelated forms (3.396451ms)
+✔ PM planning tab shows assigned people and owner, existing plans, hours and save/end options (3.154502ms)
+✔ PM milestones, Jira, assignment history and settings render their own controls (7.334416ms)
+✔ archived projects cannot add new plan or assignments but history and reactivation are present (5.432604ms)
+✔ CEO project plans stay read-only; HR can manage team and plans but cannot edit owner-only settings (3.636968ms)
+✔ project card roster shows named zero-time workers and missing data stays unavailable (2.425911ms)
+✔ capacity cell exposes all booked and leave hours when fully on leave and over capacity (2.144072ms)
+✔ project report totals use selected range and no unauthorized People link is shown (2.902118ms)
+✔ project list filters active/archive and searches projects, retaining roster and weekly hours (11.713095ms)
+✔ capacity view shows project selector and validated monthly navigation and matching export (8.532234ms)
+✔ generate visual fixtures for local browser layout checks (65.769182ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 488.487179

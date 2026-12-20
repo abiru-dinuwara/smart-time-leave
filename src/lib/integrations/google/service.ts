@@ -174,7 +174,7 @@ export async function disconnect(d: Deps, userId: string): Promise<{ removed: bo
 export interface SyncResult { counts: SyncCounts; skipped: SkipCounts; found: number }
 
 /** Import one finished-meetings day for one person. Reads only; writes only suggestions. */
-export async function syncDay(d: Deps, a: { userId: string; date: string; timeZone: string; projects: ProjectRef[] }): Promise<SyncResult> {
+export async function syncDay(d: Deps, a: { userId: string; date: string; timeZone: string; projects: ProjectRef[]; includeBusyWithoutGuests?: boolean }): Promise<SyncResult> {
   const { from, to } = dayWindow(a.date, a.timeZone)
   let at = await getAccessToken(d, a.userId)
   let events
@@ -185,7 +185,7 @@ export async function syncDay(d: Deps, a: { userId: string; date: string; timeZo
     at = await getAccessToken(d, a.userId, true) // the token was refused: refresh once and retry
     try { events = await listPrimaryEvents(at.token, from, to, a.timeZone, d.fetch) } catch (e2) { throw await markIfNeeded(d, a.userId, e2, true) }
   }
-  const { candidates, skipped } = normaliseEvents(events, { timeZone: a.timeZone, date: a.date, now: d.now() })
+  const { candidates, skipped } = normaliseEvents(events, { timeZone: a.timeZone, date: a.date, now: d.now(), includeBusyWithoutGuests: a.includeBusyWithoutGuests === true })
   const drafts = buildSuggestions(candidates, a.projects, a.timeZone)
   const items: SuggestionItem[] = drafts.map((x) => ({
     external_id: x.externalId, title: x.title, project_id: x.projectId, candidates: x.candidateProjectIds, task: x.task, description: x.description,

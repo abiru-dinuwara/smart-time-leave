@@ -112,7 +112,7 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
           </button>
         </div>
         <nav className="nav" aria-label="Workspace">
-          {nav.map((g) => (
+          {nav.filter(g => g.items.length > 0).map((g) => (
             <div className="nav-group" key={g.label}>
               <div className="nav-h lbl">{g.label}</div>
               {g.items.map((n) => {
@@ -179,7 +179,7 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
             }}
           >
             <button type="button" className="pbtn" ref={profileButton} onClick={() => setMenu((m) => !m)} aria-label={`${userName} ${roleLabel}, account options`} aria-expanded={menu} aria-controls="account-details">
-              <span className="account-icon"><Icon name="user" size={17} /></span>
+              <span className="account-icon" aria-hidden="true">{userName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0]).join('').toUpperCase() || <Icon name="user" size={17}/>}</span>
               <span className="pmeta">
                 <span className="pname">{userName}</span>
                 {' '}

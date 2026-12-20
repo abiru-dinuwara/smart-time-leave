@@ -121,6 +121,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
   return (
     <>
       <PageHead title="My Leave" sub={`Request time off and track your balance. ${approver.sentence}`}>
+        {!editing && <Link className="btn primary" href="/leave?new=1"><Icon name="plus" size={16}/> Request leave</Link>}
         <Link className="btn" href="/leave?tab=history">View full history</Link>
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error) ?? editRefused ?? undefined} />

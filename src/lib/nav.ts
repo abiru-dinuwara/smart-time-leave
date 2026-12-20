@@ -86,6 +86,14 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
     hrAdmin.push({ href: '/settings', label: 'Policies & Holidays', icon: 'settings' })
   }
 
+  if (role === 'pm') {
+    return [
+      { label: 'Project workspace', items: [mine[0], ...team, ...mine.filter(i => i.href === '/reports')] },
+      { label: 'My work', items: mine.filter(i => i.href === '/timesheet' || i.href === '/leave') },
+      { label: 'Account', items: mine.filter(i => i.href === '/notifications' || i.href === '/profile') },
+    ]
+  }
+
   const orgWide = role === 'hr' || role === 'chro' || role === 'ceo'
   return [
     { label: 'My work', items: mine },

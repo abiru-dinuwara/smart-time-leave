@@ -6,6 +6,7 @@ import type { AppContext } from '@/lib/auth'
 import { fmtDate, fmtMinutes, fmtStamp, hhmm, toMin } from '@/lib/dates'
 import { googleConfigStatus } from '@/lib/integrations/google/config'
 import { jiraConfigStatus } from '@/lib/integrations/jira/config'
+import { CALENDAR_ATTENDANCE_REVIEW } from '@/lib/integrations/types'
 import { suggestionWarnings, type DayContext } from '@/lib/suggestions/warnings'
 import { canAddSuggestion, sourceChangeText } from '@/lib/suggestions/review'
 import { getSuggestions } from './actions'
@@ -115,6 +116,7 @@ export default async function SuggestionsPanel({
               <legend className="sr-only">Sources</legend>
               {gActive && <label><input type="checkbox" name="source" value="google_calendar" defaultChecked /> Google Calendar</label>}
               {jActive && <label><input type="checkbox" name="source" value="jira" defaultChecked /> Jira</label>}
+              {gActive && <label><input type="checkbox" name="include_busy_without_guests" defaultChecked={rows.some((r) => r.provider === 'google_calendar' && r.description.startsWith(CALENDAR_ATTENDANCE_REVIEW))} /> Include busy events without visible guests</label>}
             </fieldset>
             <SubmitButton className="btn" pendingLabel="Getting suggestions…" disabled={date > today}>Get Suggestions</SubmitButton>
           </form>
@@ -132,6 +134,7 @@ export default async function SuggestionsPanel({
             For {label}: finished meetings from your primary Google Calendar and the worklogs and status changes from your own Jira account, shown for your review. Durations come from the source times, not verified; Jira status changes carry no duration, so you enter the hours. The same hours are never counted twice. Accept adds a draft entry only. You must submit the day separately for approval.
             {lastSynced ? ` Last synced ${fmtStamp(lastSynced, org.timezone)}.` : ''}
           </p>
+          {gActive && <p className="hint-line sug-foot">If your work meeting is skipped because Google shows no other guest, select “Include busy events without visible guests” and get suggestions again. This can include solo or personal appointments: accept only work you actually did.</p>}
           {!canAdd && <div className="sug-foot"><Notice kind="info">Suggestions are for review only on this day. You can refresh sources to check for changes, but adding entries requires an editable draft or a day returned for changes.</Notice></div>}
           {views.length === 0 && accepted.length === 0 ? (
             <Empty title="No suggestions yet">{lastSynced ? 'Click Get Suggestions to check your sources again. Dismissed items are not suggested again.' : 'Click Get Suggestions to look for the work you did on this day.'}</Empty>

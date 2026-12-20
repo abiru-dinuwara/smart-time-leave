@@ -11,7 +11,7 @@ import { GoogleError } from './errors'
 import type { Fetch } from './oauth'
 
 const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
-const FIELDS = 'nextPageToken,items(id,status,summary,start,end,eventType,transparency,attendees(self,responseStatus),attendeesOmitted,updated,extendedProperties/private)'
+const FIELDS = 'nextPageToken,items(id,status,summary,start,end,eventType,transparency,attendees(self,responseStatus,additionalGuests),attendeesOmitted,updated,extendedProperties/private)'
 export const MAX_PAGES = 8
 const PAGE_SIZE = 250
 
@@ -23,7 +23,7 @@ export interface RawEvent {
   end?: { date?: string; dateTime?: string }
   eventType?: string
   transparency?: string
-  attendees?: { self?: boolean; responseStatus?: string }[]
+  attendees?: { self?: boolean; responseStatus?: string; additionalGuests?: number }[]
   attendeesOmitted?: boolean
   updated?: string
   extendedProperties?: { private?: Record<string, string> }
@@ -84,6 +84,8 @@ export interface NormaliseOptions {
   date: string
   /** Meetings that have not ended by now are not suggested. */
   now: Date
+  /** Explicit per-import employee choice; never treats Free, declined, unfinished or leave events as work. */
+  includeBusyWithoutGuests?: boolean
 }
 
 const bump = (c: SkipCounts, k: SkipReason) => { c[k] = (c[k] ?? 0) + 1 }
@@ -91,7 +93,7 @@ const bump = (c: SkipCounts, k: SkipReason) => { c[k] = (c[k] ?? 0) + 1 }
 /**
  * Turn Google's events into candidates for ONE company-time-zone day.
  *   skipped: cancelled, declined by the person, all-day, not a meeting (out of office, focus time,
- *   working location, birthdays, ...), personal (nobody else invited, or shown as "free"), still
+ *   working location, birthdays, ...), Free, no visible guests (unless explicitly requested), still
  *   in the future or running, crossing midnight, or zero length.
  * Times are cut to the minute (start rounded down, end rounded down). Nothing is invented.
  */
@@ -120,8 +122,12 @@ export function normaliseEvents(events: RawEvent[], o: NormaliseOptions): FetchR
     const a = zoned(start, o.timeZone)
     if (a.date !== o.date) continue // belongs to another day (it only overlapped this one)
     if (e.eventType && e.eventType !== 'default') { bump(skipped, 'not_a_meeting'); continue }
-    const others = (e.attendees ?? []).some((x) => !x.self) || e.attendeesOmitted === true
-    if (!others || e.transparency === 'transparent') { bump(skipped, 'personal'); continue }
+    // Busy/Free and visible attendee metadata do not establish whether an event was
+    // personal. Keep the reasons separate rather than labelling both "personal".
+    if (e.transparency === 'transparent') { bump(skipped, 'free'); continue }
+    const others = (e.attendees ?? []).some((x) => !x.self || (x.additionalGuests ?? 0) > 0)
+    const uncertain = !others
+    if (uncertain && e.attendeesOmitted !== true && !o.includeBusyWithoutGuests) { bump(skipped, 'no_visible_guests'); continue }
     if (end.getTime() > o.now.getTime()) { bump(skipped, 'not_finished'); continue }
     const b = zoned(end, o.timeZone)
     if (b.date !== a.date) { bump(skipped, 'crosses_midnight'); continue }
@@ -132,8 +138,9 @@ export function normaliseEvents(events: RawEvent[], o: NormaliseOptions): FetchR
       sourceId: 'primary',
       title: (e.summary ?? '').trim() || '(No title)',
       start, end,
-      selfResponse: r === 'accepted' || r === 'tentative' || r === 'needsAction' ? r : !self ? 'organizer' : null,
+      selfResponse: r === 'accepted' || r === 'tentative' || r === 'needsAction' ? r : !self && !uncertain ? 'organizer' : null,
       updated: e.updated ? new Date(e.updated) : null,
+      ...(uncertain ? { attendanceUnverified: true } : {}),
     })
   }
   return { candidates, skipped, cancelledIds }

@@ -9,6 +9,14 @@ test('empty calendar: says so plainly', () => {
   assert.match(syncSummary({ counts: zero, skipped: {}, found: 0 }, false), /this day/)
 })
 
+test('missing guests and Free are separate explanations with an explicit recovery action', () => {
+  const message = syncSummary({ counts: zero, skipped: { no_visible_guests: 1, free: 1 }, found: 0 }, false)
+  assert.match(message, /no other guest visible in the Google response/)
+  assert.match(message, /marked Free in Google Calendar/)
+  assert.match(message, /tick "Include busy events without visible guests"/)
+  assert.ok(!message.includes('personal'))
+})
+
 test('counts, singular/plural, skips and recorded changes are explained', () => {
   const s = syncSummary({ counts: { ...zero, inserted: 1, unchanged: 2, withdrawn: 1, recorded_changes: 2 }, skipped: { all_day: 1, declined: 2, cancelled: 3 }, found: 3 }, true)
   assert.match(s, /3 finished meetings found: 1 new suggestion, 2 already listed/)

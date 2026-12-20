@@ -39,6 +39,7 @@ export interface Cell {
   planned: number
   remaining: number
   over: number
+  free: number
   /** planned ÷ available, null when nothing is available that period */
   allocation: number | null
   workingDays: number
@@ -47,7 +48,7 @@ export interface Cell {
 
 export const EMPTY_CELL: Cell = {
   scheduled: 0, leave: 0, pending: 0, available: 0, planned: 0,
-  remaining: 0, over: 0, allocation: null, workingDays: 0, leaveDays: 0,
+  remaining: 0, over: 0, free: 0, allocation: null, workingDays: 0, leaveDays: 0,
 }
 
 const num = (v: unknown) => {
@@ -73,6 +74,7 @@ export function cellOf(input: {
     planned,
     remaining: available - planned,
     over: Math.max(0, planned - available),
+    free: Math.max(0, available - planned),
     allocation: available > 0 ? planned / available : null,
     workingDays: Math.max(0, num(input.workingDays)),
     leaveDays: Math.max(0, num(input.leaveDays)),
@@ -101,6 +103,7 @@ export function addCells(a: Cell, b: Cell): Cell {
     planned,
     remaining: available - planned,
     over: a.over + b.over,
+    free: a.free + b.free,
     allocation: available > 0 ? planned / available : null,
     workingDays: a.workingDays + b.workingDays,
     leaveDays: a.leaveDays + b.leaveDays,
@@ -161,9 +164,9 @@ export type CellState = 'non_working' | 'full_leave' | 'over' | 'tight' | 'free'
 export const TIGHT_FROM = 0.85
 
 export function stateOf(c: Cell): CellState {
-  if (c.scheduled === 0) return c.over > 0 ? 'over' : 'non_working'
-  if (c.available === 0) return 'full_leave'
   if (c.over > 0) return 'over'
+  if (c.scheduled === 0) return 'non_working'
+  if (c.available === 0) return 'full_leave'
   if (c.planned === 0) return 'unplanned'
   return (c.allocation ?? 0) >= TIGHT_FROM ? 'tight' : 'free'
 }
@@ -193,7 +196,7 @@ export function cellSummary(c: Cell, who: string, when: string): string {
   if (c.leave > 0) parts.push(`${hours(c.leave)} h approved leave`)
   if (c.planned > 0) parts.push(`${hours(c.planned)} h planned (${pct(c.allocation)})`)
   if (c.over > 0) parts.push(`${hours(c.over)} h more planned than available`)
-  else if (c.available > 0) parts.push(`${hours(Math.max(0, c.remaining))} h still free`)
+  if (c.free > 0) parts.push(`${hours(c.free)} h still free`)
   if (c.pending > 0) parts.push(`${hours(c.pending)} h pending leave not yet deducted`)
   return `${base} ${parts.join(', ')}.`
 }

@@ -17,8 +17,6 @@ E=0e000000-0000-0000-0000-0000000000e4   # e4: member of U19A, no Google connect
 
 "${Q[@]}" >/dev/null <<SQL
 delete from public.time_entries where user_id = '$E' and task <> 'Manual';
--- Since 0026 a suggestion can only be accepted into a draft day; clear the submitted day left by the main suite.
-delete from public.daily_timesheets where user_id = '$E' and work_date = public.org_today() and status <> 'draft';
 select public.calendar_connection_save('$E', 'google_calendar', 'emp4@gmail.test', 's4', '', 'a', 'r', now() + interval '1 hour');
 SQL
 as_e() { printf "select set_config('request.jwt.claim.sub', '%s', false); set role authenticated;\n" "$E"; }

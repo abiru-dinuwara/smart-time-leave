@@ -11,7 +11,7 @@ export function projectChoices<T extends { id: string }>(projects: T[], candidat
 
 export function sourceChangeText(provider: string, change: { kind?: string; title?: string; date?: string; start?: string; end?: string }): string {
   const source = provider === 'jira' ? 'Jira item' : 'calendar meeting'
-  if (change.kind === 'cancelled') return `This ${source} is no longer available for this day (removed, declined or moved). Your timesheet entry was not changed.`
+  if (change.kind === 'cancelled') return `This ${source} is no longer available for this day (removed, declined, moved${provider === 'jira' ? '' : ' or excluded by the current import filters'}). Your timesheet entry was not changed.`
   const details = [change.title, change.date, change.start && change.end ? `${change.start}–${change.end}` : null].filter(Boolean).join(' · ')
   return `This ${source} changed${details ? `: ${details}` : ''}. Your timesheet entry was not changed; review your entry and correct it if needed.`
 }

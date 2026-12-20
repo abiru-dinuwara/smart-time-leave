@@ -40,8 +40,42 @@ test('exclusions: cancelled, declined, all-day, out of office, personal, free ar
     meeting('keep', 'Real meeting', '13:00', '14:00'),
   ])
   assert.deepEqual(r.candidates.map((c) => c.externalId), ['keep'])
-  assert.deepEqual(r.skipped, { cancelled: 1, declined: 1, all_day: 1, not_a_meeting: 3, personal: 3 })
+  assert.deepEqual(r.skipped, { cancelled: 1, declined: 1, all_day: 1, not_a_meeting: 3, no_visible_guests: 2, free: 1 })
   assert.deepEqual(r.cancelledIds, ['cancelled'])
+})
+
+test('busy work event with no visible guest can be requested for review without assuming organiser attendance', () => {
+  for (const attendees of [undefined, [], [{ self: true, responseStatus: 'accepted' }]]) {
+    const events = [meeting('a', 'PAY - Planning', '09:00', '10:30', { attendees, transparency: 'opaque' })]
+    assert.equal(run(events).skipped.no_visible_guests, 1)
+    const result = normaliseEvents(events, { timeZone: TZ, date: DATE, now: NOW, includeBusyWithoutGuests: true })
+    assert.equal(result.candidates.length, 1)
+    assert.equal(result.candidates[0].attendanceUnverified, true)
+    assert.notEqual(result.candidates[0].selfResponse, 'organizer')
+  }
+})
+
+test('the explicit include option never admits Free, declined, future, all-day or app-created leave events', () => {
+  const result = normaliseEvents([
+    meeting('free', 'PAY - FYI', '09:00', '10:30', { attendees: undefined, transparency: 'transparent' }),
+    meeting('declined', 'PAY - Planning', '09:00', '10:30', { attendees: [{ self: true, responseStatus: 'declined' }] }),
+    meeting('future', 'PAY - Tomorrow', '20:00', '21:00', { attendees: undefined }),
+    { id: 'day', start: { date: DATE }, end: { date: '2026-12-18' } },
+    meeting('leave', 'PAY - Renamed absence', '09:00', '10:30', { attendees: undefined, extendedProperties: { private: { stlApp: 'smart-time-leave' } } }),
+    meeting('cancelled', 'PAY - Cancelled', '09:00', '10:30', { status: 'cancelled' }),
+  ], { timeZone: TZ, date: DATE, now: NOW, includeBusyWithoutGuests: true })
+  assert.deepEqual(result.candidates, [])
+  assert.deepEqual(result.skipped, { free: 1, declined: 1, not_finished: 1, all_day: 1, app_generated: 1, cancelled: 1 })
+})
+
+test('additional unnamed guests count as guests; omitted lists remain candidates with a review note', () => {
+  const result = run([
+    meeting('additional', 'PAY - Workshop', '09:00', '10:30', { attendees: [{ self: true, responseStatus: 'accepted', additionalGuests: 1 }] }),
+    meeting('omitted', 'PAY - Private guest list', '11:00', '11:30', { attendees: [], attendeesOmitted: true }),
+  ])
+  assert.equal(result.candidates.length, 2)
+  assert.equal(result.candidates[0].attendanceUnverified, undefined)
+  assert.equal(result.candidates[1].attendanceUnverified, true)
 })
 
 test('exclusions: meetings crossing midnight or with no length are never suggested', () => {

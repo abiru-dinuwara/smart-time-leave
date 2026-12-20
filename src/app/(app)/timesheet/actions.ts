@@ -299,7 +299,7 @@ export async function getSuggestions(formData: FormData) {
       if (!d.ok) { parts.push(`Google Calendar: ${friendlyGoogleError('config')}`); continue }
       try {
         const { data: projects } = await supabase.rpc('my_loggable_projects')
-        const result = await syncDay(d.deps, { userId: profile.id, date, timeZone: org.timezone, projects: (projects ?? []) as ProjectRef[] })
+        const result = await syncDay(d.deps, { userId: profile.id, date, timeZone: org.timezone, projects: (projects ?? []) as ProjectRef[], includeBusyWithoutGuests: field(formData, 'include_busy_without_guests') === 'on' })
         parts.push(syncSummary(result, date === today)); succeeded++
       } catch (e) {
         parts.push(`Google Calendar: ${explainError(e).text}`)

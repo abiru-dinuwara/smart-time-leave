@@ -30,6 +30,22 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   const projects = role === 'pm' || role === 'hr' || role === 'chro' || role === 'ceo'
   const capacity = scopesFor(role).length > 0
 
+  if (role === 'pm') return <>
+    <PageHead title="Reports & Exports" sub="Review your project hours for a date range, then download the same report as CSV or Excel.">
+      <Link className="btn" href="/capacity"><Icon name="trend" size={16}/> Capacity forecast</Link>
+    </PageHead>
+    <ReportBuilder ctx={ctx} reports={available} sp={sp}/>
+    <details className="card pm-disclosure"><summary><h2>Quick downloads</h2><Icon name="right" size={16}/></summary>
+      <div className="grid g2 mt">
+        <ExportCard icon="folder" title="Project effort (CSV)" action="/exports/project-effort" text="All your projects, including archived projects. For one project, use the report above.">
+          <DateFld id="pe-from" name="from" label="From" value={mtd.from}/>
+          <DateFld id="pe-to" name="to" label="To" value={mtd.to}/>
+        </ExportCard>
+        <section className="card"><h2 className="mb">Capacity forecast</h2><p className="muted sm mb">Choose a project and dates on Capacity, then download the visible plan or leave forecast as CSV.</p><Link href="/capacity" className="btn primary">Open Capacity</Link></section>
+      </div>
+    </details>
+  </>
+
   return (
     <>
       <PageHead title="Reports & Exports" sub="Download your data as CSV files that open in Excel, Google Sheets or Numbers. Each file contains only what your role is allowed to see." />
@@ -71,7 +87,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
           </ExportCard>
         )}
         {projects && (
-          <ExportCard icon="folder" title="Project effort" action="/exports/project-effort" text={role === 'pm' ? 'Planned vs actual hours on your projects, per person: approved, awaiting approval and not yet submitted.' : 'Planned vs actual hours on every project, per person.'}>
+          <ExportCard icon="folder" title="Project effort" action="/exports/project-effort" text="Planned vs actual hours on every project, per person.">
             <DateFld id="pe-from" name="from" label="From" value={mtd.from} />
             <DateFld id="pe-to" name="to" label="To" value={mtd.to} />
           </ExportCard>
@@ -79,7 +95,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
         {capacity && (
           <div className="card">
             <div className="ch"><h2 className="row tight"><Icon name="trend" size={18} /> Capacity forecast</h2></div>
-            <p className="sm" style={{ marginBottom: 12 }}>Scheduled hours, approved and pending leave, and available hours per person per week.</p>
+            <p className="sm" style={{ marginBottom: 12 }}>Download the selected Capacity Plan or Leave forecast, including its dates and period.</p>
             <Link className="btn primary" href="/capacity"><Icon name="trend" size={15} /> Open Capacity, then Download CSV</Link>
           </div>
         )}

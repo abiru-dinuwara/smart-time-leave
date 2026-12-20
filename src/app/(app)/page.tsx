@@ -59,8 +59,9 @@ export default async function Dashboard() {
   return (
     <>
       <PageHead className="dashboard-head" title={`${greeting(org.timezone)}, ${first}`} sub={`${fmtDateLong(today)} · ${ROLE_LABEL[role]} · ${org.org_name}`}>
-        {personal && profile.tracks_time && <Link className={isApprover && counts.total > 0 ? 'btn' : 'btn primary'} href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
-        {personal && <Link className={!profile.tracks_time && !(isApprover && counts.total > 0) ? 'btn primary' : 'btn'} href="/leave?new=1"><Icon name="leave" size={15} /> Request leave</Link>}
+        {role === 'pm' && <><Link className="btn" href="/capacity"><Icon name="trend" size={15}/> Capacity</Link><Link className="btn primary" href="/projects?new=1"><Icon name="plus" size={15}/> New project</Link></>}
+        {role !== 'pm' && personal && profile.tracks_time && <Link className={isApprover && counts.total > 0 ? 'btn' : 'btn primary'} href="/timesheet"><Icon name="plus" size={15} /> Log time</Link>}
+        {role !== 'pm' && personal && <Link className={!profile.tracks_time && !(isApprover && counts.total > 0) ? 'btn primary' : 'btn'} href="/leave?new=1"><Icon name="leave" size={15} /> Request leave</Link>}
         {/* Every approver (Manager, CHRO, CEO) always gets the same Approvals entry point, whether or not something is waiting. */}
         {isApprover && (
           <Link className={counts.total > 0 ? 'btn primary' : 'btn'} href="/approvals">
@@ -100,11 +101,17 @@ export default async function Dashboard() {
           <ManagerSection ctx={ctx} counts={counts} />
         </Suspense>
       )}
-      {personal && (
+      {personal && (role === 'pm' ? (
+        <details className="card pm-disclosure personal-work mt">
+          <summary><div><h2>My own time &amp; leave</h2><p className="muted sm">Your timesheet, leave balance and personal activity</p></div><Icon name="right" size={18}/></summary>
+          <div className="row mt">{profile.tracks_time && <Link className="btn primary" href="/timesheet">Log time</Link>}<Link href="/leave?new=1" className="btn">Request leave</Link></div>
+          <Suspense fallback={<SectionFallback title="My work" />}><Personal ctx={ctx}/></Suspense>
+        </details>
+      ) : (
         <Suspense fallback={<SectionFallback title="My work" />}>
           <Personal ctx={ctx} />
         </Suspense>
-      )}
+      ))}
     </>
   )
 }

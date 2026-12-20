@@ -1,0 +1,45 @@
+{
+  "summary": {
+    "suite": "110_update_0027_upgrade_after.sql",
+    "passed": 6,
+    "failed": 0
+  },
+  "rows": [
+    {
+      "n": 1,
+      "name": "Upgrade preserves all four original plan rows and values",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 2,
+      "name": "Upgrade leaves valid active plan unchanged",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 3,
+      "name": "Upgrade ends previously archived invalid future plan",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 4,
+      "name": "Upgrade ends stale unassigned plan prospectively",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 5,
+      "name": "Upgrade leaves completed historic plan untouched",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 6,
+      "name": "Upgrade retains original assignments",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

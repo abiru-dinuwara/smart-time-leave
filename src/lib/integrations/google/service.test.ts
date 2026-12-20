@@ -281,6 +281,27 @@ test('IMPORT repeated: the second sync adds nothing (no duplicates)', async () =
   assert.deepEqual([again.counts.inserted, again.counts.unchanged, s.suggestions.size], [0, 1, 1])
 })
 
+test('IMPORT explicit missing-guest review restores a busy 90-minute work candidate, with no duplicate on re-import', async () => {
+  const s = new MemStore(), g = google(), d = deps(s, g); await connect(d, 'u1')
+  g.set((u) => u.pathname.endsWith('/events') ? { status: 200, json: { items: [
+    ev('missing-guests', 'PAY - Planning', '09:00', '10:30', { attendees: [], transparency: 'opaque' }),
+    ev('free', 'PAY - FYI', '11:00', '12:00', { transparency: 'transparent' }),
+  ] } } : undefined)
+  const a = { userId: 'u1', date: '2026-12-17', timeZone: COLOMBO, projects: PROJECTS }
+  const skipped = await syncDay(d, a)
+  assert.equal(skipped.found, 0)
+  assert.deepEqual(skipped.skipped, { no_visible_guests: 1, free: 1 })
+  const included = await syncDay(d, { ...a, includeBusyWithoutGuests: true })
+  assert.equal(included.found, 1)
+  const item = [...s.suggestions.values()][0]
+  assert.deepEqual([item.project_id, item.start_time, item.end_time], ['p-pay', '09:00', '10:30'])
+  assert.match(item.description, /^Review required: Google did not expose another attendee/)
+  assert.equal(item.response, null) // No own RSVP was exposed; do not invent an organiser status.
+  const repeated = await syncDay(d, { ...a, includeBusyWithoutGuests: true })
+  assert.equal(repeated.counts.inserted, 0)
+  assert.equal(s.suggestions.size, 1)
+})
+
 test('IMPORT empty calendar: succeeds with nothing found', async () => {
   const s = new MemStore(), g = google(), d = deps(s, g); await connect(d, 'u1')
   assert.deepEqual(await syncDay(d, { userId: 'u1', date: '2026-12-17', timeZone: COLOMBO, projects: [] }), { counts: { inserted: 0, updated: 0, withdrawn: 0, recorded_changes: 0, unchanged: 0 }, skipped: {}, found: 0 })

@@ -7,6 +7,7 @@
 // Only projects the person may log time on are ever offered (the caller passes exactly those).
 // A project is never invented: no match -> the person chooses; several matches -> the person chooses.
 import type { ActivityCandidate } from '@/lib/integrations/types'
+import { CALENDAR_ATTENDANCE_REVIEW } from '@/lib/integrations/types'
 import { DESCRIPTION_MAX, TASK_MAX } from '@/lib/validation'
 import { minutesBetween, zoned } from './time'
 
@@ -101,7 +102,7 @@ export function buildSuggestions(candidates: ActivityCandidate[], projects: Proj
       projectId: matched.length === 1 ? matched[0].id : null,
       candidateProjectIds: matched.length > 1 ? matched.map((m) => m.id) : [],
       task: extractTask(c.title, matched),
-      description: `Meeting from ${sourceLabel}: ${c.title}`.slice(0, DESCRIPTION_MAX),
+      description: `${c.attendanceUnverified ? `${CALENDAR_ATTENDANCE_REVIEW} ` : ''}Meeting from ${sourceLabel}: ${c.title}`.slice(0, DESCRIPTION_MAX),
       response: c.selfResponse,
       sourceUpdated: c.updated,
     })

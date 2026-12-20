@@ -23,6 +23,14 @@ test('the worked example: "PAY - Project Planning Meeting" 09:00-10:30', () => {
   assert.equal(s.description, 'Meeting from Google Calendar: PAY - Project Planning Meeting')
 })
 
+test('missing-guest candidates keep the work-review notice visible in the saved suggestion description', () => {
+  const item = buildSuggestions([{ ...cand('PAY - Planning'), attendanceUnverified: true }], P, TZ)[0]
+  assert.match(item.description, /^Review required:/)
+  assert.match(item.description, /Confirm this was work you actually did before accepting/)
+  assert.equal(item.durationMin, 90)
+  assert.equal(item.projectId, 'p-pay')
+})
+
 test('duration comes from the timestamps, never invented', () => {
   assert.equal(buildSuggestions([cand('x', '03:30', '03:45')], P, TZ)[0].durationMin, 15)
   assert.equal(buildSuggestions([cand('x', '03:30', '03:30')], P, TZ).length, 0) // zero length: no suggestion
