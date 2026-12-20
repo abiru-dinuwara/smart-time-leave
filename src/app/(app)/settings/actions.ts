@@ -1,5 +1,6 @@
 'use server'
 
+import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
 import { requireAdmin, requireRole } from '@/lib/auth'
 import { back, friendly, isMissingFunction } from '@/lib/flash'
@@ -137,6 +138,7 @@ export async function addHoliday(formData: FormData) {
   }
   const { error } = await supabase.rpc('add_holiday', { p_date: date, p_name: name, p_reason: reason, p_ack_historical: historical })
   if (error) back('/settings', 'error', friendly(error.message))
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back('/settings', 'ok', historical ? `Holiday added as a historical correction for ${date}. The reason is recorded in the audit log.` : 'Holiday added.')
 }
@@ -155,6 +157,7 @@ export async function deleteHoliday(formData: FormData) {
   }
   const { error } = await supabase.rpc('remove_holiday', { p_id: id, p_reason: reason, p_ack_historical: historical })
   if (error) back('/settings', 'error', friendly(error.message))
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back('/settings', 'ok', historical ? 'Holiday removed as a historical correction. The reason is recorded in the audit log.' : 'Holiday removed.')
 }
@@ -185,6 +188,7 @@ export async function saveOrg(formData: FormData) {
     .select('id')
   if (error) back('/settings', 'error', friendly(error.message))
   if (!saved?.length) back('/settings', 'error', 'Only an active System Administrator can change these settings.')
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Organisation settings saved.')
 }
@@ -212,6 +216,7 @@ export async function saveSchedule(formData: FormData) {
     .select('id')
   if (error) back('/settings', 'error', friendly(error.message))
   if (!saved?.length) back('/settings', 'error', 'Only an active System Administrator can change these settings.')
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Working schedule saved. New calculations use it straight away.')
 }
@@ -252,6 +257,7 @@ export async function setEmployeeSchedule(formData: FormData) {
     p_ack_historical: historical && ack,
   })
   if (error) back('/settings', 'error', friendly(error.message))
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back('/settings', 'ok', historical
     ? `Historical correction saved for ${from}. The previous and new schedule and your reason are in the audit log. Leave already approved keeps its recorded days; check "Leave to reconcile" below.`
@@ -262,6 +268,7 @@ export async function clearEmployeeSchedule(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
   const { error } = await supabase.rpc('clear_employee_schedule', { p_id: text(formData, 'id') })
   if (error) back('/settings', 'error', friendly(error.message))
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back('/settings', 'ok', 'Employee schedule override removed.')
 }

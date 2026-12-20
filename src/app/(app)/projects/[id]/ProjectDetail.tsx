@@ -143,6 +143,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const moreCandidates = (candRes.data?.length ?? 0) > CANDIDATE_LIMIT
   const departments = [...new Set(((deptRes.data ?? []) as { department: string }[]).map((d) => d.department))].sort()
 
+  const planQueue = ['overview','plan'].includes(activeTab) && canManage && project.status==='active' ? await supabase.rpc('project_replan_pending', { p_project: id }) : {data:false,error:null}
   const budget = budgetSummary(Number(project.planned_hours), Number(project.prior_hours), Number(h?.approved_hours ?? 0), Number(h?.pending_hours ?? 0))
   const actual = budget.used
   const planned = Number(project.planned_hours)
@@ -201,6 +202,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
             <SubmitButton pendingLabel="Saving…">Save project details</SubmitButton>
           </form>
       </section>}
+      {planQueue.data===true && <Notice kind="warn" title="Future plan refresh pending">Workforce availability or approved effort changed. The current plan is provisional until the next scheduled refresh; you can refresh it now from Planned hours.</Notice>}
       {['overview','plan'].includes(activeTab)&&project.status==='active'&&(
         allPlans.error || hoursRes.error ? <Notice kind="warn">Plan status could not be loaded. Apply database update 0031 and refresh.</Notice> :
         planned<=0 ? <Notice kind="info">Set a fixed effort budget in Project Settings to schedule work automatically.</Notice> :

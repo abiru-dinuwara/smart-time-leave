@@ -82,6 +82,7 @@ export default function SuggestionCard({ s, projects, others, returnPath, canAdd
 
       <p className="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><span className="muted">Work description:</span> {s.description}</p>
 
+      {s.source === 'google_calendar' && <Notice kind="info">A calendar event is not proof of work. Accept only if it was work you actually performed; dismiss personal events. {s.project ? 'Project suggested from calendar title matching.' : 'Choose the correct project only after checking this activity.'}</Notice>}
       <div className="sug-meta">
         <span><span className="muted">Project:</span> {s.project ? <><Tag>{s.project.code}</Tag> {s.project.name}</> : <b>{s.candidates.length > 1 ? 'Several match — choose one' : 'Not found — choose one'}</b>}</span>
         <span><span className="muted">Date:</span> {s.dateLabel}</span>

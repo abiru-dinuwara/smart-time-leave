@@ -194,3 +194,13 @@ test('errors are mapped to safe codes', async () => {
   assert.equal(await code(200, { items: 'nope' }), 'api')
   await assert.rejects(listPrimaryEvents('AT', from, to, TZ, (async () => { throw new Error('boom AT') }) as unknown as typeof fetch), (e: GoogleError) => e.code === 'network' && !e.message.includes('AT'))
 })
+
+test('private and confidential events are excluded even with other attendees or opt-in for busy events', () => {
+  const result = normaliseEvents([
+    meeting('private', 'PAY - Personal appointment', '09:00', '10:00', { visibility: 'private' }),
+    meeting('confidential', 'Private meeting', '10:00', '11:00', { visibility: 'confidential' }),
+    meeting('work', 'PAY - Work meeting', '11:00', '12:00', { visibility: 'default' }),
+  ], { timeZone: TZ, date: DATE, now: NOW, includeBusyWithoutGuests: true })
+  assert.deepEqual(result.candidates.map(c => c.externalId), ['work'])
+  assert.equal(result.skipped.private_event, 2)
+})

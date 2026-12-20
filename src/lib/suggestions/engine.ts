@@ -41,7 +41,7 @@ interface Span { index: number; length: number }
  */
 function codeMatch(title: string, code: string): Span | null {
   const tail = `(?:-\\d+)?(?=$|[^A-Za-z0-9_-])`
-  const strict = new RegExp(`(?<![A-Za-z0-9])${esc(code)}${tail}`).exec(title)
+  const strict = new RegExp(`(?<![A-Za-z0-9_-])${esc(code)}${tail}`).exec(title)
   if (strict) return { index: strict.index, length: strict[0].length }
   const lead = new RegExp(`^\\s*[\\[(]?(${esc(code)}(?:-\\d+)?)(?=\\s*[-–—:|/\\])])`, 'i').exec(title)
   if (lead) return { index: title.indexOf(lead[1], lead.index), length: lead[1].length }

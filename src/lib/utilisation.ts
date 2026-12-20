@@ -59,7 +59,9 @@ export function periodRange(period: Period, today: string): { from: string; to: 
       return { from: `${to.slice(0, 7)}-01`, to, unit: 'week' }
     }
     case 'quarter': {
-      const from = `${addDays(firstThis, -62).slice(0, 7)}-01`
+      const month = new Date(`${firstThis}T00:00:00Z`)
+      month.setUTCMonth(month.getUTCMonth() - 2)
+      const from = month.toISOString().slice(0, 10)
       return { from, to: today, unit: 'month' }
     }
     case 'ytd':

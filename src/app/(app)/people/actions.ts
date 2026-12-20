@@ -1,5 +1,6 @@
 'use server'
 
+import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { back } from '@/lib/flash'
@@ -87,6 +88,7 @@ export async function updatePerson(formData: FormData) {
   const { data, error } = await supabase.from('profiles').update(patch).eq('id', id).select('id')
   if (error) back(path, 'error', error.message)
   if (!data?.length) back(path, 'error', 'Nothing was changed. Only an active System Administrator can change accounts.')
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(path, 'ok', 'Account updated.')
 }

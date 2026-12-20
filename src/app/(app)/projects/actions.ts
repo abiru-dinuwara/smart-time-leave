@@ -1,5 +1,6 @@
 'use server'
 
+import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
@@ -80,6 +81,7 @@ export async function updateProject(formData: FormData) {
   }).eq('id', id).eq('pm_id', profile.id).eq('status', 'active').select('id')
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the owner can edit an active project.')
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(ret, 'ok', 'Project details updated and future planned hours rebalanced. Existing time entries are unchanged.')
 }
@@ -95,6 +97,7 @@ export async function setProjectStatus(formData: FormData) {
   const { data, error } = await supabase.from('projects').update({ status }).eq('id', id).select('id')
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it.')
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(ret, 'ok', status === 'archived' ? 'Project archived. It no longer appears in timesheets; past hours are kept and future allocations ended.' : 'Project reactivated. Future planned hours have been rebalanced.')
 }
@@ -118,6 +121,7 @@ export async function assignMember(formData: FormData) {
   if (!UUID_RE.test(project) || !UUID_RE.test(employee)) back('/projects', 'error', 'Invalid request.')
   const { error } = await supabase.rpc('assign_project_member', { p_project: project, p_employee: employee })
   if (error) back(ret, 'error', error.message)
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was added and notified. Future planned hours have been rebalanced.`)
 }
@@ -130,6 +134,7 @@ export async function unassignMember(formData: FormData) {
   if (!UUID_RE.test(project) || !UUID_RE.test(employee)) back('/projects', 'error', 'Invalid request.')
   const { error } = await supabase.rpc('unassign_project_member', { p_project: project, p_employee: employee })
   if (error) back(ret, 'error', error.message)
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged. Future planned hours have been rebalanced for the remaining team.`)
 }
@@ -256,6 +261,7 @@ export async function addAllocation(formData: FormData) {
     p_from: reset ? null : from || null, p_to: reset ? null : to || null, p_note: text(formData, 'note').slice(0,200)
   })
   if (error) back(ret, 'error', allocationMessage(error.message))
+  nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(ret, 'ok', reset ? 'Working schedule restored. Future hours rebalanced.' : 'Weekly planning limit saved. The fixed project budget has been rebalanced across the team.')
 }
@@ -267,6 +273,7 @@ export async function rebuildProjectPlan(formData: FormData) {
   const ret=projectTabHref(project,'plan')
   const {error}=await supabase.rpc('rebalance_project_plan',{p_project:project})
   if (error) back(ret,'error',allocationMessage(error.message))
+  nudgeQueuedPlans()
   revalidatePath('/','layout')
   back(ret,'ok','Future planned hours refreshed from the team’s working schedules. Fixed budget and recorded timesheets are unchanged.')
 }

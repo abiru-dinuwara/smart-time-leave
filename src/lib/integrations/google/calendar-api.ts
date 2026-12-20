@@ -11,7 +11,7 @@ import { GoogleError } from './errors'
 import type { Fetch } from './oauth'
 
 const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
-const FIELDS = 'nextPageToken,items(id,status,summary,start,end,eventType,transparency,attendees(self,responseStatus,additionalGuests),attendeesOmitted,updated,extendedProperties/private)'
+const FIELDS = 'nextPageToken,items(id,status,summary,start,end,eventType,transparency,visibility,attendees(self,responseStatus,additionalGuests),attendeesOmitted,updated,extendedProperties/private)'
 export const MAX_PAGES = 8
 const PAGE_SIZE = 250
 
@@ -23,6 +23,7 @@ export interface RawEvent {
   end?: { date?: string; dateTime?: string }
   eventType?: string
   transparency?: string
+  visibility?: string
   attendees?: { self?: boolean; responseStatus?: string; additionalGuests?: number }[]
   attendeesOmitted?: boolean
   updated?: string
@@ -110,6 +111,8 @@ export function normaliseEvents(events: RawEvent[], o: NormaliseOptions): FetchR
     // Approved leave this application put in the calendar is an ABSENCE, never worked time. It is
     // recognised by the private marker it carries, not by its title, which the person may rename.
     if (e.extendedProperties?.private?.[APP_MARKER_KEY] === APP_MARKER_VALUE) { bump(skipped, 'app_generated'); continue }
+    // Explicit privacy marking is an opt-out even when the meeting has other guests.
+    if (e.visibility === 'private' || e.visibility === 'confidential') { bump(skipped, 'private_event'); continue }
     const self = e.attendees?.find((a) => a.self)
     if (self?.responseStatus === 'declined') { bump(skipped, 'declined'); continue }
     if (!e.start?.dateTime || !e.end?.dateTime) {

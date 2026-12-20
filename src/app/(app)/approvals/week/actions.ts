@@ -1,5 +1,7 @@
 'use server'
 
+import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { requireApprover } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
@@ -43,6 +45,7 @@ export async function approveSelected(formData: FormData) {
   }
 
   let ok = 0
+  let approvedLeave = false
   const failed: string[] = []
   for (const it of items) {
     const key = it.kind === 'ts' ? `ts|${it.user}|${it.date}` : `lv|${it.id}`
@@ -50,8 +53,15 @@ export async function approveSelected(formData: FormData) {
       ? await supabase.rpc('decide_timesheet_day', { p_user: it.user, p_date: it.date, p_decision: 'approved', p_note: '', p_revision: it.revision })
       : await supabase.rpc('decide_leave', { p_id: it.id, p_decision: 'approved', p_note: '', p_revision: it.revision })
     if (error) failed.push(`${labels.get(key) ?? (it.kind === 'ts' ? `Timesheet ${it.date}` : 'A leave request')}: ${friendly(error.message)}`)
-    else ok++
+    else { ok++; if (it.kind === 'lv') approvedLeave = true }
   }
+  if (ok > 0) nudgeQueuedPlans()
+  if (approvedLeave) after(async () => {
+    try {
+      const { runLeaveCalendarSync } = await import('@/lib/integrations/google/runtime')
+      await runLeaveCalendarSync({ limit: 30 })
+    } catch { /* committed approved leave remains queued for the cron retry */ }
+  })
   revalidatePath('/', 'layout')
   if (failed.length === 0) back(path, 'ok', `${ok} item${ok === 1 ? '' : 's'} approved. Each requester has been notified.`)
   back(path, 'error', `${ok} approved, ${failed.length} not approved. ${failed.join(' · ')}`)

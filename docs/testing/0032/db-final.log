@@ -1,0 +1,65 @@
+PASS tests/00_supabase_stub.sql
+PASS migrations/0001_schema.sql
+PASS migrations/0002_security.sql
+PASS migrations/0003_daily_timesheet_leave_workflow.sql
+PASS migrations/0004_leave_without_manager.sql
+PASS migrations/0005_role_routing_history_projects.sql
+PASS migrations/0006_core_time_leave_sync.sql
+PASS migrations/0006_five_day_timesheet_lock_project_dashboard.sql
+PASS migrations/0007_atomic_leave_policies.sql
+PASS migrations/0008_organisation_approval_hierarchy.sql
+PASS migrations/0009_organisation_approval_hierarchy_rules.sql
+PASS migrations/0010_restore_admin_and_leave_editing.sql
+PASS migrations/0011_qa_validation_integrity.sql
+PASS migrations/0012_qa_remediation_security_stability.sql
+PASS migrations/0013_project_dates_allowance_exceptions.sql
+PASS migrations/0014_privacy_notifications_working_days.sql
+PASS migrations/0015_phase1_exports_reminders_capacity.sql
+PASS migrations/0016_calendar_link.sql
+PASS migrations/0017_calendar_feed.sql
+PASS migrations/0018_leave_assistant_calendar_milestones.sql
+PASS migrations/0019_google_calendar_timesheet_suggestions.sql
+PASS migrations/0020_jira_timesheet_suggestions.sql
+PASS migrations/0021_jira_personal_data_reporting.sql
+PASS migrations/0022_leave_calendar_sync.sql
+PASS migrations/0023_capacity_planning_reporting.sql
+PASS migrations/0024_leave_calendar_schedule_refresh.sql
+PASS migrations/0025_close_anonymous_function_access.sql
+PASS migrations/0026_suggestion_review_guards.sql
+PASS migrations/0027_project_manager_planning.sql
+PASS tests/30_test_helpers.sql
+PASS tests/101_update_0019_tests.sql
+[ { total: 99, passed: 99 } ]
+PASS tests/102_update_0020_tests.sql
+[ { total: 83, passed: 83 } ]
+PASS tests/103_update_0021_tests.sql
+[ { total: 16, passed: 16 } ]
+PASS tests/104_update_0022_tests.sql
+[ { total: 58, passed: 58 } ]
+PASS tests/105_update_0023_tests.sql
+[ { total: 61, passed: 61 } ]
+PASS tests/106_update_0024_tests.sql
+[ { total: 22, passed: 22 } ]
+PASS tests/108_update_0026_tests.sql
+assertions 18 / 18
+[ { total: 18, passed: 18 } ]
+PASS tests/109_update_0027_tests.sql
+[ { total: 64, passed: 64 } ]
+PASS migrations/0028_role_workspace_permissions.sql
+PASS tests/111_update_0028_tests.sql
+[ { total: 66, passed: 66 } ]
+PASS tests/112_update_0029_before.sql
+[ { total: 3, passed: 3 } ]
+PASS migrations/0029_project_creation_returning.sql
+PASS tests/112_update_0029_after.sql
+[ { total: 24, passed: 24 } ]
+PASS migrations/0030_project_plan_reconciliation.sql
+PASS tests/113_update_0030_tests.sql
+[ { total: 26, passed: 26 } ]
+PASS migrations/0031_fixed_budget_auto_planning.sql
+PASS tests/114_update_0031_tests.sql
+[ { total: 42, passed: 42 } ]
+PASS migrations/0032_enterprise_business_rules.sql
+PASS tests/115_update_0032_tests.sql
+assertions 34 / 34
+[ { total: 34, passed: 34 } ]

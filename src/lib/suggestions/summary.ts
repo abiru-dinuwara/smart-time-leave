@@ -11,6 +11,7 @@ export interface SummaryInput {
 const SKIP_TEXT: Record<SkipReason, string> = {
   cancelled: 'cancelled', declined: 'declined by you', all_day: 'all-day', not_a_meeting: 'out of office, focus time or similar',
   personal: 'excluded by the older personal-event filter',
+  private_event: 'marked Private or Confidential (log work manually if appropriate)',
   free: 'marked Free in Google Calendar',
   no_visible_guests: 'with no other guest visible in the Google response',
   not_finished: 'not finished yet', crosses_midnight: 'running past midnight', no_duration: 'with no length',

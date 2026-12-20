@@ -1,5 +1,6 @@
 'use server'
 
+import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
 import { requireApprover } from '@/lib/auth'
 import { UUID_RE } from '@/lib/approval-records'
@@ -66,6 +67,7 @@ export async function decideLeave(formData: FormData) {
   if (error) back(path, 'error', error.message)
   const { data: owner } = await supabase.from('leave_requests').select('user_id').eq('id', id).maybeSingle()
   await nudgeLeaveCalendar((owner as { user_id?: string } | null)?.user_id)
+  if (decision === 'approved') nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(path, 'ok', `Leave request ${LABEL[decision]}. The requester has been notified.`)
 }
@@ -83,6 +85,7 @@ export async function decideTimesheet(formData: FormData) {
   const revision = readRevision(formData, path)
   const { error } = await supabase.rpc('decide_timesheet_day', { p_user: user, p_date: date, p_decision: decision, p_note: note, p_revision: revision })
   if (error) back(path, 'error', error.message)
+  if (decision === 'approved') nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(path, 'ok', `Timesheet ${LABEL[decision]}. The requester has been notified.`)
 }
@@ -105,6 +108,7 @@ export async function decideCancellation(formData: FormData) {
   if (error) back(path, 'error', friendly(error.message))
   const { data: cancelled } = await supabase.from('leave_cancellation_requests').select('leave_requests(user_id)').eq('id', id).maybeSingle()
   await nudgeLeaveCalendar((cancelled as { leave_requests?: { user_id?: string } } | null)?.leave_requests?.user_id)
+  if (decision === 'approved') nudgeQueuedPlans()
   revalidatePath('/', 'layout')
   back(path, 'ok', decision === 'approved' ? 'Leave cancelled. The booking and its balance have been released.' : 'Cancellation refused. The leave stays approved.')
 }

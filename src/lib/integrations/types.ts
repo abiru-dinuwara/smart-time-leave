@@ -22,7 +22,7 @@ export interface ActivityCandidate {
 }
 
 /** Why an item from the provider was not turned into a suggestion (counts are shown to the person). */
-export type SkipReason = 'cancelled' | 'declined' | 'all_day' | 'not_a_meeting' | 'personal' | 'free' | 'no_visible_guests' | 'not_finished' | 'crosses_midnight' | 'no_duration' | 'app_generated'
+export type SkipReason = 'cancelled' | 'declined' | 'all_day' | 'not_a_meeting' | 'personal' | 'private_event' | 'free' | 'no_visible_guests' | 'not_finished' | 'crosses_midnight' | 'no_duration' | 'app_generated'
 export type SkipCounts = Partial<Record<SkipReason, number>>
 
 export interface FetchWindow { from: Date; to: Date }

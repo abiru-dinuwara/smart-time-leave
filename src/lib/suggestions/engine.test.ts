@@ -79,3 +79,9 @@ test('output is deterministic and ordered by time', () => {
   const a = buildSuggestions(list, P, TZ), b = buildSuggestions([...list].reverse(), P, TZ)
   assert.deepEqual(a, b); assert.deepEqual(a.map((x) => x.externalId), ['a', 'b'])
 })
+
+test('a project code is not matched inside another compound code', () => {
+  assert.equal(one('X-PAY - Standup').projectId, null)
+  assert.equal(one('X_PAY - Standup').projectId, null)
+  assert.equal(one('PAY-42 - Standup').projectId, 'p-pay')
+})

@@ -57,6 +57,8 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 >
 > **Security fix (update 0025, recommended for every installation):** closes anonymous access to database functions (before it, anyone holding the public key could read employee names and pending requests through `approval_routing_issues()`). Follow **docs/UPDATE-0025-CLOSE-ANONYMOUS-ACCESS.md**: back up, apply only `0025_close_anonymous_function_access.sql` (needs 0023; safe to run twice; may be run before or after 0024; no rollback on purpose). No app deploy is needed for it.
 >
+> **Workforce business rules (update 0032):** Apply `0032_enterprise_business_rules.sql` after 0031, then deploy this build. Future project plans are refreshed after approved work, approved/cancelled leave, schedules and holidays change; see `docs/UPDATE-0032-ENTERPRISE-BUSINESS-RULES.md`.
+
 > **Automatic fixed-budget planning (update 0031):** Apply **0031_fixed_budget_auto_planning.sql** after 0030. See **docs/UPDATE-0031-FIXED-BUDGET-AUTOMATIC-PLANNING.md**.
 
 > **Planned hours / capacity not updating?** Apply **0030_project_plan_reconciliation.sql** after 0029 and see **docs/UPDATE-0030-PROJECT-PLAN.md**.
