@@ -12,6 +12,8 @@ export type JiraErrorCode =
   | 'network'
   | 'api'
   | 'config'
+  | 'database'
+  | 'connection_changed'
 
 export class JiraError extends Error {
   constructor(public code: JiraErrorCode, message: string, public retryAfterSeconds?: number) {
@@ -33,6 +35,8 @@ export function friendlyJiraError(code: JiraErrorCode): string {
     case 'rate_limited': return 'Jira is limiting requests right now. Wait a minute and try again.'
     case 'network': return 'Jira could not be reached. Check your connection and try again.'
     case 'config': return 'Jira is not configured on this server yet. Ask the System Administrator.'
+    case 'database': return 'Jira suggestions need a database update. Ask your administrator to check updates 0020 and 0026, then retry.'
+    case 'connection_changed': return 'The Jira connection changed while importing. Check Connected accounts in My Profile before importing again.'
     default: return 'Jira returned an error. Please try again in a moment.'
   }
 }

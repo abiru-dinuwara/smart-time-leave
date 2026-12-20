@@ -52,7 +52,11 @@ export async function listPrimaryEvents(accessToken: string, from: Date, to: Dat
     }
     if (!res.ok) throw await apiError(res)
     const j = (await res.json().catch(() => null)) as { items?: RawEvent[]; nextPageToken?: string } | null
-    if (!j || !Array.isArray(j.items ?? [])) throw new GoogleError('api', 'bad events response')
+    if (!j || typeof j !== 'object' || Array.isArray(j)
+      || ('items' in j && !Array.isArray(j.items))
+      || ('nextPageToken' in j && typeof j.nextPageToken !== 'string')
+      || j.items?.some((e) => !e || typeof e !== 'object' || typeof e.id !== 'string' || !e.id))
+      throw new GoogleError('api', 'bad events response')
     out.push(...(j.items ?? []))
     pageToken = j.nextPageToken
     if (!pageToken) return out

@@ -5,6 +5,7 @@ import { getSupabaseConfig } from '@/lib/supabase/config'
 import { selectKey } from '@/lib/supabase/admin-config'
 import { parseKey } from '../crypto'
 import { jiraConfigStatus } from './config'
+import { JiraError } from './errors'
 import { PROVIDER_JIRA, type ConnectionInfo, type Deps, type Store, type SyncCounts, type TokenRow } from './service'
 import type { JiraItem } from './jira-api'
 import type { JiraSite } from './oauth'
@@ -26,6 +27,8 @@ function serviceStore(): Store | null {
     const { data, error } = await db.rpc(fn, args)
     if (error) {
       console.error(`[jira] database function ${fn} failed (${error.code ?? 'error'})`)
+      if (error.message.includes('SUGGESTION_CONNECTION_CHANGED')) throw new JiraError('connection_changed', 'connection changed')
+      if (['PGRST202', 'PGRST204', '42883', '42P01', '42703'].includes(error.code)) throw new JiraError('database', 'database update required')
       throw new Error(`database function ${fn} failed`)
     }
     return data as T

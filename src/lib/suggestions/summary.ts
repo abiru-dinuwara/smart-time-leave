@@ -23,7 +23,7 @@ export function syncSummary(r: SummaryInput, isToday: boolean): string {
   }
   if (r.counts.withdrawn) parts.push(`${r.counts.withdrawn} suggestion${r.counts.withdrawn === 1 ? ' was' : 's were'} removed because the meeting is no longer in your calendar.`)
   if (r.counts.recorded_changes) parts.push(`${r.counts.recorded_changes} meeting${r.counts.recorded_changes === 1 ? ' you already decided on has' : 's you already decided on have'} changed in your calendar; your timesheet was not touched.`)
-  const skipped = (Object.keys(r.skipped) as SkipReason[]).filter((k) => r.skipped[k] && k !== 'cancelled')
+  const skipped = (Object.keys(r.skipped) as SkipReason[]).filter((k) => r.skipped[k])
   if (skipped.length) parts.push(`Skipped: ${skipped.map((k) => `${r.skipped[k]} ${SKIP_TEXT[k]}`).join(', ')}.`)
   return parts.join(' ')
 }

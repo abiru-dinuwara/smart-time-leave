@@ -9,6 +9,8 @@ export type GoogleErrorCode =
   | 'network'
   | 'api'
   | 'config'
+  | 'database'
+  | 'connection_changed'
 
 export class GoogleError extends Error {
   constructor(public code: GoogleErrorCode, message: string) {
@@ -27,6 +29,8 @@ export function friendlyGoogleError(code: GoogleErrorCode): string {
     case 'rate_limited': return 'Google is limiting requests right now. Wait a minute and try again.'
     case 'network': return 'Google could not be reached. Check your connection and try again.'
     case 'config': return 'Google Calendar is not configured on this server yet. Ask the System Administrator.'
+    case 'database': return 'Google Calendar suggestions need a database update. Ask your administrator to check updates 0019, 0020 and 0026, then retry.'
+    case 'connection_changed': return 'The Google Calendar connection changed while importing. Check Connected accounts in My Profile before importing again.'
     default: return 'Google returned an error. Please try again in a moment.'
   }
 }

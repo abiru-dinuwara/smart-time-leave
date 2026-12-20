@@ -43,7 +43,7 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/0001_schema.sql` from this folder, copy everything, paste it into the editor and click **Run**. It should say *Success*.
 4. Do the same with `supabase/migrations/0002_security.sql`.
-5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0025_close_anonymous_function_access.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012`, `0018`, `0019`, `0020`, `0021`, `0022`, `0023`, `0024` and `0025` as **separate runs** (0009 needs the role values that 0008 adds).
+5. Run the remaining files in numeric order, from `0003_daily_timesheet_leave_workflow.sql` through `0026_suggestion_review_guards.sql`. Run `0008`, `0009`, `0010`, `0011`, `0012`, `0018`, `0019`, `0020`, `0021`, `0022`, `0023`, `0024`, `0025` and `0026` as **separate runs** (0009 needs the role values that 0008 adds).
 
 > **Upgrading an existing database?** Apply only the pending numbered migrations. If your database already has 0006, apply 0007. The corrected 0006 schedule backfill applies to installations that have yet to run 0006.
 >
@@ -58,6 +58,8 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 > **Security fix (update 0025, recommended for every installation):** closes anonymous access to database functions (before it, anyone holding the public key could read employee names and pending requests through `approval_routing_issues()`). Follow **docs/UPDATE-0025-CLOSE-ANONYMOUS-ACCESS.md**: back up, apply only `0025_close_anonymous_function_access.sql` (needs 0023; safe to run twice; may be run before or after 0024; no rollback on purpose). No app deploy is needed for it.
 >
 > **Planning capacity, exporting payroll data or watching utilisation (update 0023)?** Follow **docs/UPDATE-0023-CAPACITY-REPORTS.md**: back up, apply only `0023_capacity_planning_reporting.sql`, deploy. No new environment variable and no new dependency. Rollback: `supabase/rollback/0023_rollback.sql`. Until a project manager plans some work, the capacity matrix simply shows everyone as having room.
+
+> **Suggestion review fixes (update 0026):** follow **docs/UPDATE-0026-GOOGLE-SUGGESTIONS.md**. Apply only `0026_suggestion_review_guards.sql` after earlier updates, then deploy this source. Fixes draft-only acceptance, late imports after disconnect and review/setup feedback. Real Google-account manual retesting is still required.
 
 > **Upgrading to update 0018 (leave assistant: schedule, per-year balances, milestones)?** Follow **docs/UPDATE-0018.md**: back up, optionally run the read-only `supabase/tests/verify_0018_supabase.sql`, apply only `0018_leave_assistant_calendar_milestones.sql` (additive; stops if 0014 is missing or it is already applied), then deploy this build. Rollback: `supabase/rollback/0018_rollback.sql` (keeps milestone rows).
 >

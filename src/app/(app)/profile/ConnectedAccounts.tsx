@@ -113,14 +113,14 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             <h3 id="gcal-h">Google Calendar</h3>
             {status}
           </div>
-          {!dbMissing && cfg.ok && (
+          {!dbMissing && (cfg.ok || conn) && (
             <div className="row">
-              {!conn && (
+              {!conn && cfg.ok && (
                 <form method="post" action={GOOGLE_AUTHORIZE_PATH}>
                   <button className="btn primary" type="submit">Connect Google Calendar</button>
                 </form>
               )}
-              {conn && conn.connection_status !== 'active' && (
+              {conn && cfg.ok && conn.connection_status !== 'active' && (
                 <form method="post" action={GOOGLE_AUTHORIZE_PATH}>
                   {leaveOn && <input type="hidden" name="leave_sync" value="1" />}
                   <button className="btn primary" type="submit">Reconnect Google Calendar</button>
@@ -240,14 +240,14 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             <h3 id="jira-h">Jira</h3>
             {jstatus}
           </div>
-          {!jiraDbMissing && jcfg.ok && (
+          {!jiraDbMissing && (jcfg.ok || jconn) && (
             <div className="row">
-              {!jconn && (
+              {!jconn && jcfg.ok && (
                 <form method="post" action={JIRA_AUTHORIZE_PATH}>
                   <button className="btn primary" type="submit">Connect Jira</button>
                 </form>
               )}
-              {jconn && jconn.connection_status !== 'active' && (
+              {jconn && jcfg.ok && jconn.connection_status !== 'active' && (
                 <form method="post" action={JIRA_AUTHORIZE_PATH}>
                   <button className="btn primary" type="submit">Reconnect Jira</button>
                 </form>

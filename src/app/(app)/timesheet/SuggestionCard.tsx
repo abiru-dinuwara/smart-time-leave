@@ -5,6 +5,7 @@ import { Badge, Field, Notice, Tag } from '@/components/ui'
 import LimitedText from '@/components/LimitedText'
 import SubmitButton from '@/components/SubmitButton'
 import { fmtMinutes } from '@/lib/dates'
+import { projectChoices } from '@/lib/suggestions/review'
 import { BREAK_MAX_MIN, DESCRIPTION_MAX, focusFirstInvalid, hasErrors, initialFormState, readTimeEntry, validateTimeEntry, type FieldErrors } from '@/lib/validation'
 import { acceptSuggestion, dismissSuggestion } from './actions'
 
@@ -34,7 +35,7 @@ export interface SuggestionView {
  * One suggested entry. Accept adds a DRAFT entry (never submitted); Edit opens the full entry form pre-filled;
  * Dismiss removes it for good. Duration is always labelled "suggested": it comes from the calendar, not from a clock-in.
  */
-export default function SuggestionCard({ s, projects, others, returnPath }: { s: SuggestionView; projects: P[]; others: { start_time: string; end_time: string }[]; returnPath: string }) {
+export default function SuggestionCard({ s, projects, others, returnPath, canAdd = true }: { s: SuggestionView; projects: P[]; others: { start_time: string; end_time: string }[]; returnPath: string; canAdd?: boolean }) {
   const [state, action, pending] = useActionState(acceptSuggestion, initialFormState)
   const needsTimes = s.start === null || s.end === null
   const [editing, setEditing] = useState(needsTimes)
@@ -45,7 +46,7 @@ export default function SuggestionCard({ s, projects, others, returnPath }: { s:
   const open = editing || needsNote
   const errors: FieldErrors = checked ? clientErrors : state.errors
   const v = state.values ?? { project_id: s.project?.id ?? '', task: s.task, description: s.description, start_time: s.start ?? '', end_time: s.end ?? '', break_min: '0', outside_dates_note: '' }
-  const list = s.project ? projects : s.candidates.length ? s.candidates : projects
+  const list = projectChoices(projects, s.candidates)
   const uid = `sg-${s.id}`
 
   useEffect(() => { if (hasErrors(state.errors)) focusFirstInvalid(formRef.current, state.errors) }, [state.errors])
@@ -79,6 +80,8 @@ export default function SuggestionCard({ s, projects, others, returnPath }: { s:
         </div>
       </div>
 
+      <p className="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><span className="muted">Work description:</span> {s.description}</p>
+
       <div className="sug-meta">
         <span><span className="muted">Project:</span> {s.project ? <><Tag>{s.project.code}</Tag> {s.project.name}</> : <b>{s.candidates.length > 1 ? 'Several match — choose one' : 'Not found — choose one'}</b>}</span>
         <span><span className="muted">Date:</span> {s.dateLabel}</span>
@@ -96,7 +99,7 @@ export default function SuggestionCard({ s, projects, others, returnPath }: { s:
       <form ref={formRef} action={action} onSubmit={onSubmit} onChange={() => { if (checked) setClientErrors(validateTimeEntry(readTimeEntry(new FormData(formRef.current!)), others).errors) }} noValidate key={state.attempt} aria-busy={pending}>
         <input type="hidden" name="suggestion_id" value={s.id} />
         <input type="hidden" name="mode" value={open ? 'edit' : 'accept'} />
-        {open ? (
+        {!canAdd ? <p className="muted sm">Review only. Suggestions can be added to an editable draft or a day returned for changes.</p> : open ? (
           <div className="sug-edit">
             <div className="frow">
               <Field label="Project" required error={errors.project_id} htmlFor={`${uid}-p`}>

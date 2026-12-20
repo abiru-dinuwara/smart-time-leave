@@ -370,12 +370,17 @@ rm -f "$errf"
 "${D[@]}" -f 107_update_0025_tests.sql
 echo "OK: 0025 applies, a second run is harmless, anonymous callers can reach only the calendar feed."
 
+# ---- UPDATE 0026 ------------------------------------------------------------
+"${D[@]}" -f "$M/0026_suggestion_review_guards.sql"
+"${D[@]}" -f "$M/0026_suggestion_review_guards.sql"
+"${D[@]}" -f 108_update_0026_tests.sql
+
 # ---- FRESH INSTALL at the 0009 stage (historical: 0008 test expectations) ----
 "${P[@]}" -d postgres -c "create database $fresh_db"
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -386,7 +391,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -397,7 +402,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -419,7 +424,7 @@ rm -f "$errf"
 J=("${P[@]}" -d "$fresh12_db")
 "${J[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
+  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
   "${J[@]}" -f "$m"
 done
 "${J[@]}" -f 30_test_helpers.sql
@@ -488,5 +493,6 @@ PSQL_DB="$fresh20_db" bash 104_concurrency_0022.sh
 "${N[@]}" -f 105_update_0023_tests.sql
 "${N[@]}" -f 106_update_0024_tests.sql
 "${N[@]}" -f 107_update_0025_tests.sql
-echo "OK: 0020 to 0025 on a fresh install of every migration."
+"${N[@]}" -f 108_update_0026_tests.sql
+echo "OK: 0020 to 0026 on a fresh install of every migration."
 echo "ALL DATABASE SUITES PASSED"

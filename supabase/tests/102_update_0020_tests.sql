@@ -195,6 +195,12 @@ reset role; select test.logout();
 -- D. Import (sync) of worklogs and activity
 -- =====================================================================
 set role service_role;
+-- Update 0026 requires an active connection before saving an import. E3 was
+-- deliberately unconnected for the earlier site-selection test; connect it now
+-- before the cross-person / cross-provider import fixtures below.
+select public.integration_connection_save(test.j('e3'), 'jira', 'emp3@corp.test', 'acc-e3', 'read:jira-work', 'a3', 'r3', now() + interval '1 hour',
+  '[{"id":"site-1","name":"Corp","url":"https://corp.atlassian.net"}]'::jsonb);
+select public.calendar_connection_save(test.j('e3'), 'google_calendar', 'emp3@gmail.test', 'sub-e3', 'cal', 'ga3', 'gr3', now() + interval '1 hour');
 select (public.sync_jira_suggestions(test.j('e1'), 'site-2', public.org_today(), jsonb_build_array(
    test.witem('worklog:1', 'PAY-102', 'PAY', 'Implement payroll API', '10:00', '12:00'))))->>'inserted' as r \gset
 select test.ok('SYNC a worklog is imported (site-2 has PAY mapped to U20B, which e1 is not assigned to, so no project is suggested)',

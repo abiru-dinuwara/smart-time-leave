@@ -136,6 +136,13 @@ test('pagination: every page is followed', async () => {
   assert.equal(new URL(m.urls[1]).searchParams.get('pageToken'), 'p2')
 })
 
+test('malformed or partial event responses cannot be mistaken for a complete empty calendar', async () => {
+  for (const body of [[], { items: null }, { items: [null] }, { items: [{}] }, { items: [], nextPageToken: 42 }]) {
+    await assert.rejects(listPrimaryEvents('AT', from, to, TZ, pages({ json: body }).f), (e: GoogleError) => e.code === 'api')
+  }
+  assert.deepEqual(await listPrimaryEvents('AT', from, to, TZ, pages({ json: {} }).f), [])
+})
+
 test('pagination limit: a day that is too large is refused rather than treated as complete', async () => {
   const f = (async () => new Response(JSON.stringify({ items: [{ id: 'x' }], nextPageToken: 'more' }))) as unknown as typeof fetch
   await assert.rejects(listPrimaryEvents('AT', from, to, TZ, f), (e: GoogleError) => e.code === 'api')

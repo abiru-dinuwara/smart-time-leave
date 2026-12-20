@@ -393,7 +393,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
       </section>
 
       {!editId && (
-        <SuggestionsPanel ctx={ctx} date={date} selfPath={selfPath} editable={editable} projects={projects} entries={entries.map((e) => ({ start_time: e.start_time, end_time: e.end_time }))} />
+        <SuggestionsPanel ctx={ctx} date={date} selfPath={selfPath} editable={editable} sheetStatus={sheet?.status} projects={projects} entries={entries.map((e) => ({ start_time: e.start_time, end_time: e.end_time }))} />
       )}
 
       {meetingsPanel}

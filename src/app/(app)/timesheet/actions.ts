@@ -15,6 +15,7 @@ import { explainError as explainJiraError, syncDay as syncJiraDay } from '@/lib/
 import { friendlyJiraError } from '@/lib/integrations/jira/errors'
 import type { ProjectRef } from '@/lib/suggestions/engine'
 import { jiraSyncSummary, syncSummary } from '@/lib/suggestions/summary'
+import { canAddSuggestion } from '@/lib/suggestions/review'
 
 type Db = Awaited<ReturnType<typeof requirePersonalWorkflow>>['supabase']
 
@@ -103,6 +104,12 @@ async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormS
   if (editErr) return failed(prev, values, friendly(editErr.message))
   if (!editable)
     return failed(prev, values, 'This timesheet can no longer be edited: the 30-minute editing period has ended or it has already been reviewed.')
+
+  if (suggestionId) {
+    const { data: sheet, error } = await supabase.from('daily_timesheets').select('status').eq('user_id', profile.id).eq('work_date', workDate).maybeSingle()
+    if (error) return failed(prev, values, 'The timesheet status could not be checked. Please try again.')
+    if (!canAddSuggestion(true, sheet?.status)) return failed(prev, values, 'Suggestions can only be added to a draft or a day returned for changes. This day has already been submitted or reviewed.')
+  }
 
   // Project access is checked on the server (never trust the project id from the browser).
   // Keeping an entry's existing project is always allowed, so history stays editable after unassignment.
@@ -277,8 +284,8 @@ export async function getSuggestions(formData: FormData) {
   const date = field(formData, 'date') || today
   if (!isIsoDate(date) || date > today) back(path, 'error', 'Suggestions can only be loaded for today or an earlier day.')
   if (!profile.tracks_time) back(path, 'error', 'Time tracking is not switched on for your account.')
-  const { data: editable } = await supabase.rpc('timesheet_day_editable', { p_user: profile.id, p_date: date })
-  if (!editable) back(path, 'error', 'This day can no longer be edited, so suggestions cannot be added to it.')
+  // Refreshing source activity is also useful after submission. Accept still checks
+  // the editing window and draft state, both here and atomically in the database.
 
   const wanted = new Set(formData.getAll('source').map(String))
   const sources = (['google_calendar', 'jira'] as const).filter((x) => wanted.has(x))

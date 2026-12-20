@@ -1,0 +1,64 @@
+{
+  "review_date": "2026-12-20",
+  "input_archive": "Smart_Time_Leave_latest_source_2026-12-20.zip",
+  "manual_tests_executed": false,
+  "unit_tests": {
+    "passed": 363,
+    "failed": 0
+  },
+  "database_engine": "PGlite 0.6.3 with local Supabase authentication stub",
+  "database_assertions": {
+    "passed": 298,
+    "failed": 0,
+    "suites": [
+      {
+        "suite": "supabase/tests/101_update_0019_tests.sql",
+        "passed": 99,
+        "failed": 0
+      },
+      {
+        "suite": "supabase/tests/102_update_0020_tests.sql",
+        "passed": 83,
+        "failed": 0
+      },
+      {
+        "suite": "supabase/tests/104_update_0022_tests.sql",
+        "passed": 58,
+        "failed": 0
+      },
+      {
+        "suite": "supabase/tests/106_update_0024_tests.sql",
+        "passed": 22,
+        "failed": 0
+      },
+      {
+        "suite": "supabase/tests/107_update_0025_tests.sql",
+        "passed": 18,
+        "failed": 0
+      },
+      {
+        "suite": "supabase/tests/108_update_0026_tests.sql",
+        "passed": 18,
+        "failed": 0
+      }
+    ]
+  },
+  "before_fix_reproducer": {
+    "passed": 12,
+    "failed": 6
+  },
+  "after_fix_reproducer": {
+    "passed": 18,
+    "failed": 0
+  },
+  "migration_reapply_and_readonly_verification": "passed",
+  "typecheck": "passed",
+  "production_build": "passed",
+  "limitations": [
+    "No real Google/Jira OAuth or Calendar account was used.",
+    "No deployed Supabase or Vercel configuration was changed.",
+    "No manual screenshots or real-account test results were produced.",
+    "Native PostgreSQL shell/concurrency runner was not executed.",
+    "PGlite runner restores postgres explicitly for RESET SESSION AUTHORIZATION compatibility."
+  ]
+}

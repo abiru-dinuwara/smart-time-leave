@@ -5,6 +5,7 @@ import { getSupabaseConfig } from '@/lib/supabase/config'
 import { selectKey } from '@/lib/supabase/admin-config'
 import { parseKey } from '../crypto'
 import { googleConfigStatus } from './config'
+import { GoogleError } from './errors'
 import type { Deps, Store, SuggestionItem, SyncCounts, TokenRow } from './service'
 import { PROVIDER_GOOGLE_CALENDAR } from '../types'
 import { runLeaveCalendarJobs, type LeaveCalendarStore } from './leave-calendar'
@@ -25,6 +26,8 @@ function serviceStore(): Store | null {
     const { data, error } = await db.rpc(fn, args)
     if (error) {
       console.error(`[google-calendar] database function ${fn} failed (${error.code ?? 'error'})`)
+      if (error.message.includes('SUGGESTION_CONNECTION_CHANGED')) throw new GoogleError('connection_changed', 'connection changed')
+      if (['PGRST202', 'PGRST204', '42883', '42P01', '42703'].includes(error.code)) throw new GoogleError('database', 'database update required')
       throw new Error(`database function ${fn} failed`)
     }
     return data as T
