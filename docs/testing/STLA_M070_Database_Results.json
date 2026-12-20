@@ -1,0 +1,134 @@
+[
+  {
+    "n": 23,
+    "name": "M070 HR schedule save alone requeues AM with 09:00-12:00",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 24,
+    "name": "M070 HR schedule save alone requeues PM with 13:00-17:00",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 25,
+    "name": "M070 existing outbox rows and Google event IDs are reused",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 26,
+    "name": "M070 earlier dates, later overrides, full days and other employees stay synced",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 27,
+    "name": "M070 approved absence records including minutes are byte-for-byte unchanged",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 28,
+    "name": "M070 approved consumption and requests are unchanged",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 29,
+    "name": "M070 worker gets exactly the two changed windows and existing Google IDs",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 30,
+    "name": "M070 second worker sweep has no duplicate work",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 31,
+    "name": "M070 restoring the schedule requeues the original AM/PM windows",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 32,
+    "name": "M070 schedule edit preserves the in-flight worker lock",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 33,
+    "name": "M070 another worker cannot claim the in-flight day",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 34,
+    "name": "M070 old worker success leaves the changed window pending, not falsely synced",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 35,
+    "name": "M070 same effective times are idempotent",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 36,
+    "name": "M070 empty session is flagged for review and retains the event ID",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 37,
+    "name": "M070 retry cannot send an invalid session to Google",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 38,
+    "name": "M070 schedule change never resurrects a pending deletion",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 39,
+    "name": "M070 schedule change respects calendar opt-out",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 40,
+    "name": "M070 approved absence snapshots still match after all schedule changes",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 41,
+    "name": "M070 internal schedule refresh helper is not browser callable",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 42,
+    "name": "M070 company-default schedule changes refresh employees without overrides",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 43,
+    "name": "M070 company-default changes preserve effective personal override times",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "n": 44,
+    "name": "M070 schedule change does not queue writes without Google permission",
+    "pass": true,
+    "detail": ""
+  }
+]
