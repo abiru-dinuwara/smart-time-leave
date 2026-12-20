@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Avatar, Badge, Bar, Empty, Person, TableScroll, Tag } from './ui'
 import { Icon } from './Icon'
 import { fmtDate, fmtMinutes, n1 } from '@/lib/dates'
-import { budgetSummary, effortTotals, signedEffort, type ProjectEffortRow } from '@/lib/project-effort'
+import { budgetSummary, effortTotals, signedEffort, allocationBudget, type ProjectEffortRow } from '@/lib/project-effort'
 
 export function EffortTable({ rows, error }: { rows: ProjectEffortRow[]; error?: string | null }) {
   if (error) return <p className="pm-panel-note text-bad" role="alert">Weekly effort unavailable. Refresh to try again.</p>
@@ -27,14 +27,15 @@ export type OverviewProject = {
   id: string; code: string; name: string; deadline: string | null; planned_hours: number; prior_hours: number
   description?: string; status?: string
 }
-export function ProjectOverview({ project: p, today, teamCount, confirmed, rows, effortError, manager, showTeam, canManage = true }: {
+export function ProjectOverview({ project: p, today, teamCount, confirmed, rows, effortError, manager, showTeam, allAllocated, canManage = true }: {
   project: OverviewProject; today: string; teamCount: number | null
   confirmed: { approved_hours: number; pending_hours: number } | null
-  rows?: ProjectEffortRow[]; effortError?: string | null; manager?: string | null; showTeam?: boolean; canManage?: boolean
+  allAllocated?: number | null; rows?: ProjectEffortRow[]; effortError?: string | null; manager?: string | null; showTeam?: boolean; canManage?: boolean
 }) {
   const archived = p.status === 'archived'
   const late = !archived && !!p.deadline && p.deadline < today
   const b = confirmed && budgetSummary(Number(p.planned_hours), Number(p.prior_hours), Number(confirmed.approved_hours), Number(confirmed.pending_hours))
+  const ab = allAllocated == null ? null : allocationBudget(Number(p.planned_hours),Number(p.prior_hours),allAllocated)
   const t = rows && !effortError ? effortTotals(rows) : null
   const assigned = (rows ?? []).filter(r => r.employee_id && r.team_status === 'Assigned')
   const noPlan = assigned.filter(r => Number(r.planned_minutes) === 0).length
@@ -50,12 +51,14 @@ export function ProjectOverview({ project: p, today, teamCount, confirmed, rows,
     {p.description && <p className="muted sm project-card-description">{p.description}</p>}
     <dl className="project-card-metrics">
       <div><dt>Assigned employees</dt><dd>{teamCount ?? '—'}</dd></div>
+      {allAllocated !== undefined && <div><dt>Total allocated</dt><dd>{allAllocated === null ? "—" : fmtMinutes(allAllocated)}</dd></div>}
       {rows !== undefined && <div><dt>Planned this week</dt><dd>{t ? fmtMinutes(t.planned) : '—'}</dd></div>}
       <div><dt>Deadline</dt><dd className={late ? 'text-bad' : ''}>{p.deadline ? fmtDate(p.deadline, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set'}</dd>{late && <span className="text-bad xs">Deadline passed</span>}</div>
     </dl>
     <div className="project-card-budget">
       <div className="row between"><span className="sm muted">Lifetime effort budget</span><b>{b ? `${n1(b.used)}h${b.ratio === null ? '' : ` / ${n1(Number(p.planned_hours))}h`}` : 'Unavailable'}</b></div>
       {b && b.ratio !== null && <Bar value={b.ratio} tone={b.ratio > 1 ? 'r' : b.ratio >= .85 ? 'a' : undefined} label={`${p.code} effort budget used`}/>}
+      {ab && ab.unallocated !== null && <div className="sm">Budget not yet allocated: <b>{ab.unallocated < 0 ? `${fmtMinutes(-ab.unallocated)} over` : fmtMinutes(ab.unallocated)}</b></div>}
       <div className="row between xs"><span className={b && b.remaining !== null && b.remaining < 0 ? 'text-bad' : 'muted'}>{b ? b.remaining === null ? 'No budget set' : `${n1(Math.abs(b.remaining))}h ${b.remaining < 0 ? 'over budget' : 'budget left'}` : 'Confirmed hours unavailable'}</span>{b && <span className="muted">{n1(b.pending)}h awaiting approval</span>}</div>
     </div>
     {showTeam && <div className="project-card-team">

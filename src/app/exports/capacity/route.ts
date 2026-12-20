@@ -1,6 +1,6 @@
 import { type NextRequest } from 'next/server'
 import { UUID_RE } from '@/lib/approval-records'
-import { capacityViewParams, fetchPlan, fetchCapacity, horizon, planWindow, scopesFor, type CapacityScope } from '@/lib/capacity'
+import { capacityViewParams, capacityAnchor, defaultCapacityScope, fetchPlan, fetchCapacity, horizon, planWindow, scopesFor, type CapacityScope } from '@/lib/capacity'
 import { csvResponse, hours, textResponse, toCsv } from '@/lib/csv'
 import { dbErrorResponse, exportGuard } from '@/lib/exports'
 import { cellFromRow, STATE_LABEL, stateOf } from '@/lib/capacity-plan'
@@ -19,12 +19,12 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
   const requestedScope = sp.get('scope')
   if (requestedScope && !(scopes as string[]).includes(requestedScope)) return textResponse(403, 'Your role cannot download this capacity scope.')
-  const scope = requestedScope ? requestedScope as CapacityScope : scopes[0]
+  const scope = requestedScope ? requestedScope as CapacityScope : defaultCapacityScope(scopes,sp.get("project"))
   const {view, unit, span, offset, weeks} = capacityViewParams(k => sp.get(k))
   const project = scope === 'project' && UUID_RE.test(sp.get('project') ?? '') ? sp.get('project') : null
   if (scope === 'project' && !project) return textResponse(400, 'Choose a project first.')
-  if (view === 'plan' && sp.get('view') === 'plan') {
-    const { from, to } = planWindow(today, unit, span, offset)
+  if (view === 'plan') {
+    const { from, to } = planWindow(capacityAnchor(today,sp.get("anchor")), unit, span, offset)
     const res = await fetchPlan(supabase, from, to, scope, project, unit)
     if (res.error) return dbErrorResponse(res.error, 'The plan could not be read. Try again.')
     const rows = res.rows.map(r => {

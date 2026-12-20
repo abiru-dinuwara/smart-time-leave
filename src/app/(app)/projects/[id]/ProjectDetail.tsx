@@ -7,11 +7,11 @@ import { TableScroll, Badge, Bar, Empty, Flash, Notice, PageHead, Person, Stat, 
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
 import { Icon } from '@/components/Icon'
-import { addDays, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
+import { addDays, fmtDate, fmtDay, fmtMinutes, mondayOf, n1, isIsoDate } from '@/lib/dates'
 import { APP_ROLES, ROLE_LABEL, roleLabel, type AppRole, type Project } from '@/lib/types'
 import { MILESTONE_KINDS, MILESTONE_KIND_LABEL, MILESTONE_NAME_MAX, type MilestoneKind } from '@/lib/milestones'
 import { addAllocation, updateProject, addJiraMapping, addMilestone, assignMember, deleteMilestone, removeAllocation, removeJiraMapping, setProjectStatus, unassignMember, updateMilestone } from '../actions'
-import { fetchProjectEffort, effortTotals, budgetSummary } from '@/lib/project-effort'
+import { fetchProjectEffort, effortTotals, budgetSummary, fetchAllocationTotals, allocationTotals, allocationBudget } from '@/lib/project-effort'
 import { EffortTable } from '@/components/ProjectOverview'
 import { projectTab, projectTabHref, type ProjectTab } from '@/lib/project-workspace'
 import { jiraConfigStatus } from '@/lib/integrations/jira/config'
@@ -64,23 +64,25 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const dept = (one(sp.department) ?? '').slice(0, 80)
   const roleFilter = APP_ROLES.find((r) => r === one(sp.role)) ?? ''
   const searching = Boolean(q || dept || roleFilter)
-  const weekStart = mondayOf(today)
+  const requestedWeek = one(sp.week) ?? ""
+  const weekStart = mondayOf(isIsoDate(requestedWeek) ? requestedWeek : today)
   const weekEnd = addDays(weekStart, 6)
 
   const cq = supabase.rpc('project_assignment_candidates', { p_project: id, p_query: q, p_department: dept, p_role: roleFilter })
 
-  const [memRes, hoursRes, pmRes, weekRes, candRes, deptRes, msRes] = await Promise.all([
+  const [memRes, hoursRes, pmRes, weekRes, candRes, deptRes, msRes, allPlans] = await Promise.all([
     supabase
       .from('project_members')
       .select('id, employee_id, assigned_at, unassigned_at, active, employee:profiles!employee_id(full_name, department, role, position, active, tracks_time), assigner:profiles!assigned_by(full_name), unassigner:profiles!unassigned_by(full_name)')
       .eq('project_id', id)
       .order('assigned_at', { ascending: false }),
-    activeTab === 'overview' ? supabase.rpc('project_hours') : Promise.resolve({data: [], error: null}),
+    ['overview','plan'].includes(activeTab) ? supabase.rpc('project_hours') : Promise.resolve({data: [], error: null}),
     project.pm_id ? supabase.from('profiles').select('full_name, active, tracks_time').eq('id', project.pm_id).maybeSingle() : Promise.resolve({ data: null }),
     activeTab === 'overview' || activeTab === 'team' ? fetchProjectEffort(supabase, weekStart, weekEnd, id) : Promise.resolve({rows: [], error: null}),
     activeTab === 'team' && canManage && project.status === 'active' ? cq : Promise.resolve({ data: [] }),
     activeTab === 'team' && canManage ? supabase.rpc('project_candidate_departments', { p_project: id }) : Promise.resolve({ data: [] }),
     activeTab === 'milestones' ? supabase.from('project_milestones').select('id, name, kind, milestone_date').eq('project_id', id).order('milestone_date').order('name') : Promise.resolve({data:[], error:null}),
+    ['overview','team','plan'].includes(activeTab) ? fetchAllocationTotals(supabase,id) : Promise.resolve({rows:[],error:null}),
   ])
   const milestones = (msRes.data ?? []) as Milestone[]
 
@@ -129,6 +131,10 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const budget = budgetSummary(Number(project.planned_hours), Number(project.prior_hours), Number(h?.approved_hours ?? 0), Number(h?.pending_hours ?? 0))
   const actual = budget.used
   const planned = Number(project.planned_hours)
+  const fullPlan = allocationTotals(allPlans.rows)
+  const planBudget = allocationBudget(planned,Number(project.prior_hours),fullPlan.planned)
+  const byAllocation = new Map(allPlans.rows.map(r=>[r.allocation_id,r]))
+  const planWeekLink=(date:string,tab:ProjectTab="overview") => `${tabHref(tab)}&week=${date}`
   const late = project.deadline && project.deadline < today && project.status === 'active'
   const weekTotal = counts.approved + counts.pending + counts.draft
   const qs = `?${new URLSearchParams({tab:'team', ...(q && { q }), ...(dept && { department: dept }), ...(roleFilter && { role: roleFilter }) }).toString()}`
@@ -191,7 +197,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
           tone={planned && actual > planned ? 'bad' : undefined}
         />
         <Stat label="Awaiting approval" value={hoursRes.error ? "—" : <>{n1(Number(h?.pending_hours ?? 0))}<small>h</small></>} sub="Lifetime submitted hours" icon="hourglass" />
-        <Stat label="Planned this week" value={weekRes.error ? "—" : fmtMinutes(counts.planned)} sub="Employee allocations" icon="calendar" href={tabHref("plan")} />
+        <Stat label="Total allocated hours" value={allPlans.error ? "—" : fmtMinutes(fullPlan.planned)} sub={allPlans.error ? "Apply database update 0030 or refresh" : `${fmtMinutes(fullPlan.future)} from today onward · all plan dates`} icon="calendar" href={tabHref("plan")} />
         <Stat
           label="Deadline"
           value={project.deadline ? fmtDate(project.deadline, { day: 'numeric', month: 'short' }) : '—'}
@@ -203,14 +209,14 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
 
       <div className="pm-week-strip mb"><div><span>Weekly approved</span><b>{weekRes.error ? '—' : fmtMinutes(counts.approved)}</b></div><div><span>Weekly pending</span><b>{weekRes.error ? '—' : fmtMinutes(counts.pending)}</b></div><div><span>Draft / changes</span><b>{weekRes.error ? '—' : fmtMinutes(counts.draft)}</b></div><div><span>Total recorded this week</span><b>{weekRes.error ? '—' : fmtMinutes(weekTotal)}</b></div></div>
       <section className="card flush mb">
-        <div className="ch"><div><h2>Weekly effort by person</h2><p className="muted sm">{fmtDate(weekStart)} – {fmtDate(weekEnd)}</p></div><div className="row">{role !== "pm" && project.status === "active" && <Link className="btn s" href={`/capacity?project=${id}&scope=project`}>View capacity</Link>}<Link className="btn s" href={`/reports?report=project_effort&project=${id}`}>Effort report</Link></div></div>
-        <EffortTable rows={weekRes.rows} error={weekRes.error}/>
+        <div className="ch"><div><h2>Weekly effort by person</h2><p className="muted sm">{fmtDate(weekStart)} – {fmtDate(weekEnd)}</p></div><div className="row">{role !== "pm" && project.status === "active" && <Link className="btn s" href={`/capacity?project=${id}&scope=project&view=plan&anchor=${weekStart}`}>View capacity</Link>}<Link className="btn s" href={`/reports?report=project_effort&project=${id}`}>Effort report</Link></div></div>
+        <form method="get" className="row tight mb" style={{padding:12,flexWrap:"wrap"}}><input type="hidden" name="tab" value="overview"/><label htmlFor="effort-week">Choose week</label><input id="effort-week" name="week" type="date" defaultValue={weekStart} required/><button className="btn s" type="submit">Show week</button><Link className="btn s" href={planWeekLink(addDays(weekStart,-7))}>Previous week</Link><Link className="btn s" href={tabHref("overview")}>This week</Link><Link className="btn s" href={planWeekLink(addDays(weekStart,7))}>Next week</Link><b>Planned this week: {weekRes.error ? "—" : fmtMinutes(counts.planned)}</b></form><EffortTable rows={weekRes.rows} error={weekRes.error}/>
       </section>
       <section className="card project-facts mb">
         <div className="ch"><h2>Project details</h2>{canArchive && <Link className="btn s" href={tabHref('settings')}><Icon name="edit" size={14}/> Settings</Link>}</div>
         {project.description && <p className="project-description">{project.description}</p>}
-        <KV items={[['Start date',project.start_date ? fmtDate(project.start_date,{day:'numeric',month:'short',year:'numeric'}) : 'Not set'],['Deadline',project.deadline ? fmtDate(project.deadline,{day:'numeric',month:'short',year:'numeric'}) : 'Not set'],['Total effort budget',planned ? `${n1(planned)}h` : 'Not set'],['Hours before this app',`${n1(Number(project.prior_hours))}h`],['Project manager',pmName ?? 'Not set']]}/>
-        <p className="muted sm">Confirmed effort = earlier hours + approved time. The budget measures hours, not project completion.</p>
+        <KV items={[['Start date',project.start_date ? fmtDate(project.start_date,{day:'numeric',month:'short',year:'numeric'}) : 'Not set'],['Deadline',project.deadline ? fmtDate(project.deadline,{day:'numeric',month:'short',year:'numeric'}) : 'Not set'],['Total effort budget',planned ? `${n1(planned)}h` : 'Not set'],['Allocated (all dates)',allPlans.error ? 'Unavailable' : fmtMinutes(fullPlan.planned)],['Budget not yet allocated',allPlans.error || planBudget.unallocated===null ? '—' : planBudget.unallocated<0 ? `${fmtMinutes(-planBudget.unallocated)} over planned budget` : fmtMinutes(planBudget.unallocated)],['Remaining actual budget',hoursRes.error || budget.remaining===null ? '—' : `${n1(budget.remaining)}h`],['Hours before this app',`${n1(Number(project.prior_hours))}h`],['Project manager',pmName ?? 'Not set']]}/>
+        <p className="muted sm">Fixed budget − earlier hours − allocated hours = unallocated budget. Fixed budget − earlier hours − approved hours = remaining actual budget. Do not add approved time to allocated time; they may cover the same work.</p>
       </section>
       </>}
       {activeTab === 'team' && <>
@@ -245,7 +251,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
                         {fmtDay(m.assigned_at, org.timezone)}
                         <div className="muted xs">{m.assigner?.full_name ? `by ${m.assigner.full_name}` : 'from earlier time entries'}</div>
                       </td>
-                      <td className="num"><b>{weekRes.error ? '—' : fmtMinutes(effort.get(m.employee_id)?.planned_minutes ?? 0)}</b></td>
+                      <td className="num"><b>{weekRes.error ? '—' : fmtMinutes(effort.get(m.employee_id)?.planned_minutes ?? 0)}</b><div className="muted xs">{allPlans.error ? '—' : fmtMinutes(allocationTotals(allPlans.rows.filter(r=>r.employee_id===m.employee_id)).planned)} all dates</div></td>
                       <td className="num">{weekRes.error ? "—" : fmtMinutes((effort.get(m.employee_id)?.approved_minutes ?? 0) + (effort.get(m.employee_id)?.pending_minutes ?? 0) + (effort.get(m.employee_id)?.draft_minutes ?? 0))}</td>
                       {canManage && (
                         <td className="right">
@@ -472,6 +478,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
               </p>
             </form>
           )}
+          <div className="stats" style={{padding:16}}><Stat label="Fixed effort budget" value={planned ? `${n1(planned)}h` : "Not set"}/><Stat label="Total allocated" value={allPlans.error ? "—" : fmtMinutes(fullPlan.planned)} sub={allPlans.error ? "Could not load totals; apply update 0030" : "All saved plan dates"}/><Stat label="Budget not yet allocated" value={allPlans.error || planBudget.unallocated===null ? "—" : planBudget.unallocated<0 ? `${fmtMinutes(-planBudget.unallocated)} over` : fmtMinutes(planBudget.unallocated)} sub="Budget less prior hours and allocated work"/><Stat label="Remaining actual budget" value={hoursRes.error || budget.remaining===null ? "—" : n1(budget.remaining)+"h"} sub="After prior and approved hours"/></div>
           {allocations.length === 0 ? (
             <div style={{ padding: 16 }}>
               <p className="muted sm">No planned work yet. {canManage ? 'Use the form above to plan hours for an eligible team member or the project owner.' : 'The project manager has not planned hours yet.'}</p>
@@ -479,17 +486,20 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
           ) : (
             <TableScroll label="Planned work on this project">
               <table>
-                <thead><tr><th>Person</th><th>From</th><th>To</th><th className="num">Hours / week</th><th>Status / note</th>{canManage && <th><span className="sr">Actions</span></th>}</tr></thead>
+                <thead><tr><th>Person</th><th>From</th><th>To</th><th className="num">Hours / week</th><th className="num">Total allocated</th><th className="num">Avg scheduled / working day</th><th>Status / note</th>{canManage && <th><span className="sr">Actions</span></th>}</tr></thead>
                 <tbody>
                   {allocations.map((a) => {
                     const m = members.find((x) => x.employee_id === a.employee_id)
+                    const total = byAllocation.get(a.id)
                     return (
                       <tr key={a.id} className="alloc-row">
                         <td>{m?.employee?.full_name ?? (a.employee_id === project.pm_id ? pmName : null) ?? 'Former team member'}</td>
                         <td className="nowrap">{fmtDate(a.from_date, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                         <td className="nowrap">{fmtDate(a.to_date, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                         <td className="num">{n1(Number(a.hours_per_week))}</td>
-                        <td><Badge label={a.ended_on ? `Ended from ${fmtDate(a.ended_on)}` : a.to_date < today ? 'Past plan' : a.from_date > today ? 'Upcoming' : 'Current plan'} tone={a.ended_on || a.to_date < today ? 'gray' : a.from_date > today ? 'blue' : 'green'}/>{a.note && <p className="muted sm">{a.note}</p>}</td>
+                        <td className="num">{total ? fmtMinutes(Number(total.planned_minutes)) : "—"}{total && total.available_minutes!==null && Number(total.planned_minutes)>Number(total.available_minutes) && <div className="text-bad xs">Over available hours</div>}</td>
+                        <td className="num">{total && Number(total.working_days)>0 ? `${n1(Number(total.scheduled_minutes)/Number(total.working_days)/60)}h` : "—"}</td>
+                        <td><Badge label={a.ended_on ? `Ended from ${fmtDate(a.ended_on)}` : a.to_date < today ? 'Past plan' : a.from_date > today ? 'Upcoming' : 'Current plan'} tone={a.ended_on || a.to_date < today ? 'gray' : a.from_date > today ? 'blue' : 'green'}/>{a.note && <p className="muted sm">{a.note}</p>}<div className="row tight"><Link className="btn s ghost" href={planWeekLink(a.from_date)}>View week</Link>{role !== "pm" && project.status === "active" && <Link className="btn s ghost" href={`/capacity?scope=project&project=${id}&view=plan&anchor=${a.from_date}`}>Capacity</Link>}</div></td>
                         {canManage && (
                           <td className="num">
                             {!a.ended_on && a.to_date >= today && project.status === 'active' && planningPeople.some(p => p.id === a.employee_id) && <details><summary className="btn s">Edit plan</summary>

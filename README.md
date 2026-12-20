@@ -57,6 +57,10 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 >
 > **Security fix (update 0025, recommended for every installation):** closes anonymous access to database functions (before it, anyone holding the public key could read employee names and pending requests through `approval_routing_issues()`). Follow **docs/UPDATE-0025-CLOSE-ANONYMOUS-ACCESS.md**: back up, apply only `0025_close_anonymous_function_access.sql` (needs 0023; safe to run twice; may be run before or after 0024; no rollback on purpose). No app deploy is needed for it.
 >
+> **Planned hours / capacity not updating?** Apply **0030_project_plan_reconciliation.sql** after 0029 and see **docs/UPDATE-0030-PROJECT-PLAN.md**.
+
+> **Project creation error after update 0028?** Apply **0029_project_creation_returning.sql**. See **docs/UPDATE-0029-PROJECT-CREATION.md**.
+
 > **Role workspaces (update 0028)?** Follow **docs/UPDATE-0028-ROLE-WORKSPACES.md** after applying 0027. The migration narrows raw profile and capacity access, preserves the approval hierarchy, and provides a CEO-only aggregate report.
 
 > **Planning capacity, exporting payroll data or watching utilisation (update 0023)?** Follow **docs/UPDATE-0023-CAPACITY-REPORTS.md**: back up, apply only `0023_capacity_planning_reporting.sql`, deploy. No new environment variable and no new dependency. Rollback: `supabase/rollback/0023_rollback.sql`. Until a project manager plans some work, the capacity matrix simply shows everyone as having room.

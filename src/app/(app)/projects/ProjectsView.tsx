@@ -6,7 +6,7 @@ import SubmitButton from '@/components/SubmitButton'
 import { addDays, fmtDate, mondayOf, n1 } from '@/lib/dates'
 import type { Profile, Project } from '@/lib/types'
 import { ProjectOverview } from '@/components/ProjectOverview'
-import { fetchProjectEffort } from '@/lib/project-effort'
+import { fetchProjectEffort, fetchAllocationTotals, allocationTotals } from '@/lib/project-effort'
 import { createProject } from './actions'
 
 type Row = Pick<Project, 'id' | 'code' | 'name' | 'description' | 'pm_id' | 'deadline' | 'planned_hours' | 'prior_hours' | 'status'>
@@ -27,6 +27,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   const query = (one(sp.q) ?? '').trim().slice(0, 100)
   const projects = query ? allProjects.filter(p => `${p.code} ${p.name} ${p.description ?? ''}`.toLowerCase().includes(query.toLowerCase())) : allProjects
   const from = mondayOf(today)
+  const allPlans = role === "pm" ? await fetchAllocationTotals(supabase) : {rows:[],error:null}
   const week = role === 'pm' ? await fetchProjectEffort(supabase, from, addDays(from, 6)) : { rows: [], error: null }
   const pmIds = [...new Set(projects.map((p) => p.pm_id).filter((x): x is string => !!x))]
 
@@ -88,10 +89,11 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
         {query && <Link className="btn" href={`/projects?view=${view}`}>Clear</Link>}
       </form>
       {role === 'pm' ? <>
+        {allPlans.error && <Notice kind="warn">All-date allocated hours unavailable. Apply database update 0030 or refresh.</Notice>}
         {week.error && <Notice kind="bad">Weekly plans and team details are unavailable. Refresh after database update 0027.</Notice>}
         <div className="pm-section-heading"><div><h2>{view === 'all' ? 'All projects' : view === 'archived' ? 'Archived projects' : 'Active projects'} ({projects.length})</h2><p className="muted sm">Weekly hours: {fmtDate(from)} – {fmtDate(addDays(from, 6))}</p></div></div>
         {projects.length === 0 ? <section className="card"><Empty title={query ? 'No projects match your search' : 'No projects here'} icon="folder">{query ? 'Try a different name or code.' : 'Create a new project above, or switch the status filter.'}</Empty></section> :
-        <div className="project-card-grid">{projects.map(p => <ProjectOverview key={p.id} project={p} today={today} teamCount={memRes.error ? null : teamSize.get(p.id) ?? 0} confirmed={hoursRes.error ? null : hours.get(p.id) ?? {approved_hours:0,pending_hours:0}} rows={week.rows.filter(r => r.project_id === p.id)} effortError={week.error} showTeam />)}</div>}
+        <div className="project-card-grid">{projects.map(p => <ProjectOverview key={p.id} project={p} today={today} teamCount={memRes.error ? null : teamSize.get(p.id) ?? 0} confirmed={hoursRes.error ? null : hours.get(p.id) ?? {approved_hours:0,pending_hours:0}} allAllocated={allPlans.error ? null : allocationTotals(allPlans.rows.filter(r=>r.project_id===p.id)).planned} rows={week.rows.filter(r => r.project_id === p.id)} effortError={week.error} showTeam />)}</div>}
       </> :
       <section className="card flush project-list" aria-labelledby="project-list-title">
         <div className="ch">

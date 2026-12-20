@@ -68,7 +68,7 @@ function detailContext(role='pm',status='active') {
  const calls:{name:string;args:unknown}[]=[]
  const members=[{id:'m1',employee_id:personId,assigned_at:'2026-12-01T00:00:00Z',unassigned_at:null,active:true,employee:{full_name:'Alice QA',department:'Delivery',role:'employee',position:'Developer',active:true,tracks_time:true},assigner:{full_name:'QA PM'},unassigner:null}]
  const tableData:Record<string,unknown>={projects:{...sampleProject,status},project_members:members,profiles:{full_name:'QA PM',active:true,tracks_time:true},project_allocations:[{id:'plan1',employee_id:personId,from_date:'2026-12-14',to_date:'2027-01-08',hours_per_week:25,note:'Payroll implementation',ended_on:null}],project_milestones:[{id:'ms1',name:'Release 2.0',kind:'release',milestone_date:'2027-01-20'}],jira_project_mappings:[{id:'jira1',site_id:'site1',site_name:'QA Jira',jira_project_key:'PAY'}]}
- const rpcData:Record<string,unknown>={project_hours:[{project_id:id,approved_hours:20,pending_hours:1.5}],project_effort_detail:[{...fixture,employee_id:personId}],project_candidate_departments:[{department:'Delivery'}],project_assignment_candidates:[{id:candidateId,full_name:'Charlie QA',email:'charlie@example.test',department:'Delivery',role:'employee',position:'Developer'}],jira_sites_for_mapping:[{site_id:'site1',site_name:'QA Jira'}]}
+ const rpcData:Record<string,unknown>={project_allocation_totals:[{project_id:id,allocation_id:'plan1',employee_id:personId,planned_minutes:4800,future_minutes:3300,scheduled_minutes:5760,available_minutes:null,working_days:12,from_date:'2026-12-14',to_date:'2027-01-08'}],project_hours:[{project_id:id,approved_hours:20,pending_hours:1.5}],project_effort_detail:[{...fixture,employee_id:personId}],project_candidate_departments:[{department:'Delivery'}],project_assignment_candidates:[{id:candidateId,full_name:'Charlie QA',email:'charlie@example.test',department:'Delivery',role:'employee',position:'Developer'}],jira_sites_for_mapping:[{site_id:'site1',site_name:'QA Jira'}]}
  const query=(data:unknown,table?:string)=>({
   select(s:string){if(table==='profiles'&&s==='department') return query([{department:'Delivery'}]);return this},
   eq(){return this},in(){return this},order(){return this},not(){return this},limit(){return this},
@@ -166,7 +166,7 @@ function listContext(role='pm'){
  })
  const supabase={from(name:string){return query(name==='projects'?all:[])},rpc(name:string,args:unknown){calls.push({name,args});return query(
  name==='executive_project_catalog'?all:name==='executive_project_effort'?[{project_id:id,code:'PAY',project_name:'Payroll portal',project_status:'active',planned_minutes:2040,approved_minutes:600,pending_minutes:90,draft_minutes:30,budget_hours:100,prior_hours:10}]:name==='project_hours'?[{project_id:id,approved_hours:20,pending_hours:1.5},{project_id:flex.id,approved_hours:40,pending_hours:5}]:
- name==='project_team_counts'?[{project_id:id,eligible_assigned:2},{project_id:flex.id,eligible_assigned:1}]:
+ name==='project_allocation_totals'?[{project_id:id,allocation_id:'plan1',employee_id:'a',planned_minutes:4800,future_minutes:3300,scheduled_minutes:5760,available_minutes:5280,working_days:12,from_date:'2026-12-14',to_date:'2027-01-08'}]:name==='project_team_counts'?[{project_id:id,eligible_assigned:2},{project_id:flex.id,eligible_assigned:1}]:
  name==='project_effort_detail'?[fixture,bob,{...fixture,project_id:flex.id,code:'WEB',project_name:flex.name,employee_name:'Charlie QA',planned_minutes:1200,approved_minutes:360}]:
  name==='capacity_plan'?[plan(),plan({user_id:'b',full_name:'Bob QA',allocated_minutes:1200,pending_minutes:1500})]:
  name==='capacity_allocation_breakdown'?[{user_id:'a',project_id:id,code:'PAY',project_name:'Payroll',allocated_minutes:1500},{user_id:'a',project_id:null,code:'OTHER',project_name:'Other commitments',allocated_minutes:1200},{user_id:'b',project_id:id,code:'PAY',project_name:'Payroll',allocated_minutes:1200}]:
@@ -263,4 +263,17 @@ if (process.env.STLA_UI_PREVIEW_DIR) test('generate visual fixtures for local br
   const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><title>Local fixture — ${name}</title></head><body>${markup}<script>window.addEventListener('load',()=>{document.body.dataset.viewport=innerWidth; document.body.dataset.pagewidth=document.documentElement.scrollWidth; document.body.dataset.mainwidth=document.querySelector('main').clientWidth;});</script></body></html>`
   await fs.writeFile(path.join(dest,name+'.html'),html)
  }
+})
+
+test('allocation total and fixed budget reconcile across overview, plan and capacity',async()=>{
+ const {ctx,calls}=detailContext()
+ const overview=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{week:'2027-01-04'}}))
+ for(const label of ['Total allocated hours','80h','10h','Remaining actual budget','100h','2027-01-11']) assert.ok(overview.includes(label),label)
+ assert.deepEqual(calls.find(c=>c.name==='project_effort_detail')?.args,{p_from:'2027-01-04',p_to:'2027-01-10',p_project:id})
+ const planHtml=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'plan'}}))
+ for(const label of ['Fixed effort budget','80h','Avg scheduled / working day','8h','Remaining actual budget','70h','View week']) assert.ok(planHtml.includes(label),label)
+ const hr=listContext('hr')
+ const html=renderToStaticMarkup(await CapacityView({ctx:hr.ctx,sp:{project:id,anchor:'2027-01-04'}}))
+ for(const label of ['Selected project in this period','45h','80h','Budget not yet allocated','10h','anchor=2027-01-04','Period starting']) assert.ok(html.includes(label),label)
+ assert.ok(hr.calls.some(c=>c.name==='capacity_plan' && (c.args as {p_from:string,p_scope:string}).p_from==='2027-01-04' && (c.args as {p_scope:string}).p_scope==='project'))
 })

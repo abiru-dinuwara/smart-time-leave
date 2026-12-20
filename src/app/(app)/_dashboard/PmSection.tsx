@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { AppContext } from '@/lib/auth'
 import { Card, Empty, Stat, Tag, Notice } from '@/components/ui'
 import { addDays, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
-import { effortTotals, fetchProjectEffort } from '@/lib/project-effort'
+import { effortTotals, fetchProjectEffort, fetchAllocationTotals, allocationTotals } from '@/lib/project-effort'
 import type { Project } from '@/lib/types'
 import { ProjectOverview } from '@/components/ProjectOverview'
 import { Icon } from '@/components/Icon'
@@ -14,10 +14,11 @@ export default async function PmSection({ ctx }: { ctx: AppContext }) {
   const { supabase, profile, org, today } = ctx
   const from = mondayOf(today)
   const to = addDays(from, 6)
-  const [projectRes, hoursRes, week] = await Promise.all([
+  const [projectRes, hoursRes, week, allPlans] = await Promise.all([
     supabase.from('projects').select('id, code, name, deadline, planned_hours, prior_hours').eq('pm_id', profile.id).eq('status', 'active').order('code'),
     supabase.rpc('project_hours'),
     fetchProjectEffort(supabase, from, to),
+    fetchAllocationTotals(supabase),
   ])
   const projects = (projectRes.data ?? []) as Proj[]
   const ids = projects.map(p => p.id)
@@ -38,16 +39,18 @@ export default async function PmSection({ ctx }: { ctx: AppContext }) {
       <Link className="btn" href="/reports"><Icon name="download" size={15}/> Reports</Link>
     </div>
     {(projectRes.error || hoursRes.error || week.error || memRes.error) && <Notice kind="bad">Some project information could not be loaded. Refresh after database update 0027. Missing values are not zero.</Notice>}
+    {allPlans.error && <Notice kind="warn">All-date allocated hours unavailable. Apply database update 0030 or refresh.</Notice>}
     <div className="stats">
       <Stat label="Active projects" value={projectRes.error ? '—' : projects.length} sub="that you manage" icon="folder" href="/projects"/>
       <Stat label="People assigned" value={week.error || projectRes.error ? '—' : distinctPeople} sub="Unique employees across projects" icon="users"/>
+      <Stat label="Total allocated" value={allPlans.error || projectRes.error ? "—" : fmtMinutes(allocationTotals(allPlans.rows.filter(r=>ids.includes(r.project_id))).planned)} sub="All dates of active projects" icon="calendar" href="/projects"/>
       <Stat label="Planned this week" value={week.error || projectRes.error ? '—' : fmtMinutes(totals.planned)} sub="Across active projects" icon="calendar" href="/projects"/>
       <Stat label="Confirmed effort" value={hoursRes.error || projectRes.error ? '—' : `${n1(confirmed)}h`} sub="Lifetime · earlier + approved hours" icon="trend"/>
     </div>
     <div className="pm-week-strip"><div><span>Weekly approved</span><b>{week.error || projectRes.error ? '—' : fmtMinutes(totals.approved)}</b></div><div><span>Awaiting approval</span><b>{week.error || projectRes.error ? '—' : fmtMinutes(totals.pending)}</b></div><div><span>Draft / changes</span><b>{week.error || projectRes.error ? '—' : fmtMinutes(totals.draft)}</b></div><Link href="/projects" className="btn"><Icon name="trend" size={16}/> View project plans</Link></div>
     <div className="pm-section-heading mt"><h2>My active projects</h2><Link className="btn s" href="/projects">All projects <Icon name="right" size={14}/></Link></div>
     {projects.length === 0 ? <Card><Empty title="No active projects to display" icon="folder"><Link href="/projects">Create or open a project</Link></Empty></Card> :
-      <div className="project-card-grid">{projects.map(p => <ProjectOverview key={p.id} project={p} today={today} teamCount={week.error ? null : assigned.filter(r=>r.project_id===p.id).length} confirmed={hoursRes.error ? null : hours.get(p.id) ?? {approved_hours:0,pending_hours:0}} rows={rows.filter(r=>r.project_id===p.id)} effortError={week.error} showTeam />)}</div>}
+      <div className="project-card-grid">{projects.map(p => <ProjectOverview key={p.id} project={p} today={today} teamCount={week.error ? null : assigned.filter(r=>r.project_id===p.id).length} confirmed={hoursRes.error ? null : hours.get(p.id) ?? {approved_hours:0,pending_hours:0}} allAllocated={allPlans.error ? null : allocationTotals(allPlans.rows.filter(r=>r.project_id===p.id)).planned} rows={rows.filter(r=>r.project_id===p.id)} effortError={week.error} showTeam />)}</div>}
     <details className="card pm-disclosure mt"><summary><h2>Recent team changes</h2><Icon name="right" size={16}/></summary>
       {changes.length===0?<Empty title="No recent assignment changes" icon="users"/>:<ul className="list">{changes.map((c,i)=><li className="li" key={i}><div className="grow sm"><b>{c.employee?.full_name??'Someone'}</b> was {c.kind} <Tag>{codes.get(c.project_id)}</Tag></div><span className="muted xs">{fmtDay(c.at,org.timezone)}</span></li>)}</ul>}
     </details>

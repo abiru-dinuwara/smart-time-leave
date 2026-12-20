@@ -3,12 +3,13 @@ import { redirect } from 'next/navigation'
 import type { AppContext } from '@/lib/auth'
 import { Avatar, Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, Tabs, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { fmtDate, n1 } from '@/lib/dates'
+import { fmtDate, n1, fmtMinutes } from '@/lib/dates'
 import {
-  SCOPE_LABEL, SPAN_CHOICES, UNIT_LABEL, WEEK_CHOICES, capacityWarnings, capacityViewParams, fetchAllocationBreakdown, fetchCapacity,
+  SCOPE_LABEL, SPAN_CHOICES, UNIT_LABEL, WEEK_CHOICES, capacityWarnings, capacityViewParams, capacityAnchor, defaultCapacityScope, fetchAllocationBreakdown, fetchCapacity,
   fetchPlan, horizon, planError, planWindow, pctTone, scopesFor, summariseWeeks,
   type CapacityScope, type CapacityUnit,
 } from '@/lib/capacity'
+import { fetchAllocationTotals, allocationTotals, allocationBudget, budgetSummary } from '@/lib/project-effort'
 import PlanMatrix from './PlanMatrix'
 import { roleLabel } from '@/lib/types'
 
@@ -28,7 +29,7 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   const { view, unit, span, offset, weeks } = capacityViewParams(k => one(sp[k]))
   const requestedScope = one(sp.scope)
   const deniedScope = Boolean(requestedScope && !(scopes as string[]).includes(requestedScope))
-  const scope = !deniedScope && requestedScope ? requestedScope as CapacityScope : scopes[0]
+  const scope = !deniedScope && requestedScope ? requestedScope as CapacityScope : defaultCapacityScope(scopes,one(sp.project))
   const { from, to } = horizon(today, weeks)
 
   // The project capacity scope is available only to HR and CHRO.
@@ -50,7 +51,8 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   const project = projects.find((p) => p.id === projectId) ?? null
 
   const noProject = scope === 'project' && !projectId
-  const win = planWindow(today, unit, span, offset)
+  const anchor = capacityAnchor(today,one(sp.anchor))
+  const win = planWindow(anchor, unit, span, offset)
   const [planRes, breakdown] = view === 'plan' && !noProject
     ? await Promise.all([
         fetchPlan(supabase, win.from, win.to, scope, projectId, unit),
@@ -58,6 +60,11 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
       ])
     : [{ rows: [], error: null }, {rows: [], error: null}]
 
+  const [allPlans, actualRes] = view === 'plan' && project ? await Promise.all([fetchAllocationTotals(supabase,project.id),supabase.rpc('project_hours')]) : [{rows:[],error:null},{data:[],error:null}]
+  const allocated = allocationTotals(allPlans.rows).planned
+  const unallocated = project ? allocationBudget(Number(project.planned_hours),Number(project.prior_hours),allocated).unallocated : null
+  const actualRow = ((actualRes.data ?? []) as {project_id:string;approved_hours:number;pending_hours:number}[]).find(r=>r.project_id===projectId)
+  const actualRemaining = project ? budgetSummary(Number(project.planned_hours),Number(project.prior_hours),Number(actualRow?.approved_hours??0),Number(actualRow?.pending_hours??0)).remaining : null
   const res = view === 'summary' && !noProject ? await fetchCapacity(supabase, from, to, scope, projectId) : { rows: [], error: null }
   const summary = summariseWeeks(res.rows)
   const warnings = capacityWarnings(summary, weekLabel)
@@ -95,6 +102,7 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
 
   const qs = (o: Record<string, string | number | null>) => {
     const u = new URLSearchParams()
+    if (o.view === "plan") u.set("anchor",anchor)
     for (const [k, v] of Object.entries(o)) if (v !== null && v !== '') u.set(k, String(v))
     return u.toString()
   }
@@ -149,6 +157,7 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
           {view === 'plan' ? (
             <>
               <input type="hidden" name="unit" value={unit}/>
+              <div className="fld"><label htmlFor="c-anchor">Period starting</label><input id="c-anchor" type="date" name="anchor" defaultValue={win.from} required/></div>
               <div className="fld">
                 <label htmlFor="c-span">How far ahead</label>
                 <select id="c-span" name="span" defaultValue={String(span)}>
@@ -166,13 +175,13 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
           )}
         </div>
         <input type="hidden" name="view" value={view} />
-        {view === "plan" && <input type="hidden" name="offset" value={offset} />}
+
         <div className="row">
           <button className="btn primary" type="submit"><Icon name="filter" size={15} /> Apply filters</button>
           {view === 'plan' && (
             <span className="row tight" role="group" aria-label="Move the period">
               <Link className="btn" aria-disabled={offset <= -52} href={`/capacity?${qs({ view, scope, unit, span, project: projectId, offset: Math.max(-52,offset - 1) })}`} aria-label={`Earlier ${unit === 'month' ? 'month' : 'week'}`}>←</Link>
-              {offset !== 0 && <Link className="btn" href={`/capacity?${qs({ view, scope, unit, span, project: projectId })}`}>Today</Link>}
+              {(offset !== 0 || anchor !== today) && <Link className="btn" href={`/capacity?${qs({ view, scope, unit, span, project: projectId, anchor:today, offset:0 })}`}>Today</Link>}
               <Link className="btn" aria-disabled={offset >= 52} href={`/capacity?${qs({ view, scope, unit, span, project: projectId, offset: Math.min(52,offset + 1) })}`} aria-label={`Later ${unit === 'month' ? 'month' : 'week'}`}>→</Link>
             </span>
           )}
@@ -180,6 +189,16 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
         </div>
       </form>
 
+      {view === 'plan' && project && <Card title="Project effort budget">
+        {allPlans.error && <Notice kind="warn">All-date plan totals unavailable. Apply database update 0030 or refresh.</Notice>}
+        <div className="stats">
+          <Stat label="Fixed effort budget" value={Number(project.planned_hours)>0 ? n1(Number(project.planned_hours))+"h" : "Not set"}/>
+          <Stat label="Total allocated" value={allPlans.error ? "—" : fmtMinutes(allocated)} sub="All saved plan dates"/>
+          <Stat label="Budget not yet allocated" value={allPlans.error || unallocated===null ? "—" : unallocated<0 ? fmtMinutes(-unallocated)+" over" : fmtMinutes(unallocated)}/>
+          <Stat label="Remaining actual budget" value={actualRes.error || actualRemaining===null ? "—" : n1(actualRemaining)+"h"} sub="After prior and approved hours"/>
+          <Stat label="Selected project in this period" value={breakdown.error || planRes.error ? "—" : fmtMinutes(breakdown.rows.filter(r=>r.project_id===projectId).reduce((sum,r)=>sum+Number(r.allocated_minutes),0))} sub="Active team · displayed date range"/>
+        </div>
+      </Card>}
       {view === 'plan' && (
         noProject ? (
           <div className="card"><Empty title="Choose a project" icon="folder">{projects.length === 0 ? 'You have no active projects.' : 'Pick a project above to plan its team.'}</Empty></div>

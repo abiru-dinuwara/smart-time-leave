@@ -1,0 +1,47 @@
+RUN supabase/tests/00_supabase_stub.sql
+RUN supabase/migrations/0001_schema.sql
+RUN supabase/migrations/0002_security.sql
+RUN supabase/migrations/0003_daily_timesheet_leave_workflow.sql
+RUN supabase/migrations/0004_leave_without_manager.sql
+RUN supabase/migrations/0005_role_routing_history_projects.sql
+RUN supabase/migrations/0006_core_time_leave_sync.sql
+RUN supabase/migrations/0006_five_day_timesheet_lock_project_dashboard.sql
+RUN supabase/migrations/0007_atomic_leave_policies.sql
+RUN supabase/migrations/0008_organisation_approval_hierarchy.sql
+RUN supabase/migrations/0009_organisation_approval_hierarchy_rules.sql
+RUN supabase/migrations/0010_restore_admin_and_leave_editing.sql
+RUN supabase/migrations/0011_qa_validation_integrity.sql
+RUN supabase/migrations/0012_qa_remediation_security_stability.sql
+RUN supabase/migrations/0013_project_dates_allowance_exceptions.sql
+RUN supabase/migrations/0014_privacy_notifications_working_days.sql
+RUN supabase/migrations/0015_phase1_exports_reminders_capacity.sql
+RUN supabase/migrations/0016_calendar_link.sql
+RUN supabase/migrations/0017_calendar_feed.sql
+RUN supabase/migrations/0018_leave_assistant_calendar_milestones.sql
+RUN supabase/migrations/0019_google_calendar_timesheet_suggestions.sql
+RUN supabase/migrations/0020_jira_timesheet_suggestions.sql
+RUN supabase/migrations/0021_jira_personal_data_reporting.sql
+RUN supabase/migrations/0022_leave_calendar_sync.sql
+RUN supabase/migrations/0023_capacity_planning_reporting.sql
+RUN supabase/migrations/0024_leave_calendar_schedule_refresh.sql
+RUN supabase/migrations/0025_close_anonymous_function_access.sql
+RUN supabase/migrations/0026_suggestion_review_guards.sql
+RUN supabase/tests/30_test_helpers.sql
+RUN supabase/migrations/0027_project_manager_planning.sql
+SCHEMA READY
+RUN supabase/tests/109_update_0027_tests.sql
+{"suite":"109_update_0027_tests.sql","passed":64,"failed":0}
+[]
+RUN supabase/migrations/0028_role_workspace_permissions.sql
+RUN supabase/migrations/0028_role_workspace_permissions.sql
+RUN supabase/tests/111_update_0028_tests.sql
+{"suite":"111_update_0028_tests.sql","passed":66,"failed":0}
+[]
+RUN supabase/tests/112_update_0029_before.sql
+{"suite":"112_update_0029_before.sql","passed":3,"failed":0}
+[]
+RUN supabase/migrations/0029_project_creation_returning.sql
+RUN supabase/migrations/0029_project_creation_returning.sql
+RUN supabase/tests/112_update_0029_after.sql
+{"suite":"112_update_0029_after.sql","passed":24,"failed":0}
+[]

@@ -380,7 +380,7 @@ echo "OK: 0025 applies, a second run is harmless, anonymous callers can reach on
 F=("${P[@]}" -d "$fresh_db")
 "${F[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*) continue ;; esac   # stop at 0009 for this historical suite
+  case "$(basename "$m")" in 0010_*|0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*|0029_*|0030_*) continue ;; esac   # stop at 0009 for this historical suite
   "${F[@]}" -f "$m"
 done
 "${F[@]}" -f 30_test_helpers.sql
@@ -391,7 +391,7 @@ done
 G=("${P[@]}" -d "$fresh10_db")
 "${G[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*) continue ;; esac   # stop at 0010 for this historical suite
+  case "$(basename "$m")" in 0011_*|0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*|0029_*|0030_*) continue ;; esac   # stop at 0010 for this historical suite
   "${G[@]}" -f "$m"
 done
 "${G[@]}" -f 30_test_helpers.sql
@@ -402,7 +402,7 @@ done
 H=("${P[@]}" -d "$fresh11_db")
 "${H[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*) continue ;; esac   # stop at 0011 for this historical suite
+  case "$(basename "$m")" in 0012_*|0013_*|0014_*|0015_*|0016_*|0017_*|0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*|0029_*|0030_*) continue ;; esac   # stop at 0011 for this historical suite
   "${H[@]}" -f "$m"
 done
 "${H[@]}" -f 30_test_helpers.sql
@@ -424,7 +424,7 @@ rm -f "$errf"
 J=("${P[@]}" -d "$fresh12_db")
 "${J[@]}" -f 00_supabase_stub.sql
 for m in "$M"/0*.sql; do
-  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
+  case "$(basename "$m")" in 0018_*|0019_*|0020_*|0021_*|0022_*|0023_*|0024_*|0025_*|0026_*|0027_*|0028_*|0029_*|0030_*) continue ;; esac   # the 0012 rollback round trip below is checked without 0018
   "${J[@]}" -f "$m"
 done
 "${J[@]}" -f 30_test_helpers.sql
@@ -462,7 +462,7 @@ echo "OK: 0012 rollback and re-apply round trip leaves the schema identical."
 "${P[@]}" -d postgres -c "create database $fresh18_db"
 K=("${P[@]}" -d "$fresh18_db")
 "${K[@]}" -f 00_supabase_stub.sql
-for m in "$M"/0*.sql; do [[ "$(basename "$m")" == 0028_* ]] && continue; "${K[@]}" -f "$m"; done
+for m in "$M"/0*.sql; do [[ "$(basename "$m")" == 0028_* || "$(basename "$m")" == 0029_* || "$(basename "$m")" == 0030_* ]] && continue; "${K[@]}" -f "$m"; done
 "${K[@]}" -f 30_test_helpers.sql
 "${K[@]}" -f 100_update_0018_tests.sql
 echo "OK: 0018 on a fresh install of every migration."
@@ -471,7 +471,7 @@ echo "OK: 0018 on a fresh install of every migration."
 "${P[@]}" -d postgres -c "create database $fresh19_db"
 L=("${P[@]}" -d "$fresh19_db")
 "${L[@]}" -f 00_supabase_stub.sql
-for m in "$M"/0*.sql; do [[ "$(basename "$m")" == 0028_* ]] && continue; "${L[@]}" -f "$m"; done
+for m in "$M"/0*.sql; do [[ "$(basename "$m")" == 0028_* || "$(basename "$m")" == 0029_* || "$(basename "$m")" == 0030_* ]] && continue; "${L[@]}" -f "$m"; done
 "${L[@]}" -f 30_test_helpers.sql
 "${L[@]}" -f 101_update_0019_tests.sql
 PSQL_DB="$fresh19_db" bash 101_concurrency_0019.sh
@@ -481,7 +481,7 @@ echo "OK: 0019 on a fresh install of every migration."
 "${P[@]}" -d postgres -c "create database $fresh20_db"
 N=("${P[@]}" -d "$fresh20_db")
 "${N[@]}" -f 00_supabase_stub.sql
-for m in "$M"/0*.sql; do [[ "$(basename "$m")" == 0028_* ]] && continue; "${N[@]}" -f "$m"; done
+for m in "$M"/0*.sql; do [[ "$(basename "$m")" == 0028_* || "$(basename "$m")" == 0029_* || "$(basename "$m")" == 0030_* ]] && continue; "${N[@]}" -f "$m"; done
 "${N[@]}" -f 30_test_helpers.sql
 "${N[@]}" -f 101_update_0019_tests.sql
 PSQL_DB="$fresh20_db" bash 101_concurrency_0019.sh
@@ -500,4 +500,13 @@ echo "OK: 0020 to 0027 on a fresh install through 0027."
 "${N[@]}" -f "$M/0028_role_workspace_permissions.sql" # verify safe re-application
 "${N[@]}" -f 111_update_0028_tests.sql
 echo "OK: 0028 role workspaces after 0027."
+"${N[@]}" -f 112_update_0029_before.sql
+"${N[@]}" -f "$M/0029_project_creation_returning.sql"
+"${N[@]}" -f "$M/0029_project_creation_returning.sql"
+"${N[@]}" -f 112_update_0029_after.sql
+echo "OK: 0029 project creation and role permissions."
+"${N[@]}" -f "$M/0030_project_plan_reconciliation.sql"
+"${N[@]}" -f "$M/0030_project_plan_reconciliation.sql"
+"${N[@]}" -f 113_update_0030_tests.sql
+echo "OK: 0030 project plan reconciliation."
 echo "ALL DATABASE SUITES PASSED"

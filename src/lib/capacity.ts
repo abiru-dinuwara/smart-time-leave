@@ -6,7 +6,7 @@
 // Pending leave is shown separately: it may still be rejected, so it is a risk, not a loss.
 
 import type { AppContext } from '@/lib/auth'
-import { addDays, mondayOf } from '@/lib/dates'
+import { addDays, mondayOf, isIsoDate } from '@/lib/dates'
 import type { AppRole } from '@/lib/types'
 import { CAPACITY_SCOPES } from '@/lib/permissions'
 
@@ -188,3 +188,6 @@ async function fetchCapacityRows<T>(supabase: AppContext['supabase'], rpc: strin
     if (page.length < 500) return {rows, error: null}
   }
 }
+
+export function capacityAnchor(today: string, requested: unknown) { return isIsoDate(requested) ? requested : today }
+export function defaultCapacityScope(scopes: CapacityScope[], project: unknown) { return project && scopes.includes("project") ? "project" : scopes[0] }

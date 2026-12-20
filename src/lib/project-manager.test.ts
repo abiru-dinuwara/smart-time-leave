@@ -57,3 +57,10 @@ test('PM report filters are identical on preview and download',()=>{
   assert.deepEqual(rpcArgs(def,p),{p_from:'2026-12-01',p_to:'2026-12-20',p_project:row.project_id})
   assert.ok('error' in readReportParams(def,new URLSearchParams('project=not-a-uuid'),'2026-12-20'))
 })
+
+import { allocationBudget } from './project-effort'
+test('fixed effort budget is reconciled with allocation minutes, prior effort and over-budget plans',()=>{
+ assert.deepEqual(allocationBudget(100,10,4800),{unallocated:600})
+ assert.deepEqual(allocationBudget(100,10,6000),{unallocated:-600})
+ assert.deepEqual(allocationBudget(0,0,60),{unallocated:null})
+})

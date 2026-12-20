@@ -1,5 +1,7 @@
 # Update 0028 — Task-first workspaces and database permissions
 
+> Also apply update 0029 after 0028 to restore Project Manager project creation with INSERT RETURNING. See UPDATE-0029-PROJECT-CREATION.md.
+
 ## Install
 
 1. Back up the database and save the previous deployment. Use a staging Supabase project first.

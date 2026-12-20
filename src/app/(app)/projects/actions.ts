@@ -48,10 +48,10 @@ export async function createProject(formData: FormData) {
     .select('id')
     .single()
   if (error) {
-    // BUG-001 / STLA-098 (update 0012): name the real problem instead of a generic message
+    // Name permission failures without misdiagnosing the exact migration.
     if (error.code === '23505') back('/projects?new=1', 'error', `A project with the code ${code} already exists. Choose a different code. Nothing was saved.`)
     if (error.code === '42501' || /row-level security/i.test(error.message)) {
-      back('/projects?new=1', 'error', 'The project could not be created: the database did not allow it for your account. If you are a Project Manager, ask your System Administrator to apply database update 0012. Nothing was saved.')
+      back('/projects?new=1', 'error', 'The project could not be created: the database did not allow it for your account. Ask your System Administrator to confirm your active Project Manager role and that database update 0029 has been applied. Nothing was saved.')
     }
     back('/projects?new=1', 'error', error.message)
   }
@@ -260,7 +260,7 @@ export async function addAllocation(formData: FormData) {
   })
   if (error) back(ret, 'error', allocationMessage(error.message))
   revalidatePath('/', 'layout')
-  back(ret, 'ok', `${allocationId ? "Updated" : "Planned"} ${hours} h a week. The capacity plan now shows it for that person.`)
+  back(ret, 'ok', `${allocationId ? "Updated" : "Planned"} ${hours} h a week. The total allocated hours now include this plan; open View week for its dates.`)
 }
 
 export async function removeAllocation(formData: FormData) {

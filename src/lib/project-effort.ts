@@ -48,3 +48,36 @@ export async function fetchExecutiveEffort(supabase: AppContext['supabase'], arg
     if (page.length < 500) return { data: rows, error: null }
   }
 }
+
+export interface AllocationTotal {
+  project_id: string
+  allocation_id: string
+  employee_id: string
+  planned_minutes: number
+  future_minutes: number
+  scheduled_minutes: number
+  available_minutes: number | null
+  working_days: number
+  from_date: string
+  to_date: string
+}
+
+export async function fetchAllocationTotals(supabase: AppContext['supabase'], project: string | null = null) {
+  const rows: AllocationTotal[] = []
+  for (let start=0; ; start+=500) {
+    const {data,error} = await supabase.rpc('project_allocation_totals',{p_project:project}).range(start,start+499)
+    if (error) return { rows: [], error: error.message }
+    const page=(data??[]) as AllocationTotal[]
+    rows.push(...page)
+    if(page.length<500) return { rows, error:null }
+  }
+}
+
+export function allocationTotals(rows: AllocationTotal[]) {
+  return rows.reduce((t,r)=>({planned:t.planned+Number(r.planned_minutes),future:t.future+Number(r.future_minutes)}), {planned:0,future:0})
+}
+
+/** The fixed budget is never mutated by saving or ending a plan. Prior hours are outside these allocations. */
+export function allocationBudget(budgetHours:number,priorHours:number,allocatedMinutes:number) {
+  return { unallocated:budgetHours > 0 ? Math.round((budgetHours-priorHours)*60)-allocatedMinutes : null }
+}

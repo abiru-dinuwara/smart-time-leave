@@ -1,0 +1,153 @@
+{
+  "summary": {
+    "suite": "112_update_0029_after.sql",
+    "passed": 24,
+    "failed": 0
+  },
+  "rows": [
+    {
+      "n": 134,
+      "name": "Active PM can create project and receive returned ID",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 135,
+      "name": "New project visible with correct owner and planned hours",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 136,
+      "name": "Owner update returns ID",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 137,
+      "name": "PM cannot insert project with another owner",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 138,
+      "name": "PM cannot read unrelated project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 139,
+      "name": "Duplicate project code remains blocked",
+      "pass": true,
+      "detail": "duplicate key value violates unique constraint \"projects_code_key\""
+    },
+    {
+      "n": 140,
+      "name": "Employee cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 141,
+      "name": "Employee cannot read unassigned new PM project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 142,
+      "name": "Team Leader cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 143,
+      "name": "Team Leader cannot read unassigned new PM project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 144,
+      "name": "Manager cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 145,
+      "name": "HR cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 146,
+      "name": "HR retains authorised project read access",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 147,
+      "name": "CHRO cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 148,
+      "name": "CHRO retains authorised project read access",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 149,
+      "name": "CEO cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 150,
+      "name": "CEO cannot read unassigned new PM project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 151,
+      "name": "CEO retains aggregate catalogue access",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 152,
+      "name": "System Administrator cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 153,
+      "name": "System Administrator cannot read unassigned new PM project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 154,
+      "name": "Former PM cannot create a project",
+      "pass": true,
+      "detail": "new row violates row-level security policy for table \"projects\""
+    },
+    {
+      "n": 155,
+      "name": "Former PM ownership alone does not grant access",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 156,
+      "name": "Exactly one successful new project exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 157,
+      "name": "Denied creation attempts left no data",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}
