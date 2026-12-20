@@ -432,6 +432,12 @@ details.form[open] > summary { margin-bottom: 16px; }
 /* lists */
 .list > * + * { border-top: 1px solid var(--border); }
 .li { display: flex; gap: 10px; align-items: center; padding: 10px 0; }
+/* Keep holiday details readable when the removal form shows a validation message. */
+.holiday-item { flex-wrap: wrap; }
+.holiday-summary { flex: 1 1 12rem; min-width: 0; }
+.holiday-remove-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; flex: 0 0 100%; min-width: 0; }
+.holiday-remove-form .fld { margin-bottom: 0; }
+.holiday-remove-form .inline-err { display: block; grid-column: 1 / -1; min-width: 0; margin-left: 0; }
 .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex: none; }
 .action-list { display: flex; flex-direction: column; gap: 8px; }
 .action { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r); border: 1px solid; text-decoration: none; font-weight: 550; font-size: 13.5px; }

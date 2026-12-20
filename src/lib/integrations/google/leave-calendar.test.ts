@@ -99,6 +99,32 @@ test('half-day leave sends the session hours that came from the employee schedul
   assert.deepEqual(body.end, { dateTime: '2026-12-24T12:45:00', timeZone: 'Asia/Colombo' })
 })
 
+for (const session of [
+  { name: 'AM', start: 540, end: 720, startTime: '09:00:00', endTime: '12:00:00' },
+  { name: 'PM', start: 780, end: 1020, startTime: '13:00:00', endTime: '17:00:00' },
+] as const) {
+  test(`M070 requeued ${session.name} patches the same Google event with the changed schedule`, async () => {
+    const calls: { url: string; method: string; body: Record<string, unknown> }[] = []
+    const f = (async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), method: String(init.method), body: JSON.parse(String(init.body)) })
+      return res(200, { id: 'existing-half-day' })
+    }) as unknown as typeof fetch
+    const box = new MemOutbox([job({
+      leaveSession: session.name, allDay: false, startMin: session.start, endMin: session.end,
+      googleEventId: 'existing-half-day',
+    })])
+    const result = await runLeaveCalendarJobs(deps({ u1: { token: 't1' } }, f), box)
+    assert.equal(result.updated, 1)
+    assert.equal(result.created, 0)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].method, 'PATCH')
+    assert.equal(calls[0].url, 'https://www.googleapis.com/calendar/v3/calendars/primary/events/existing-half-day?sendUpdates=none')
+    assert.deepEqual(calls[0].body.start, { dateTime: `2026-12-24T${session.startTime}`, timeZone: 'Asia/Colombo' })
+    assert.deepEqual(calls[0].body.end, { dateTime: `2026-12-24T${session.endTime}`, timeZone: 'Asia/Colombo' })
+    assert.deepEqual(box.done, [{ id: job().id, ok: true, eventId: 'existing-half-day' }])
+  })
+}
+
 test('a rate limit is retried later; nothing is marked failed and nothing is created twice', async () => {
   const f = (async () => res(429, {})) as unknown as typeof fetch
   const box = new MemOutbox([job()])

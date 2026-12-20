@@ -13,6 +13,9 @@ begin
 end $guard$;
 
 create schema if not exists test;
+-- Test helpers are called as every role. Since 0025 a new function is private by default, so the test
+-- schema (throwaway, local only) opts back in to PostgreSQL's usual PUBLIC execute grant.
+alter default privileges in schema test grant execute on functions to public;
 create table if not exists test.results (n serial, name text, pass boolean, detail text);
 grant usage on schema test to authenticated;
 grant insert, select on test.results to authenticated;
