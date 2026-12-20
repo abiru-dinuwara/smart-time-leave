@@ -64,3 +64,10 @@ test('fixed effort budget is reconciled with allocation minutes, prior effort an
  assert.deepEqual(allocationBudget(100,10,6000),{unallocated:-600})
  assert.deepEqual(allocationBudget(0,0,60),{unallocated:null})
 })
+
+import { planReconciliation } from './project-effort'
+test('automatic budget warning keeps historical plans and actual separate, and reports only unscheduled balance',()=>{
+ assert.deepEqual(planReconciliation(100,0,0,{planned:1920,future:1920}),{unscheduled:4080,over:0})
+ assert.deepEqual(planReconciliation(100,10,20,{planned:4800,future:3600}),{unscheduled:600,over:0})
+ assert.deepEqual(planReconciliation(100,0,110,{planned:0,future:0}),{unscheduled:0,over:600})
+})

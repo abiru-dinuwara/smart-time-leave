@@ -57,7 +57,7 @@ export async function createProject(formData: FormData) {
   }
   if (!data) back('/projects?new=1', 'error', 'The project could not be confirmed after saving. Refresh the Projects page before trying again.')
   revalidatePath('/', 'layout')
-  back(projectTabHref((data as { id: string }).id, 'team'), 'ok', `Project ${code} created. Now assign the team members who will log time on it.`)
+  back(projectTabHref((data as { id: string }).id, 'team'), 'ok', `Project ${code} created. Assign employees to automatically schedule the fixed project budget.`)
 }
 
 /** Edit the lifetime estimate and dates of an owned active project. */
@@ -81,7 +81,7 @@ export async function updateProject(formData: FormData) {
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the owner can edit an active project.')
   revalidatePath('/', 'layout')
-  back(ret, 'ok', 'Project details updated. Existing time entries are unchanged.')
+  back(ret, 'ok', 'Project details updated and future planned hours rebalanced. Existing time entries are unchanged.')
 }
 
 export async function setProjectStatus(formData: FormData) {
@@ -96,7 +96,7 @@ export async function setProjectStatus(formData: FormData) {
   if (error) back(ret, 'error', error.message)
   if (!data?.length) back(ret, 'error', 'Only the project manager who owns this project can change it.')
   revalidatePath('/', 'layout')
-  back(ret, 'ok', status === 'archived' ? 'Project archived. It no longer appears in timesheets; past hours are kept and future allocations ended.' : 'Project reactivated. Add new planned work as needed.')
+  back(ret, 'ok', status === 'archived' ? 'Project archived. It no longer appears in timesheets; past hours are kept and future allocations ended.' : 'Project reactivated. Future planned hours have been rebalanced.')
 }
 
 /**
@@ -119,7 +119,7 @@ export async function assignMember(formData: FormData) {
   const { error } = await supabase.rpc('assign_project_member', { p_project: project, p_employee: employee })
   if (error) back(ret, 'error', error.message)
   revalidatePath('/', 'layout')
-  back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was added to the project team and notified.`)
+  back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was added and notified. Future planned hours have been rebalanced.`)
 }
 
 export async function unassignMember(formData: FormData) {
@@ -131,7 +131,7 @@ export async function unassignMember(formData: FormData) {
   const { error } = await supabase.rpc('unassign_project_member', { p_project: project, p_employee: employee })
   if (error) back(ret, 'error', error.message)
   revalidatePath('/', 'layout')
-  back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged. Future planned work has ended.`)
+  back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged. Future planned hours have been rebalanced for the remaining team.`)
 }
 
 /* ------------------------------------------------------------------ */
@@ -238,41 +238,37 @@ export async function removeJiraMapping(formData: FormData) {
   back(ret, data ? 'ok' : 'error', data ? 'Jira mapping removed. Suggestions already accepted and timesheet entries are not affected.' : 'That mapping no longer exists.')
 }
 
-/** Plan how many hours a week someone works on this project for a period (update 0023). */
+/** Optional limit for the automatic fixed-budget scheduler; assignment itself needs no hours. */
 export async function addAllocation(formData: FormData) {
   const { supabase } = await requireRole('pm', 'hr', 'chro')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
   const from = text(formData, 'from')
   const to = text(formData, 'to')
-  const hours = Number(text(formData, 'hours'))
-  const allocationId = text(formData, 'id')
-  const note = text(formData, 'note').slice(0, 200)
-  const ret = projectTabHref(project, "plan")
-  if (!UUID_RE.test(project)) back('/projects', 'error', 'Invalid request.')
-  if (!UUID_RE.test(employee)) back(ret, 'error', 'Choose a team member.')
-  if (!isIsoDate(from) || !isIsoDate(to)) back(ret, 'error', 'Choose the first and last day of the plan.')
-  if (to < from) back(ret, 'error', 'The last day must not be before the first day.')
-  if (!Number.isFinite(hours) || hours < 0.5 || hours > 80 || hours * 2 % 1 !== 0) back(ret, 'error', 'Planned hours per week must be between 0.5 and 80, in half-hour steps.')
-  if (allocationId && !UUID_RE.test(allocationId)) back(ret, 'error', 'Invalid allocation.')
-  const { error } = await supabase.rpc('set_project_allocation', {
-    p_project: project, p_employee: employee, p_from: from, p_to: to, p_hours: hours, p_note: note, p_id: allocationId || null,
+  const reset = text(formData, 'reset') === '1'
+  const weeklyHours = hours(text(formData, 'hours'))
+  const ret = projectTabHref(project, 'plan')
+  if (!UUID_RE.test(project) || !UUID_RE.test(employee)) back('/projects', 'error', 'Invalid request.')
+  if ((from && !isIsoDate(from)) || (to && !isIsoDate(to)) || (from && to && to < from)) back(ret, 'error', 'Check the optional planning dates.')
+  if (!reset && (!Number.isFinite(weeklyHours) || weeklyHours < 0 || weeklyHours > 80 || weeklyHours * 2 % 1 !== 0)) back(ret, 'error', 'Weekly hours must be 0–80 in half-hour steps. Use 0 to pause planning for this person.')
+  const { error } = await supabase.rpc('set_project_plan_preference', {
+    p_project: project, p_employee: employee, p_hours: reset ? null : weeklyHours,
+    p_from: reset ? null : from || null, p_to: reset ? null : to || null, p_note: text(formData, 'note').slice(0,200)
   })
   if (error) back(ret, 'error', allocationMessage(error.message))
   revalidatePath('/', 'layout')
-  back(ret, 'ok', `${allocationId ? "Updated" : "Planned"} ${hours} h a week. The total allocated hours now include this plan; open View week for its dates.`)
+  back(ret, 'ok', reset ? 'Working schedule restored. Future hours rebalanced.' : 'Weekly planning limit saved. The fixed project budget has been rebalanced across the team.')
 }
 
-export async function removeAllocation(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'chro')
-  const project = text(formData, 'project')
-  const id = text(formData, 'id')
-  const ret = projectTabHref(project, "plan")
-  if (!UUID_RE.test(project) || !UUID_RE.test(id)) back('/projects', 'error', 'Invalid request.')
-  const { data, error } = await supabase.rpc('remove_project_allocation', { p_id: id })
-  if (error) back(ret, 'error', allocationMessage(error.message))
-  revalidatePath('/', 'layout')
-  back(ret, data ? 'ok' : 'error', data ? 'Future planned work ended. Past plans, assignments and time entries are unchanged.' : 'That plan is already ended or no longer exists.')
+export async function rebuildProjectPlan(formData: FormData) {
+  const {supabase} = await requireRole('pm','hr','chro')
+  const project = text(formData,'project')
+  if (!UUID_RE.test(project)) back('/projects','error','Invalid project.')
+  const ret=projectTabHref(project,'plan')
+  const {error}=await supabase.rpc('rebalance_project_plan',{p_project:project})
+  if (error) back(ret,'error',allocationMessage(error.message))
+  revalidatePath('/','layout')
+  back(ret,'ok','Future planned hours refreshed from the team’s working schedules. Fixed budget and recorded timesheets are unchanged.')
 }
 
 function allocationMessage(message: string): string {
@@ -280,7 +276,7 @@ function allocationMessage(message: string): string {
   if (/ALLOCATION_NOT_MEMBER/.test(message)) return 'Add the person to the project team first, then plan their hours.'
   if (/ALLOCATION_NOT_EMPLOYEE/.test(message)) return 'That person does not keep a timesheet, so no hours can be planned for them.'
   if (/could not find the function|does not exist|PGRST202/i.test(message)) {
-    return 'Planning work needs database update 0023. Ask whoever manages the database to apply it.'
+    return 'Automatic planning needs database update 0031. Ask whoever manages the database to apply it.'
   }
   if (/only plan work on projects you manage/i.test(message)) return 'You can only plan work on projects you manage.'
   if (/two years|between 0.5 and 80|last day|Reactivate|Plan dates|no longer exists/i.test(message)) return message

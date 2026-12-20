@@ -93,16 +93,16 @@ test('PM project overview provides accurate summary, employee weekly plan and st
  for(const label of ['Payroll portal','Assigned employees','Planned this week','25h','70h budget left','Alice QA','Weekly effort by person','Draft / changes','tab=team','tab=plan','tab=milestones','tab=jira','tab=history','tab=settings']) assert.ok(html.includes(label),label)
  assert.doesNotMatch(html,/id="as-q"|id="al-emp"|id="jm-site"/)
 })
-test('PM team tab keeps assignment search and planned/recorded hours, without unrelated forms',async()=>{
+test('PM team tab keeps assignment search and omits duplicate time columns',async()=>{
  const {ctx}=detailContext()
  const html=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'team',q:'Charlie'}}))
- for(const label of ['Alice QA','Charlie QA','Find employees','Planned this week','Logged this week','Assign employees','25h','Unassign','name="tab" value="team"','tab=team&amp;q=Charlie']) assert.ok(html.includes(label),label)
- assert.doesNotMatch(html,/id="al-emp"|id="jm-site"/)
+ for(const label of ['Alice QA','Charlie QA','Find employees','Assign employees','Unassign','name="tab" value="team"','tab=team&amp;q=Charlie']) assert.ok(html.includes(label),label)
+ assert.doesNotMatch(html,/id="al-emp"|id="jm-site"|Planned this week|Logged this week/)
 })
 test('PM planning tab shows assigned people and owner, existing plans, hours and save/end options',async()=>{
  const {ctx}=detailContext()
  const html=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'plan'}}))
- for(const label of ['Alice QA','QA PM (Project manager)','Plan employee hours','Hours a week','Payroll implementation','25','Save planned hours','Edit plan','End plan','Current plan']) assert.ok(html.includes(label),label)
+ for(const label of ['Alice QA','QA PM (Project manager)','Plan employee hours','Hours a week','Payroll implementation','25','Save weekly limit','Refresh plan','Current plan','value="40"']) assert.ok(html.includes(label),label)
  assert.doesNotMatch(html,/id="as-q"|id="jm-site"/)
 })
 test('PM milestones, Jira, assignment history and settings render their own controls',async()=>{
@@ -117,7 +117,7 @@ test('PM milestones, Jira, assignment history and settings render their own cont
 test('archived projects cannot add new plan or assignments but history and reactivation are present',async()=>{
  const {ctx}=detailContext('pm','archived')
  const planHtml=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'plan'}}))
- assert.doesNotMatch(planHtml,/id="al-emp"|Save planned hours/)
+ assert.doesNotMatch(planHtml,/id="al-emp"|Save weekly limit|Refresh plan/)
  assert.match(planHtml,/Payroll implementation/)
  const teamHtml=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'team'}}))
  assert.match(teamHtml,/Reactivate the project to assign people/)
@@ -131,7 +131,7 @@ test('CEO cannot open personal project plans; HR can manage team and plans but c
  await assert.rejects(ProjectDetail({ctx:ceo.ctx,id,sp:{tab:'plan'}}))
  const hr=detailContext('hr')
  const hrHtml=renderToStaticMarkup(await ProjectDetail({ctx:hr.ctx,id,sp:{tab:'plan'}}))
- assert.match(hrHtml,/Save planned hours/)
+ assert.match(hrHtml,/Save weekly limit/)
  assert.doesNotMatch(hrHtml,/tab=settings/)
 })
 test('project card roster shows named zero-time workers and missing data stays unavailable',()=>{
@@ -268,12 +268,42 @@ if (process.env.STLA_UI_PREVIEW_DIR) test('generate visual fixtures for local br
 test('allocation total and fixed budget reconcile across overview, plan and capacity',async()=>{
  const {ctx,calls}=detailContext()
  const overview=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{week:'2027-01-04'}}))
- for(const label of ['Total allocated hours','80h','10h','Remaining actual budget','100h','2027-01-11']) assert.ok(overview.includes(label),label)
+ for(const label of ['Fixed effort budget','Remaining actual budget','100h','25h','2027-01-11']) assert.ok(overview.includes(label),label)
  assert.deepEqual(calls.find(c=>c.name==='project_effort_detail')?.args,{p_from:'2027-01-04',p_to:'2027-01-10',p_project:id})
  const planHtml=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'plan'}}))
- for(const label of ['Fixed effort budget','80h','Avg scheduled / working day','8h','Remaining actual budget','70h','View week']) assert.ok(planHtml.includes(label),label)
+ for(const label of ['Fixed effort budget','Remaining actual budget','70h','View week','Hours / week']) assert.ok(planHtml.includes(label),label)
+ assert.doesNotMatch(overview,/Total allocated hours|Allocated \(all dates\)|Budget not yet allocated/)
+ assert.doesNotMatch(planHtml,/Total allocated|Budget not yet allocated/)
  const hr=listContext('hr')
  const html=renderToStaticMarkup(await CapacityView({ctx:hr.ctx,sp:{project:id,anchor:'2027-01-04'}}))
  for(const label of ['Selected project in this period','45h','80h','Budget not yet allocated','10h','anchor=2027-01-04','Period starting']) assert.ok(html.includes(label),label)
  assert.ok(hr.calls.some(c=>c.name==='capacity_plan' && (c.args as {p_from:string,p_scope:string}).p_from==='2027-01-04' && (c.args as {p_scope:string}).p_scope==='project'))
+})
+
+test('overview selects the first future planned week if the current week has no plan',async()=>{
+ const {ctx,calls}=detailContext()
+ const original=ctx.supabase.rpc.bind(ctx.supabase)
+ const future={project_id:id,allocation_id:'plan1',employee_id:personId,planned_minutes:2400,future_minutes:2400,scheduled_minutes:2400,available_minutes:null,working_days:5,from_date:'2027-01-04',to_date:'2027-01-08'}
+ Object.assign(ctx.supabase,{rpc(name:string,args:unknown){if(name==='project_allocation_totals')return {range:()=>Promise.resolve({data:[future],error:null})};return (original as Function)(name,args)}})
+ const html=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{}}))
+ assert.match(html,/Showing the next planned week/)
+ assert.match(html,/value="2027-01-04"/)
+ assert.deepEqual(calls.find(c=>c.name==='project_effort_detail')?.args,{p_from:'2027-01-04',p_to:'2027-01-10',p_project:id})
+})
+
+test('generated weekly rows render exact final-week hours and deadline shortfall without allocation cards',async()=>{
+ const {ctx}=detailContext()
+ const originalFrom=ctx.supabase.from.bind(ctx.supabase)
+ const originalRpc=ctx.supabase.rpc.bind(ctx.supabase)
+ const alloc={id:'plan1',employee_id:personId,from_date:'2027-01-04',to_date:'2027-01-08',hours_per_week:20,note:'Generated',ended_on:null,daily_minutes:{'2027-01-04':240,'2027-01-05':240,'2027-01-06':240,'2027-01-07':240,'2027-01-08':240}}
+ const total={project_id:id,allocation_id:'plan1',employee_id:personId,planned_minutes:1200,future_minutes:1200,scheduled_minutes:2400,available_minutes:null,working_days:5,from_date:alloc.from_date,to_date:alloc.to_date}
+ Object.assign(ctx.supabase,{
+  from(name:string){if(name==='project_allocations')return {select(){return this},eq(){return this},order(){return this},range(){return Promise.resolve({data:[alloc],error:null})}};return (originalFrom as Function)(name)},
+  rpc(name:string,args:unknown){if(name==='project_allocation_totals')return {range:()=>Promise.resolve({data:[total],error:null})};return (originalRpc as Function)(name,args)}
+ })
+ const html=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{tab:'plan'}}))
+ assert.match(html,/<b>20h<\/b>/)
+ assert.match(html,/50h could not fit/)
+ assert.match(html,/plan will not extend automatically/)
+ assert.doesNotMatch(html,/Total allocated|Budget not yet allocated/)
 })

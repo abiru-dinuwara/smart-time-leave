@@ -1,0 +1,18 @@
+[1220/230910.432086:ERROR:../net/base/address_tracker_linux.cc:224] Could not create NETLINK socket: Operation not permitted (1)
+{
+  protocolVersion: '1.3',
+  product: 'HeadlessChrome/158.0.8127.0',
+  revision: '@df5c5abe6527926adf7ebf8540a8e6a0f9df7945',
+  userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.0 Safari/537.36',
+  jsVersion: '15.8.62'
+}
+[1220/230910.626854:ERROR:../gpu/ipc/client/command_buffer_proxy_impl.cc:277] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+1440 overview.html {"url":"file:///tmp/stla0031-ui/overview.html","ready":"complete","viewport":1440,"scroll":1425,"main":1173} PASS
+1440 plan.html {"url":"file:///tmp/stla0031-ui/plan.html","ready":"complete","viewport":1440,"scroll":1425,"main":1188} PASS
+1440 team.html {"url":"file:///tmp/stla0031-ui/team.html","ready":"complete","viewport":1440,"scroll":1440,"main":1188} PASS
+390 overview.html {"url":"file:///tmp/stla0031-ui/overview.html","ready":"complete","viewport":390,"scroll":375,"main":375} PASS
+390 plan.html {"url":"file:///tmp/stla0031-ui/plan.html","ready":"complete","viewport":390,"scroll":375,"main":375} PASS
+390 team.html {"url":"file:///tmp/stla0031-ui/team.html","ready":"complete","viewport":390,"scroll":375,"main":375} PASS
+320 overview.html {"url":"file:///tmp/stla0031-ui/overview.html","ready":"complete","viewport":320,"scroll":305,"main":305} PASS
+320 plan.html {"url":"file:///tmp/stla0031-ui/plan.html","ready":"complete","viewport":320,"scroll":305,"main":305} PASS
+320 team.html {"url":"file:///tmp/stla0031-ui/team.html","ready":"complete","viewport":320,"scroll":305,"main":305} PASS
