@@ -1,0 +1,117 @@
+{
+  "summary": {
+    "suite": "108_update_0026_tests.sql",
+    "passed": 18,
+    "failed": 0
+  },
+  "rows": [
+    {
+      "n": 297,
+      "name": "90-minute suggestion preserves source times and matched project",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 298,
+      "name": "Accept creates an ordinary 90-minute draft before explicit submission",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 299,
+      "name": "Accepting twice never creates a second entry",
+      "pass": true,
+      "detail": "SUGGESTION_ACCEPTED: This suggestion was already accepted. Nothing was added again."
+    },
+    {
+      "n": 300,
+      "name": "Manager cannot see raw suggestions or private account rows",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 301,
+      "name": "Source change records warning and preserves the accepted 09:00–10:30 entry",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 302,
+      "name": "Dismissed item does not return after source re-import",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 303,
+      "name": "Overlapping suggestion cannot become worked time",
+      "pass": true,
+      "detail": "SUGGESTION_OVERLAP_ENTRY: This overlaps a timesheet entry you already have (09:00–10:30). Change the times or edit the existing entry first."
+    },
+    {
+      "n": 304,
+      "name": "Edit saves employee description and actual interval as an ordinary draft",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 305,
+      "name": "Explicit submission follows the normal route and produces one pending day",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 306,
+      "name": "Cancelled accepted source is recorded without deleting worked time",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 307,
+      "name": "Submitted editing window cannot silently submit a newly accepted suggestion",
+      "pass": true,
+      "detail": "SUGGESTION_DRAFT_REQUIRED: Suggestions can only be added to a draft or a day returned for changes. This day has already been submitted or reviewed."
+    },
+    {
+      "n": 308,
+      "name": "Blocked acceptance leaves the original submitted day and its two entries intact",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 309,
+      "name": "Disconnect removes unaccepted suggestions and credentials but retains accepted entries",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 310,
+      "name": "E2 connection survives E1 disconnect",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 311,
+      "name": "An import finishing after disconnect cannot restore Google suggestions",
+      "pass": true,
+      "detail": "SUGGESTION_CONNECTION_CHANGED: This source was disconnected or needs reconnection. Refresh Connected accounts before importing again."
+    },
+    {
+      "n": 312,
+      "name": "An import finishing after disconnect cannot restore Jira suggestions",
+      "pass": true,
+      "detail": "SUGGESTION_CONNECTION_CHANGED: This source was disconnected or needs reconnection. Refresh Connected accounts before importing again."
+    },
+    {
+      "n": 313,
+      "name": "No pending Google rows reappear after a late import",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "n": 314,
+      "name": "0025 anonymous restrictions and server-only imports remain enforced",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

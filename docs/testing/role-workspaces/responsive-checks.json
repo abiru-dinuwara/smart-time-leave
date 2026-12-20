@@ -1,0 +1,242 @@
+[
+  {
+    "name": "admin.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/admin.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "ceo.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/ceo.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "chro.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/chro.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "employee.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/employee.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "hr.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/hr.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "leader.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/leader.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "manager.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/manager.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "pm.html",
+    "width": 1440,
+    "url": "file:///tmp/stla-role-ui-preview/pm.html",
+    "ready": "complete",
+    "viewport": 1440,
+    "scroll": 1440,
+    "main": 1188,
+    "pass": true
+  },
+  {
+    "name": "admin.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/admin.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "ceo.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/ceo.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "chro.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/chro.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "employee.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/employee.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "hr.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/hr.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "leader.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/leader.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "manager.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/manager.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "pm.html",
+    "width": 390,
+    "url": "file:///tmp/stla-role-ui-preview/pm.html",
+    "ready": "complete",
+    "viewport": 390,
+    "scroll": 390,
+    "main": 390,
+    "pass": true
+  },
+  {
+    "name": "admin.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/admin.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "ceo.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/ceo.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "chro.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/chro.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "employee.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/employee.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "hr.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/hr.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "leader.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/leader.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "manager.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/manager.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  },
+  {
+    "name": "pm.html",
+    "width": 320,
+    "url": "file:///tmp/stla-role-ui-preview/pm.html",
+    "ready": "complete",
+    "viewport": 320,
+    "scroll": 320,
+    "main": 320,
+    "pass": true
+  }
+]

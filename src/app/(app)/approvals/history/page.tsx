@@ -1,3 +1,4 @@
+import { ApprovalNav } from '../ApprovalNav'
 import Link from 'next/link'
 import { requireApprovalHistory } from '@/lib/auth'
 import {
@@ -46,13 +47,13 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
         sub={
           orgWide
             ? `Every leave and timesheet decision across the organisation (read-only). Decisions are permanent and cannot be edited.${profile.role === 'hr' ? ' HR does not approve requests.' : ''}`
-            : 'Leave and timesheet requests from the people assigned to you, and decisions you have made. Your own requests are under My Timesheet and My Leave.'
+            : profile.role === 'ceo' ? 'Requests from your assigned CHRO and decisions you have made. This is not the organisation-wide approval history.' : 'Requests from people assigned to you, and decisions you have made. Your own requests are under My Timesheet and My Leave.'
         }
       >
-        {isApprover && <Link className="btn" href="/approvals"><Icon name="check" size={16} /> Pending approvals</Link>}
         {/* same filters as the table (sort and page are ignored by the export) */}
         <a className="btn" href={`/exports/approval-history${filtersToQuery({ ...f, page: 1 })}`}><Icon name="download" size={16} /> Download CSV</a>
       </PageHead>
+      {isApprover && <ApprovalNav current="history"/>}
 
       <form className="card filters" method="get" role="search" aria-label="Filter approval history">
         <div className="filter-grid">

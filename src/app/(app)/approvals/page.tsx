@@ -1,3 +1,4 @@
+import { ApprovalNav } from './ApprovalNav'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { requireApprover } from '@/lib/auth'
@@ -229,10 +230,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
 
   return (
     <>
-      <PageHead title="Approvals" sub={sub(profile.role)}>
-        <Link className="btn" href="/approvals/week"><Icon name="calendar" size={16} /> Team week</Link>
-        <Link className="btn" href="/approvals/history"><Icon name="history" size={16} /> Approval history</Link>
-      </PageHead>
+      <PageHead title="Approvals" sub={sub(profile.role)}/>
+      <ApprovalNav current="requests"/>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
       {assigned.length === 0 ? (
         <Notice kind="warn" title="Nobody is assigned to you as their approver">
@@ -245,7 +244,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
       )}
       {error && <Notice kind="bad">Approvals could not be loaded: {error}</Notice>}
       {revError && <Notice kind="bad">The current version of these requests could not be loaded ({revError}). Decisions are disabled until the page loads correctly — refresh to try again.</Notice>}
-      {clashError && <Notice kind="warn">Team-clash information could not be loaded ({clashError}). Check team availability before deciding.</Notice>}
+      {clashError && <Notice kind="warn">Team-clash information could not be loaded ({clashError}). Review the schedule and other requests before deciding.</Notice>}
       {entriesError && <Notice kind="bad">The time entries could not be loaded ({entriesError}). Timesheets cannot be decided until they load — refresh to try again.</Notice>}
 
       <Tabs

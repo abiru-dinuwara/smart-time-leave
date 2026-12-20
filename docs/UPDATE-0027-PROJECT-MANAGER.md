@@ -1,5 +1,7 @@
 # Update 0027 — Project Manager business logic and QA
 
+> Update 0028 supersedes the PM Capacity page and its export links. PM retains project team plans and effort reports; capacity belongs to Manager/HR/CHRO. See UPDATE-0028-ROLE-WORKSPACES.md.
+
 **Baseline:** Smart_Time_Leave_Google_Personal_Event_Fixed.zip (20 December 2026). The earlier calendar, Jira, privacy, reminder and leave changes are retained. This update changes the Project Manager workflow and the shared planning/reporting components it depends on.
 
 ## Deploy

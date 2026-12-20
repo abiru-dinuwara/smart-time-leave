@@ -18,7 +18,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   const view = one(sp.view) === 'archived' ? 'archived' : one(sp.view) === 'all' ? 'all' : 'active'
 
   // Project managers see the projects they manage; HR, the CHRO and the CEO see all.
-  let pq = supabase.from('projects').select('id, code, name, description, pm_id, deadline, planned_hours, prior_hours, status').order('code')
+  let pq = role === 'ceo' ? supabase.rpc('executive_project_catalog').order('code') : supabase.from('projects').select('id, code, name, description, pm_id, deadline, planned_hours, prior_hours, status').order('code')
   if (role === 'pm') pq = pq.eq('pm_id', profile.id)
   if (view !== 'all') pq = pq.eq('status', view)
 
@@ -33,7 +33,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   // Batched: team sizes and PM names for all listed projects at once.
   const [memRes, pmNameRes] = await Promise.all([
     supabase.rpc('project_team_counts'),
-    role !== 'pm' && pmIds.length ? supabase.from('profiles').select('id, full_name').in('id', pmIds) : Promise.resolve({ data: [] }),
+    role !== 'pm' && role !== 'ceo' && pmIds.length ? supabase.from('profiles').select('id, full_name').in('id', pmIds) : Promise.resolve({ data: [] }),
   ])
   const teamSize = new Map(((memRes.data ?? []) as {project_id:string;eligible_assigned:number}[]).map(r=>[r.project_id,r.eligible_assigned]))
   const pmName = new Map(((pmNameRes.data ?? []) as Pick<Profile, 'id' | 'full_name'>[]).map((p) => [p.id, p.full_name]))
@@ -48,7 +48,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
 
   return (
     <>
-      <PageHead title="Projects" sub={sub}>{canCreate && <Link href="/projects?new=1" className="btn primary"><Icon name="plus" size={16}/> New project</Link>}</PageHead>
+      <PageHead title={role === "ceo" ? "Project summaries" : "Projects"} sub={sub}>{canCreate && <Link href="/projects?new=1" className="btn primary"><Icon name="plus" size={16}/> New project</Link>}</PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
       {(projRes.error || hoursRes.error || memRes.error) && <Notice kind="bad">{projRes.error ? 'Projects could not be loaded.' : 'Project hours or team counts could not be loaded. Apply database update 0027 if needed.'} Refresh to try again.</Notice>}
 
@@ -107,7 +107,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
               <thead>
                 <tr>
                   <th scope="col">Project</th>
-                  <th scope="col">Project manager</th>
+                  {role !== "ceo" && <th scope="col">Project manager</th>}
                   <th scope="col" className="num">Assigned</th>
                   <th scope="col" style={{ minWidth: 200 }}>Effort used</th>
                   <th scope="col">Deadline</th>
@@ -125,10 +125,10 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
                   return (
                     <tr key={p.id}>
                       <td>
-                        <Link href={`/projects/${p.id}`} className="plink project-link"><b>{p.name}</b> <Tag>{p.code}</Tag></Link>
-                        {p.description && <div className="muted xs clamp">{p.description}</div>}
+                        {role === "ceo" ? <span><b>{p.name}</b> <Tag>{p.code}</Tag></span> : <Link href={`/projects/${p.id}`} className="plink project-link"><b>{p.name}</b> <Tag>{p.code}</Tag></Link>}
+                        {role !== "ceo" && p.description && <div className="muted xs clamp">{p.description}</div>}
                       </td>
-                      <td className="sm">{p.pm_id ? pmName.get(p.pm_id) ?? '—' : <span className="muted">Not set</span>}</td>
+                      {role !== "ceo" && <td className="sm">{p.pm_id ? pmName.get(p.pm_id) ?? '—' : <span className="muted">Not set</span>}</td>}
                       <td className="num">{memRes.error ? '—' : teamSize.get(p.id) ?? 0}</td>
                       <td className="effort-cell">
                         <div className="sm">
@@ -143,7 +143,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
                       </td>
                       <td><Badge label={p.status === 'active' ? 'Active' : 'Archived'} tone={p.status === 'active' ? 'green' : 'gray'} /></td>
                       <td className="right nowrap">
-                        <Link className="btn s" href={`/projects/${p.id}${role === 'ceo' ? '' : '?tab=team'}`}>{role === 'ceo' ? 'View' : 'Team'}</Link>
+                        <Link className="btn s" href={role === "ceo" ? `/reports?report=executive_project_effort&project=${p.id}` : `/projects/${p.id}?tab=team`}>{role === "ceo" ? "Effort report" : "Team"}</Link>
                       </td>
                     </tr>
                   )

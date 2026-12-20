@@ -33,3 +33,18 @@ export function budgetSummary(budget: number, prior: number, approved: number, p
   const used = prior + approved
   return { used, pending, remaining: budget > 0 ? budget - used : null, ratio: budget > 0 ? used / budget : null }
 }
+
+export function signedEffort(minutes: number, format: (n: number) => string) {
+  return minutes === 0 ? format(0) : (minutes > 0 ? '+' : '−') + format(Math.abs(minutes))
+}
+
+export async function fetchExecutiveEffort(supabase: AppContext['supabase'], args: Record<string, unknown>) {
+  const rows: Record<string, unknown>[] = []
+  for (let start=0; ;start+=500) {
+    const {data,error} = await supabase.rpc('executive_project_effort',args).range(start,start+499)
+    if (error) return { data: [], error }
+    const page = (data ?? []) as Record<string, unknown>[]
+    rows.push(...page)
+    if (page.length < 500) return { data: rows, error: null }
+  }
+}

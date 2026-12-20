@@ -1,13 +1,14 @@
 // Capacity forecast: scheduled time minus approved leave, per person per ISO week,
 // from public.capacity_forecast() (update 0015). The database decides who is visible:
-//   team    — an approver's validly assigned people (Manager, CHRO, CEO)
-//   org     — everyone with a personal workflow (HR, CHRO, CEO)
-//   project — a project's active team and its PM (that PM; HR, CHRO, CEO)
+//   team    — an approver's validly assigned people (Manager, CHRO)
+//   org     — everyone with a personal workflow (HR, CHRO)
+//   project — a project's active team and its PM (HR, CHRO)
 // Pending leave is shown separately: it may still be rejected, so it is a risk, not a loss.
 
 import type { AppContext } from '@/lib/auth'
 import { addDays, mondayOf } from '@/lib/dates'
 import type { AppRole } from '@/lib/types'
+import { CAPACITY_SCOPES } from '@/lib/permissions'
 
 export type CapacityScope = 'team' | 'org' | 'project'
 
@@ -41,14 +42,7 @@ export interface WeekSummary {
 export const SCOPE_LABEL: Record<CapacityScope, string> = { team: 'My team', org: 'Organisation', project: 'Project team' }
 
 export function scopesFor(role: AppRole): CapacityScope[] {
-  switch (role) {
-    case 'manager': return ['team']
-    case 'chro':
-    case 'ceo': return ['team', 'org', 'project']
-    case 'hr': return ['org', 'project']
-    case 'pm': return ['project']
-    default: return []
-  }
+  return [...CAPACITY_SCOPES[role]]
 }
 
 export const WEEK_CHOICES = [2, 4, 6, 8, 12] as const

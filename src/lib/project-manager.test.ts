@@ -9,8 +9,8 @@ import { navFor } from './nav'
 
 test('PM navigation includes business/project work but never employee approvals or HR administration', () => {
   const links=navFor('pm',true).flatMap(g=>g.items.map(i=>i.href))
-  for(const p of ['/','/timesheet','/leave','/reports','/projects','/capacity','/notifications','/profile']) assert.ok(links.includes(p))
-  for(const p of ['/approvals','/approvals/week','/team','/people','/settings','/insights','/audit']) assert.ok(!links.includes(p))
+  for(const p of ['/','/timesheet','/leave','/reports','/projects','/notifications','/profile']) assert.ok(links.includes(p))
+  for(const p of ['/capacity','/approvals','/approvals/week','/team','/people','/settings','/insights','/audit']) assert.ok(!links.includes(p))
   assert.ok(!navFor('pm',false).flatMap(g=>g.items).some(i=>i.href==='/timesheet'))
 })
 test('budget, prior, confirmed and pending not mixed',()=>{
@@ -45,7 +45,7 @@ test('report sums are separated by status and use employee plans, not lifetime b
   assert.deepEqual(effortTotals([row,{...row,employee_id:'u2',planned_minutes:600,approved_minutes:0,pending_minutes:0,draft_minutes:0}]),{planned:1800,approved:600,pending:90,draft:30})
   const def=reportById('project_effort')!
   const output=reportRows(def,[{...row}])[0]
-  assert.deepEqual(output.slice(-4),[20,10,1.5,.5])
+  assert.deepEqual(output.slice(-5),[20,10,1.5,.5,-10])
   assert.ok(!def.columns.some(c=>c.key==='planned_hours'))
   assert.deepEqual(reportsFor('pm').map(d=>d.id),['project_effort'])
   assert.ok(!reportsFor('employee').length)

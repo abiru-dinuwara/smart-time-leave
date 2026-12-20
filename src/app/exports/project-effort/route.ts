@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * Default range: this month so far.
  */
 export async function GET(req: NextRequest) {
-  const g = await exportGuard(['pm', 'hr', 'chro', 'ceo'])
+  const g = await exportGuard(['pm', 'hr', 'chro'])
   if ('res' in g) return g.res
   const { supabase, today } = g.ctx
   const r = rangeParam(req.nextUrl.searchParams, monthToDate(today), 400)

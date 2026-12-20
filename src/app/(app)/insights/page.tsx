@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireContext } from '@/lib/auth'
+import { UTILISATION_ROLES } from '@/lib/permissions'
 import { Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, Tabs, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { fmtDate, n1 } from '@/lib/dates'
@@ -24,7 +25,7 @@ const bucketLabel = (iso: string, unit: 'week' | 'month') =>
  */
 export default async function InsightsPage({ searchParams }: { searchParams: SP }) {
   const { supabase, profile, today } = await requireContext()
-  if (!['hr', 'chro', 'ceo'].includes(profile.role)) redirect('/')
+  if (!UTILISATION_ROLES.includes(profile.role)) redirect('/')
   const sp = await searchParams
   const period = (['month', 'last_month', 'quarter', 'ytd'] as Period[]).includes(one(sp.period) as Period)
     ? (one(sp.period) as Period) : 'month'
@@ -37,7 +38,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: SP 
         title="Workforce utilisation"
         sub={`How much of the available working time was actually worked, ${fmtDate(from, { day: 'numeric', month: 'short' })} – ${fmtDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}.`}
       >
-        <Link className="btn" href="/capacity"><Icon name="trend" size={15} /> Capacity plan</Link>
+        {profile.role !== "ceo" && <Link className="btn" href="/capacity"><Icon name="trend" size={15} /> Capacity plan</Link>}
         <Link className="btn" href="/reports"><Icon name="download" size={15} /> Reports</Link>
       </PageHead>
 
@@ -49,12 +50,12 @@ export default async function InsightsPage({ searchParams }: { searchParams: SP 
       />
 
       {error && <Notice kind="bad">{error}</Notice>}
-      {!error && o && <Body o={o} unit={unit} />}
+      {!error && o && <Body o={o} unit={unit} executive={profile.role === "ceo"} />}
     </>
   )
 }
 
-function Body({ o, unit }: { o: NonNullable<Awaited<ReturnType<typeof fetchOverview>>['data']>; unit: 'week' | 'month' }) {
+function Body({ o, unit, executive }: { o: NonNullable<Awaited<ReturnType<typeof fetchOverview>>['data']>; unit: 'week' | 'month'; executive: boolean }) {
   const k = kpisOf(o)
   const depts = departmentRows(o)
   const trend = trendRows(o)
@@ -73,10 +74,10 @@ function Body({ o, unit }: { o: NonNullable<Awaited<ReturnType<typeof fetchOverv
           sub={`${H(o.scheduled_minutes)} scheduled − ${H(o.leave_minutes)} approved leave`} icon="calendar" />
         <Stat label="Active employees" value={o.active_employees}
           sub={`${o.timesheets_waiting} timesheet${o.timesheets_waiting === 1 ? '' : 's'} waiting for approval`}
-          tone={o.timesheets_waiting ? 'warn' : undefined} icon="users" href="/approvals?tab=timesheets" />
+          tone={o.timesheets_waiting ? 'warn' : undefined} icon="users" href={executive ? undefined : "/approvals/history?status=pending"} />
         <Stat label="Overallocated people" value={o.overallocated_people}
           sub={o.overallocated_people ? `${H(o.overallocated_minutes)} more planned than available` : 'nobody is over capacity'}
-          tone={o.overallocated_people ? 'bad' : undefined} icon="alert" href="/capacity" />
+          tone={o.overallocated_people ? 'bad' : undefined} icon="alert" href={executive ? undefined : "/capacity"} />
       </div>
 
       <div className="grid g2">

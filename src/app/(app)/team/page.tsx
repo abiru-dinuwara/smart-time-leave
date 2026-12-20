@@ -1,16 +1,18 @@
 import { redirect } from 'next/navigation'
 import { requireContext } from '@/lib/auth'
+import { TEAM_OVERVIEW_ROLES } from '@/lib/permissions'
 import { TableScroll, Avatar, Badge, Empty, Notice, PageHead, Stat } from '@/components/ui'
 import { fmtMinutes, fmtRange, n1 } from '@/lib/dates'
+import { availabilityState } from '@/lib/team-availability'
 import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, rolesApprovedBy, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
 
 export const metadata = { title: 'Team' }
 
 export default async function TeamPage() {
   const { supabase, profile, today } = await requireContext()
-  // HR, the CHRO and the CEO see everyone; Managers see the people assigned to them.
-  const seesAll = profile.role === 'hr' || profile.role === 'chro' || profile.role === 'ceo'
-  if (!seesAll && profile.role !== 'manager') redirect('/')
+  // HR and the CHRO see everyone; Managers see the people assigned to them.
+  const seesAll = profile.role === 'hr' || profile.role === 'chro'
+  if (!TEAM_OVERVIEW_ROLES.includes(profile.role)) redirect('/')
   const isManager = !seesAll
 
   let q = supabase.from('profiles').select('id, full_name, position, role, department, manager_id, tracks_time').eq('active', true).order('full_name')
@@ -36,8 +38,8 @@ export default async function TeamPage() {
   const next = (id: string) => leaves.find((l) => l.user_id === id && l.start_date > today)
   const names = new Map(people.map((p) => [p.id, p.full_name]))
   const manager = (p: Pick<Profile, 'manager_id'>) => (p.manager_id ? names.get(p.manager_id) ?? '—' : '—')
-  const awayCount = people.filter((p) => avail.get(p.id)?.full_leave).length
-  const partialCount = people.filter((p) => { const a = avail.get(p.id); return a && !a.full_leave && (a.am_leave || a.pm_leave) }).length
+  const awayCount = people.filter((p) => availabilityState(avail.get(p.id)) === 'away').length
+  const partialCount = people.filter((p) => { return availabilityState(avail.get(p.id)) === 'partial' }).length
   const conflictCount = people.filter((p) => avail.get(p.id)?.open_conflict).length
 
   // Schedule-aware "today" status, worst-first.
@@ -57,7 +59,7 @@ export default async function TeamPage() {
       <PageHead title={isManager ? 'Team Availability' : 'Employee Overview'} sub={isManager ? 'The people who report to you, measured against their working schedules.' : 'Everyone in the company, measured against their working schedules.'} />
       {(lvErr || avErr) && <Notice kind="bad">Some availability information could not be loaded. The figures below may be incomplete — refresh to try again.</Notice>}
       <div className="stats">
-        <Stat label="People" value={people.length} />
+        <Stat label="People" value={people.length} sub={avErr || people.some(p=>!avail.has(p.id)) ? "Availability incomplete" : `${people.filter(p=>["available","partial"].includes(availabilityState(avail.get(p.id)))).length} available today · ${people.filter(p=>availabilityState(avail.get(p.id))==="nonworking").length} not scheduled`} />
         <Stat label="Away today" value={awayCount} sub={partialCount ? `plus ${partialCount} on a half-day` : 'on approved leave'} />
         <Stat label="Pending requests" value={leaves.filter((l) => l.status === 'pending').length} />
         <Stat label="Open conflicts" value={conflictCount} tone={conflictCount ? 'bad' : undefined} sub="work logged on leave days" />
@@ -80,7 +82,7 @@ export default async function TeamPage() {
                       <td>{p.department ?? '—'}</td>
                       {!isManager && <td>{manager(p)}</td>}
                       <td><div className="row tight"><Today id={p.id} />{a?.open_conflict && <Badge label="Conflict" tone="red" />}</div></td>
-                      <td className="num nowrap">{a ? (a.available_minutes > 0 ? fmtMinutes(a.available_minutes) : <span className="muted">—</span>) : '—'}{a && a.working_minutes > 0 && a.available_minutes > 0 && a.available_minutes < a.working_minutes ? <div className="muted xs">of {n1(a.working_minutes / 60)}h</div> : null}</td>
+                      <td className="num nowrap">{a ? fmtMinutes(a.available_minutes) : '—'}{a && a.working_minutes > 0 && a.available_minutes > 0 && a.available_minutes < a.working_minutes ? <div className="muted xs">of {n1(a.working_minutes / 60)}h</div> : null}</td>
                       <td className="sm">{n ? `${fmtRange(n.start_date, n.end_date)} · ${n.status}` : <span className="muted">—</span>}</td>
                     </tr>
                   )

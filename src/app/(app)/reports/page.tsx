@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { requireContext } from '@/lib/auth'
 import { Notice, PageHead } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { ACTION_GROUPS } from '@/lib/audit'
+import { redirect } from 'next/navigation'
+import { REPORT_WORKSPACE_ROLES } from '@/lib/permissions'
 import { monthToDate, previousMonth } from '@/lib/exports'
 import { scopesFor } from '@/lib/capacity'
 import { reportsFor } from '@/lib/reports'
@@ -19,20 +20,22 @@ export const metadata = { title: 'Reports & Exports' }
  */
 export default async function ReportsPage({ searchParams }: { searchParams: SP }) {
   const ctx = await requireContext()
-  const { profile, today, seesApprovalHistory, isAdmin } = ctx
+  const { profile, today, seesApprovalHistory } = ctx
   const sp = await searchParams
   const available = reportsFor(profile.role)
   const role = profile.role
+  if (role === "admin") redirect("/audit")
+  if (!REPORT_WORKSPACE_ROLES.includes(role)) redirect("/")
   const year = Number(today.slice(0, 4))
   const prev = previousMonth(today)
   const mtd = monthToDate(today)
   const hr = role === 'hr' || role === 'chro'
-  const projects = role === 'pm' || role === 'hr' || role === 'chro' || role === 'ceo'
+  const projects = role === 'pm' || role === 'hr' || role === 'chro'
   const capacity = scopesFor(role).length > 0
 
   if (role === 'pm') return <>
     <PageHead title="Reports & Exports" sub="Review your project hours for a date range, then download the same report as CSV or Excel.">
-      <Link className="btn" href="/capacity"><Icon name="trend" size={16}/> Capacity forecast</Link>
+
     </PageHead>
     <ReportBuilder ctx={ctx} reports={available} sp={sp}/>
     <details className="card pm-disclosure"><summary><h2>Quick downloads</h2><Icon name="right" size={16}/></summary>
@@ -41,19 +44,19 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
           <DateFld id="pe-from" name="from" label="From" value={mtd.from}/>
           <DateFld id="pe-to" name="to" label="To" value={mtd.to}/>
         </ExportCard>
-        <section className="card"><h2 className="mb">Capacity forecast</h2><p className="muted sm mb">Choose a project and dates on Capacity, then download the visible plan or leave forecast as CSV.</p><Link href="/capacity" className="btn primary">Open Capacity</Link></section>
+
       </div>
     </details>
   </>
 
   return (
     <>
-      <PageHead title="Reports & Exports" sub="Download your data as CSV files that open in Excel, Google Sheets or Numbers. Each file contains only what your role is allowed to see." />
+      <PageHead title={role === "ceo" ? "Executive Reports" : "Reports & Exports"} sub="Download your data as CSV files that open in Excel, Google Sheets or Numbers. Each file contains only what your role is allowed to see." />
       <Notice kind="info">Files are created when you click <b>Download</b> and are not stored anywhere. Payroll, leave, timesheet and attendance exports are recorded in the audit log.</Notice>
 
       {available.length > 0 && <ReportBuilder ctx={ctx} reports={available} sp={sp} />}
 
-      {available.length > 0 && <h2 className="section-h">Quick downloads</h2>}
+      <h2 className="section-h">{role === "ceo" ? "CHRO approval history" : "Quick downloads"}</h2>
 
       <div className="grid g2 mb">
         {seesApprovalHistory && (
@@ -99,18 +102,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
             <Link className="btn primary" href="/capacity"><Icon name="trend" size={15} /> Open Capacity, then Download CSV</Link>
           </div>
         )}
-        {isAdmin && (
-          <ExportCard icon="history" title="Audit log" action="/exports/audit" text="Who did what and when. Dates are in UTC, as on the Audit Logs page.">
-            <div className="fld">
-              <label htmlFor="al-group">Action type</label>
-              <select id="al-group" name="group" defaultValue="">
-                {ACTION_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-            </div>
-            <DateFld id="al-from" name="from" label="From (UTC)" value={prev.from} />
-            <DateFld id="al-to" name="to" label="To (UTC)" value={mtd.to} />
-          </ExportCard>
-        )}
+
       </div>
     </>
   )

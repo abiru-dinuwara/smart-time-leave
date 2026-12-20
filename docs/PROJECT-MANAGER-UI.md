@@ -1,5 +1,7 @@
 # Project Manager workspace — usability update
 
+> Update 0028 supersedes the PM Capacity page and its export links. PM retains project team plans and effort reports; capacity belongs to Manager/HR/CHRO. See UPDATE-0028-ROLE-WORKSPACES.md.
+
 Baseline: `Smart_Time_Leave_Project_Manager_Logic_Fixed.zip` (update 0027). This update redesigns the entire Project Manager workspace, not just the Dashboard. Shared navigation, page hierarchy, styling and personal workflow screens also benefit other roles. It does not redesign every role's specialised workflow or change approval authority.
 
 ## Where to find each feature

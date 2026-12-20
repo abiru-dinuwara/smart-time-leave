@@ -18,8 +18,7 @@ const weekLabel = (iso: string) => fmtDate(iso, { day: 'numeric', month: 'short'
 
 /**
  * Capacity forecast (update 0015): scheduled hours minus approved leave for the coming weeks,
- * with pending leave shown as a risk. Managers see their team; HR, the CHRO and the CEO the
- * organisation; Project Managers (and HR, CHRO, CEO) a project's team, against its plan.
+ * with pending leave shown as a risk. Managers see their team; HR and the CHRO see organisation and project scopes.
  */
 export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<SP>}) {
   const {supabase,profile,today}=ctx
@@ -27,10 +26,12 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   if (scopes.length === 0) redirect('/')
 
   const { view, unit, span, offset, weeks } = capacityViewParams(k => one(sp[k]))
-  const scope = (scopes as string[]).includes(one(sp.scope) ?? '') ? (one(sp.scope) as CapacityScope) : scopes[0]
+  const requestedScope = one(sp.scope)
+  const deniedScope = Boolean(requestedScope && !(scopes as string[]).includes(requestedScope))
+  const scope = !deniedScope && requestedScope ? requestedScope as CapacityScope : scopes[0]
   const { from, to } = horizon(today, weeks)
 
-  // Projects the user may forecast: a PM their own active projects; HR, CHRO, CEO all active projects.
+  // The project capacity scope is available only to HR and CHRO.
   type Proj = { id: string; code: string; name: string; deadline: string | null; planned_hours: number; prior_hours: number }
   let projects: Proj[] = []
   let projectsError = false
@@ -113,6 +114,7 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
 
       {projectsError && <Notice kind="bad">Project choices could not be loaded. Refresh to try again.</Notice>}
       {selectedUnavailable && !projectsError && <Notice kind="warn">That project is not available for planning. Choose an active project you manage.</Notice>}
+      {deniedScope && <Notice kind="warn">Your role cannot view the requested capacity scope. Showing your permitted scope instead.</Notice>}
       <Tabs
         current={view}
         items={[

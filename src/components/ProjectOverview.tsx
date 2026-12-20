@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Avatar, Badge, Bar, Empty, Person, TableScroll, Tag } from './ui'
 import { Icon } from './Icon'
 import { fmtDate, fmtMinutes, n1 } from '@/lib/dates'
-import { budgetSummary, effortTotals, type ProjectEffortRow } from '@/lib/project-effort'
+import { budgetSummary, effortTotals, signedEffort, type ProjectEffortRow } from '@/lib/project-effort'
 
 export function EffortTable({ rows, error }: { rows: ProjectEffortRow[]; error?: string | null }) {
   if (error) return <p className="pm-panel-note text-bad" role="alert">Weekly effort unavailable. Refresh to try again.</p>
@@ -11,14 +11,14 @@ export function EffortTable({ rows, error }: { rows: ProjectEffortRow[]; error?:
   const total = effortTotals(rows)
   return <TableScroll label="Team plans and recorded effort">
     <table className="effort-table compact mobile-records" role="table">
-      <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Person</th><th scope="col" role="columnheader">Assignment</th><th scope="col" role="columnheader" className="num">Planned</th><th scope="col" role="columnheader" className="num">Approved</th><th scope="col" role="columnheader" className="num">Pending</th><th scope="col" role="columnheader" className="num">Draft / changes</th></tr></thead>
+      <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Person</th><th scope="col" role="columnheader">Assignment</th><th scope="col" role="columnheader" className="num">Planned</th><th scope="col" role="columnheader" className="num">Approved</th><th scope="col" role="columnheader" className="num">Pending</th><th scope="col" role="columnheader" className="num">Draft / changes</th><th scope="col" role="columnheader" className="num" title="Approved minus planned in the same period">Variance</th></tr></thead>
       <tbody role="rowgroup">{people.map(r => <tr key={r.employee_id} role="row">
         <td role="cell" data-label="Person"><Person name={r.employee_name} sub={r.department}/></td>
         <td role="cell" data-label="Assignment"><Badge label={r.team_status} tone={r.team_status === 'Assigned' ? 'green' : r.team_status === 'Project manager' ? 'blue' : 'gray'} /></td>
         <td role="cell" data-label="Planned" className="num"><b>{fmtMinutes(r.planned_minutes)}</b>{r.team_status === 'Assigned' && Number(r.planned_minutes) === 0 && <div className="muted xs">No plan this week</div>}</td>
-        <td role="cell" data-label="Approved" className="num">{fmtMinutes(r.approved_minutes)}</td><td role="cell" data-label="Pending" className="num">{fmtMinutes(r.pending_minutes)}</td><td role="cell" data-label="Draft / changes" className="num">{fmtMinutes(r.draft_minutes)}</td>
+        <td role="cell" data-label="Approved" className="num">{fmtMinutes(r.approved_minutes)}</td><td role="cell" data-label="Pending" className="num">{fmtMinutes(r.pending_minutes)}</td><td role="cell" data-label="Draft / changes" className="num">{fmtMinutes(r.draft_minutes)}</td><td role="cell" data-label="Variance" className="num">{signedEffort(Number(r.approved_minutes)-Number(r.planned_minutes),fmtMinutes)}</td>
       </tr>)}</tbody>
-      <tfoot><tr><th colSpan={2}>Total</th><td className="num">{fmtMinutes(total.planned)}</td><td className="num">{fmtMinutes(total.approved)}</td><td className="num">{fmtMinutes(total.pending)}</td><td className="num">{fmtMinutes(total.draft)}</td></tr></tfoot>
+      <tfoot><tr><th colSpan={2}>Total</th><td className="num">{fmtMinutes(total.planned)}</td><td className="num">{fmtMinutes(total.approved)}</td><td className="num">{fmtMinutes(total.pending)}</td><td className="num">{fmtMinutes(total.draft)}</td><td className="num">{signedEffort(total.approved-total.planned,fmtMinutes)}</td></tr></tfoot>
     </table>
   </TableScroll>
 }
@@ -66,7 +66,7 @@ export function ProjectOverview({ project: p, today, teamCount, confirmed, rows,
     <footer className="project-card-actions">
       <Link className="btn s" href={`/projects/${p.id}?tab=team`}><Icon name="users" size={15}/> {canManage && !archived ? 'Manage team' : 'View team'}</Link>
       <Link className="btn s" href={`/projects/${p.id}?tab=plan`}><Icon name="calendar" size={15}/> {canManage && !archived ? 'Plan hours' : 'View plans'}</Link>
-      {!archived && <Link className="btn s ghost" href={`/capacity?project=${p.id}&scope=project`}><Icon name="trend" size={15}/> Capacity</Link>}
+      {!archived && <Link className="btn s ghost" href={`/reports?report=project_effort&project=${p.id}`}><Icon name="chart" size={15}/> Effort report</Link>}
     </footer>
   </article>
 }

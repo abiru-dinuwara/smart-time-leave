@@ -1,3 +1,4 @@
+import { ApprovalNav } from '../ApprovalNav'
 import Link from 'next/link'
 import { requireApprover } from '@/lib/auth'
 import { Avatar, Badge, Card, Empty, Flash, Notice, PageHead, Stat, TableScroll, one, type SP } from '@/components/ui'
@@ -105,6 +106,7 @@ export default async function TeamWeekPage({ searchParams }: { searchParams: SP 
         {week !== mondayOf(today) && <Link className="btn s" href="/approvals/week">This week</Link>}
         <Link className="btn s" href={`/approvals/week?week=${addDays(week, 7)}`}>Next week <Icon name="right" size={14} /></Link>
       </PageHead>
+      <ApprovalNav current="week"/>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
       {loadError && <Notice kind="bad">Some information could not be loaded. Refresh the page before approving anything.</Notice>}
 

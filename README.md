@@ -22,10 +22,10 @@ Built with the **Next.js 16 App Router** and **Supabase** for authentication and
 | Dashboards | Separate sections for each role: personal work (everyone except the CEO and System Administrator), Manager team view, PM projects, HR overview, CHRO HR oversight + approvals, CEO leadership overview + CHRO approvals, System Administrator account and audit overview. Org-wide figures are totals only. |
 | Audit log | The System Administrator sees a permanent, searchable record of important actions. Nobody can edit or delete it. |
 | Leave assistant (update 0015) | Type a request in plain language ("off next Friday afternoon", "2 days after the PAY deadline"). Exact dates are shown and copied into the normal form; anything vague is asked, never guessed. Nothing is submitted until the person clicks Submit. |
-| Reports & Exports (update 0015) | CSV downloads for every role within its own scope: own timesheet and leave, approval history, payroll summary and leave balances (HR, CHRO; audited), project effort, capacity, audit log. |
+| Reports & Exports (update 0015) | Role-specific reports: team approval history (approvers), payroll and leave balances (HR/CHRO; audited), own project effort (PM), organisation project effort (HR/CHRO), aggregate project effort (CEO), capacity (Manager/HR/CHRO), and audit export (Admin). |
 | Reminders (update 0015) | Off by default. Daily in-app reminders, plus email (Resend) and Slack, for timesheets not submitted and approvals waiting too long. Never twice a day; Slack channels get counts, never names. |
 | Team Week (update 0015) | Approvers see each assigned person's week — target, logged hours, timesheet status, leave, conflicts — and approve the ticked items together after review, each with the version shown. |
-| Capacity (update 0015) | Forecast of available hours per person and week after approved leave, with pending leave as a risk; team, organisation and project views; plan-vs-deadline check for projects. |
+| Capacity (update 0015) | Forecast of available hours per person and week after approved leave, with pending leave as a risk; Manager team view; HR/CHRO organisation and project views; plan-vs-deadline check for HR project capacity. |
 
 The rules (leave balance, overlaps, who can see what) are enforced **in the database**, so nobody can bypass them by editing the web page.
 
@@ -57,6 +57,8 @@ Use **Node.js 22 or 24 LTS**, npm and a Supabase project.
 >
 > **Security fix (update 0025, recommended for every installation):** closes anonymous access to database functions (before it, anyone holding the public key could read employee names and pending requests through `approval_routing_issues()`). Follow **docs/UPDATE-0025-CLOSE-ANONYMOUS-ACCESS.md**: back up, apply only `0025_close_anonymous_function_access.sql` (needs 0023; safe to run twice; may be run before or after 0024; no rollback on purpose). No app deploy is needed for it.
 >
+> **Role workspaces (update 0028)?** Follow **docs/UPDATE-0028-ROLE-WORKSPACES.md** after applying 0027. The migration narrows raw profile and capacity access, preserves the approval hierarchy, and provides a CEO-only aggregate report.
+
 > **Planning capacity, exporting payroll data or watching utilisation (update 0023)?** Follow **docs/UPDATE-0023-CAPACITY-REPORTS.md**: back up, apply only `0023_capacity_planning_reporting.sql`, deploy. No new environment variable and no new dependency. Rollback: `supabase/rollback/0023_rollback.sql`. Until a project manager plans some work, the capacity matrix simply shows everyone as having room.
 
 > **Suggestion review fixes (update 0026):** follow **docs/UPDATE-0026-GOOGLE-SUGGESTIONS.md**. Apply only `0026_suggestion_review_guards.sql` after earlier updates, then deploy this source. Fixes draft-only acceptance, late imports after disconnect and review/setup feedback. Real Google-account manual retesting is still required.

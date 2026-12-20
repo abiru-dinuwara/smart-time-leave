@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import type { AppContext } from '@/lib/auth'
+import { PROJECT_DETAIL_ROLES } from '@/lib/permissions'
 import { UUID_RE } from '@/lib/approval-records'
 import { TableScroll, Badge, Bar, Empty, Flash, Notice, PageHead, Person, Stat, Tag, Field, Tabs, KV, one, type SP } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
@@ -34,7 +35,7 @@ const CANDIDATE_LIMIT = 25
 
 export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; id: string; sp: Awaited<SP>}) {
   const { supabase, profile, org, today } = ctx
-  if (!UUID_RE.test(id) || !['pm','hr','chro','ceo'].includes(profile.role)) notFound()
+  if (!UUID_RE.test(id) || !PROJECT_DETAIL_ROLES.includes(profile.role)) notFound()
 
   const { data: pData } = await supabase
     .from('projects')
@@ -46,7 +47,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const role = profile.role
   // Project managers work only with their own projects.
   if (role === 'pm' && project.pm_id !== profile.id) redirect('/projects?error=' + encodeURIComponent('You can only open projects you manage.'))
-  // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO: read-only.
+  // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO uses the aggregate workspace only.
   const canManage = role === 'hr' || role === 'chro' || (role === 'pm' && project.pm_id === profile.id)
   const canArchive = role === 'pm' && project.pm_id === profile.id
   // Milestones (update 0018): only the project's own PM writes them (database policy can_edit_project_plan); others read.
@@ -78,7 +79,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
     project.pm_id ? supabase.from('profiles').select('full_name, active, tracks_time').eq('id', project.pm_id).maybeSingle() : Promise.resolve({ data: null }),
     activeTab === 'overview' || activeTab === 'team' ? fetchProjectEffort(supabase, weekStart, weekEnd, id) : Promise.resolve({rows: [], error: null}),
     activeTab === 'team' && canManage && project.status === 'active' ? cq : Promise.resolve({ data: [] }),
-    activeTab === 'team' && canManage ? supabase.from('profiles').select('department').eq('active', true).not('department', 'is', null) : Promise.resolve({ data: [] }),
+    activeTab === 'team' && canManage ? supabase.rpc('project_candidate_departments', { p_project: id }) : Promise.resolve({ data: [] }),
     activeTab === 'milestones' ? supabase.from('project_milestones').select('id, name, kind, milestone_date').eq('project_id', id).order('milestone_date').order('name') : Promise.resolve({data:[], error:null}),
   ])
   const milestones = (msRes.data ?? []) as Milestone[]
@@ -202,7 +203,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
 
       <div className="pm-week-strip mb"><div><span>Weekly approved</span><b>{weekRes.error ? '—' : fmtMinutes(counts.approved)}</b></div><div><span>Weekly pending</span><b>{weekRes.error ? '—' : fmtMinutes(counts.pending)}</b></div><div><span>Draft / changes</span><b>{weekRes.error ? '—' : fmtMinutes(counts.draft)}</b></div><div><span>Total recorded this week</span><b>{weekRes.error ? '—' : fmtMinutes(weekTotal)}</b></div></div>
       <section className="card flush mb">
-        <div className="ch"><div><h2>Weekly effort by person</h2><p className="muted sm">{fmtDate(weekStart)} – {fmtDate(weekEnd)}</p></div><div className="row">{project.status === "active" && <Link className="btn s" href={`/capacity?project=${id}&scope=project`}>View capacity</Link>}<Link className="btn s" href={`/reports?report=project_effort&project=${id}`}>Effort report</Link></div></div>
+        <div className="ch"><div><h2>Weekly effort by person</h2><p className="muted sm">{fmtDate(weekStart)} – {fmtDate(weekEnd)}</p></div><div className="row">{role !== "pm" && project.status === "active" && <Link className="btn s" href={`/capacity?project=${id}&scope=project`}>View capacity</Link>}<Link className="btn s" href={`/reports?report=project_effort&project=${id}`}>Effort report</Link></div></div>
         <EffortTable rows={weekRes.rows} error={weekRes.error}/>
       </section>
       <section className="card project-facts mb">
@@ -425,13 +426,13 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
       </section>}
 
       {activeTab === 'plan' && <>
-        <div className="pm-section-heading"><div><h2>Plan employee hours</h2><p className="muted sm">Set hours per week for a defined date range. Recorded timesheets stay separate.</p></div>{project.status === 'active' && <Link className="btn" href={`/capacity?project=${id}&scope=project`}>Check capacity <Icon name="right" size={14}/></Link>}</div>
+        <div className="pm-section-heading"><div><h2>Plan employee hours</h2><p className="muted sm">Set hours per week for a defined date range. Recorded timesheets stay separate.</p></div>{role !== 'pm' && project.status === 'active' && <Link className="btn" href={`/capacity?project=${id}&scope=project`}>Check capacity <Icon name="right" size={14}/></Link>}</div>
         {allocations === null && <Notice kind="bad">Planned work unavailable. Apply database update 0027 and refresh.</Notice>}
         {allocations !== null && (
         <section className="card flush" style={{ marginTop: 16 }} aria-labelledby="alloc-h">
           <div className="ch">
             <h2 id="alloc-h">Planned work <span className="muted">({allocations.length})</span></h2>
-            <span className="muted sm">Hours a week per person. This is what the <Link href={`/capacity?project=${id}&scope=project`}>capacity plan</Link> counts as planned; it never changes anyone&apos;s timesheet.</span>
+            <span className="muted sm">Hours a week per person. The dated allocations feed the project effort report; they never change anyone&apos;s timesheet.</span>
           </div>
           {canManage && project.status === 'active' && planningPeople.length === 0 && <div style={{padding:12}}><Notice kind="info">Assign a person with time tracking enabled before planning hours.</Notice></div>}
           {canManage && late && <div style={{padding:12}}><Notice kind="warn">The project deadline has passed. Update the deadline before creating future plans.</Notice></div>}

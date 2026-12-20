@@ -183,7 +183,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
   const { supabase, today } = ctx
   const [{ o, error }, projRes, hoursRes] = await Promise.all([
     overview(ctx),
-    supabase.from('projects').select('id, code, name, deadline, planned_hours, prior_hours').eq('status', 'active').order('code').limit(50),
+    supabase.rpc('executive_project_catalog').eq('status', 'active').order('code'),
     supabase.rpc('project_hours'),
   ])
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
@@ -206,7 +206,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
   const base = o.workforce ?? o.active_employees
   const awayPct = pct(o.away_today, base)
   insights.push({ tone: awayPct >= 20 ? 'warn' : 'ok', text: `${o.away_today} of ${base} people (${awayPct}%) are away for the whole day today${o.partial_today ? `; ${o.partial_today} more are on a half day` : ''}.` })
-  if (!o.projects.overdue && !o.projects.over_budget) insights.push({ tone: 'ok', text: 'All active projects are on schedule and within planned hours.' })
+  if (!o.projects.overdue && !o.projects.over_budget) insights.push({ tone: 'ok', text: 'No active projects have a passed deadline or exceeded budget.' })
   const roles = (Object.entries(o.by_role) as [AppRole, number][]).sort((a, b) => b[1] - a[1])
 
   return (
@@ -231,7 +231,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
           </ul>
         </Card>
         <Card title="Projects by effort used" flush action={<Link className="btn s ghost" href="/projects">All projects</Link>}>
-          {projects.length === 0 ? (
+          {projRes.error || hoursRes.error ? <Empty title="Project effort unavailable" icon="alert">Refresh after applying database update 0028.</Empty> : projects.length === 0 ? (
             <Empty title="No active projects" icon="folder" />
           ) : (
             <TableScroll label="Projects by effort used">
@@ -240,7 +240,7 @@ export async function LeadershipSection({ ctx, title = 'Organisation overview' }
                 <tbody>
                   {projects.map((p) => (
                     <tr key={p.id}>
-                      <td><Link href={`/projects/${p.id}`} className="plink"><b>{p.code}</b> {p.name}</Link></td>
+                      <td><Link href={`/reports?report=executive_project_effort&project=${p.id}`} className="plink"><b>{p.code}</b> {p.name}</Link></td>
                       <td>
                         <div className="xs">{n1(p.actual)}h{p.planned ? ` / ${n1(p.planned)}h` : ' (no plan)'}</div>
                         {p.planned ? <Bar value={p.ratio} tone={p.ratio > 1 ? 'r' : p.ratio > 0.85 ? 'a' : undefined} label={`${p.code} effort`} /> : null}

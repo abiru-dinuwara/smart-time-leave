@@ -5,6 +5,8 @@ import { fetchCapacity, summariseWeeks } from '@/lib/capacity'
 import ApprovalTable from '@/components/ApprovalTable'
 import { TableScroll, Badge, Card, Empty, Person, Stat } from '@/components/ui'
 import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf } from '@/lib/dates'
+import { availabilityState } from '@/lib/team-availability'
+import type { TeamAvailabilityRow } from '@/lib/types'
 import { ENTRY_STATUS_LABEL, LEAVE_LABEL, rolesApprovedBy, type EntryStatus, type LeaveRequest } from '@/lib/types'
 
 type Report = { id: string; full_name: string; position: string | null; tracks_time: boolean }
@@ -38,18 +40,20 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const targetsArr = targets as { data: { working_minutes: number; leave_minutes: number }[] | null }[]
   // weekly target = scheduled minutes minus approved leave (BUG-DB-02)
   const weekTargetOf = new Map(ids.map((id, i) => [id, (targetsArr[i]?.data ?? []).reduce((s, d) => s + Math.max(0, d.working_minutes - d.leave_minutes), 0)]))
-  const avail = new Map(((availRes.data ?? []) as { user_id: string; working_minutes: number; full_leave: boolean; am_leave: boolean; pm_leave: boolean }[]).map((a) => [a.user_id, a]))
-  const availError = Boolean(availRes.error)
+  const avail = new Map(((availRes.data ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
+  const availError = Boolean(availRes.error) || reports.some(r => !avail.has(r.id))
   const leaves = (leaveRes.data ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
   const ents = (entRes.data ?? []) as { user_id: string; start_time: string; end_time: string; break_min: number; status: EntryStatus }[]
   const todaySheets = new Map(((todayRes.data ?? []) as { user_id: string; status: EntryStatus }[]).map((s) => [s.user_id, s.status]))
   const decisions = recent.rows.filter((r) => r.decided_at && r.approver_id === profile.id).slice(0, 5)
 
-  // Away = fully absent today per schedule + approved leave; a half day is partial, not away.
-  const awayToday = (id: string) => Boolean(avail.get(id)?.full_leave)
-  const partToday = (id: string) => { const a = avail.get(id); return Boolean(a && !a.full_leave && (a.am_leave || a.pm_leave)) }
-  const away = reports.filter((r) => awayToday(r.id))
-  const partial = reports.filter((r) => partToday(r.id))
+  const state = (id: string) => availabilityState(avail.get(id))
+  const awayToday = (id: string) => state(id) === 'away'
+  const partToday = (id: string) => state(id) === 'partial'
+  const away = reports.filter(r => awayToday(r.id))
+  const partial = reports.filter(r => partToday(r.id))
+  const available = reports.filter(r => ['available','partial'].includes(state(r.id)))
+  const nonWorking = reports.filter(r => state(r.id) === 'nonworking')
   const upcoming = leaves.filter((l) => l.start_date > today)
   const name = new Map(reports.map((r) => [r.id, r.full_name]))
   const minsFor = (id: string) => ents.filter((e) => e.user_id === id).reduce((s, e) => s + entryMinutes(e), 0)
@@ -63,7 +67,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
     <section className="dashboard-section" aria-labelledby="my-team">
       <h2 className="section-h" id="my-team">My team</h2>
       <div className="stats">
-        <Stat label="Assigned people" value={reports.length} sub={availError ? 'Availability could not be loaded' : `${reports.length - away.length} available today${partial.length ? ` · ${partial.length} on a half day` : ''}`} icon="users" href="/team" />
+        <Stat label="Assigned people" value={reports.length} sub={availError ? 'Availability could not be loaded' : `${available.length} available today${partial.length ? ` · ${partial.length} partial` : ''}${nonWorking.length ? ` · ${nonWorking.length} not scheduled` : ''}`} icon="users" href="/team" />
         <Stat label="Leave to approve" value={counts.leave} tone={counts.leave ? 'warn' : undefined} sub="from your Employees, Team Leaders and PMs" icon="leave" href="/approvals" />
         <Stat label="Timesheets to approve" value={counts.timesheets} tone={counts.timesheets ? 'warn' : undefined} sub="daily timesheets" icon="clock" href="/approvals?tab=timesheets" />
         <Stat label="Cancellations & conflicts" value={counts.cancellations + counts.conflicts} tone={counts.cancellations + counts.conflicts ? 'warn' : undefined} sub="waiting for your decision" icon="alert" href={counts.cancellations || !counts.conflicts ? '/approvals?tab=cancellations' : '/approvals?tab=conflicts'} />
@@ -90,7 +94,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
                     return (
                       <tr key={r.id}>
                         <td><Person name={r.full_name} sub={r.position ?? undefined} /></td>
-                        <td>{a ? <Badge label="On leave" tone="blue" /> : partToday(r.id) && !(st && st !== 'draft') ? <Badge label="Half-day leave" tone="blue" /> : st && st !== 'draft' ? <Badge label={ENTRY_STATUS_LABEL[st][0]} tone={ENTRY_STATUS_LABEL[st][1]} /> : <Badge label="Not submitted" tone="gray" />}</td>
+                        <td>{state(r.id) === "unknown" ? <Badge label="Unavailable" tone="gray" /> : state(r.id) === "nonworking" ? <Badge label={avail.get(r.id)?.holiday ? "Holiday" : "Not scheduled"} tone="gray"/> : a ? <Badge label="On leave" tone="blue" /> : partToday(r.id) && !(st && st !== 'draft') ? <Badge label="Half-day leave" tone="blue" /> : st && st !== 'draft' ? <Badge label={ENTRY_STATUS_LABEL[st][0]} tone={ENTRY_STATUS_LABEL[st][1]} /> : <Badge label="Not submitted" tone="gray" />}</td>
                         <td className="num">{fmtMinutes(minsFor(r.id))}</td>
                         <td className="num muted">{fmtMinutes(weekTargetOf.get(r.id) ?? 0)}</td>
                         <td className="num">{fmtMinutes(approvedFor(r.id))}</td>
@@ -108,7 +112,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
           {availError ? (
             <p className="muted sm" style={{ margin: '4px 0 12px' }}>Availability could not be loaded — refresh to try again.</p>
           ) : away.length + partial.length === 0 ? (
-            <p className="muted sm" style={{ margin: '4px 0 12px' }}>Everyone scheduled today is available.</p>
+            <p className="muted sm" style={{ margin: '4px 0 12px' }}>{available.length ? "Everyone scheduled today is available." : "Nobody is scheduled to work today."}</p>
           ) : (
             <ul className="list" style={{ marginBottom: 12 }}>
               {[...away, ...partial].map((r) => {

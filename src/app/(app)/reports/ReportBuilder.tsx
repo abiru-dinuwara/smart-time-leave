@@ -3,7 +3,7 @@ import type { AppContext } from '@/lib/auth'
 import { Badge, Card, Empty, Notice, TableScroll, Stat, one } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { LEAVE_TYPES, REPORTS, reportById, reportRows, rpcArgs, TIMESHEET_STATUSES, type ReportDef, type Row } from '@/lib/reports'
-import { effortTotals, fetchProjectEffort, type ProjectEffortRow } from '@/lib/project-effort'
+import { effortTotals, fetchExecutiveEffort, fetchProjectEffort, signedEffort, type ProjectEffortRow } from '@/lib/project-effort'
 import { defaultParams, lastMonth, readReportParams } from '@/lib/report-params'
 import { fmtMinutes } from '@/lib/dates'
 import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
@@ -23,9 +23,9 @@ export default async function ReportBuilder({
   const def = chosen && reports.some((r) => r.id === chosen.id) ? chosen : null
 
   // Filter choices: only what this person may already see elsewhere in the application.
-  let projectQuery = supabase.from('projects').select('id, code, name, status').order('code')
+  let projectQuery = profile.role === 'ceo' ? supabase.rpc('executive_project_catalog').order('code') : supabase.from('projects').select('id, code, name, status').order('code')
   if (profile.role === 'pm') projectQuery = projectQuery.eq('pm_id', profile.id)
-  if (def?.id !== 'project_effort') projectQuery = projectQuery.eq('status', 'active')
+  if (def?.id !== 'project_effort' && def?.id !== 'executive_project_effort') projectQuery = projectQuery.eq('status', 'active')
   const [deptRes, projRes, peopleRes] = await Promise.all([
     def?.filters.includes('department') ? supabase.rpc('report_departments') : Promise.resolve({ data: null }),
     def?.filters.includes('project')
@@ -53,10 +53,10 @@ export default async function ReportBuilder({
   if (def && params && !paramError && one(sp.preview) === '1') {
     const res = def.id === 'project_effort'
       ? await fetchProjectEffort(supabase, params.from!, params.to!, params.project ?? null).then(r => ({data: r.rows, error: r.error ? { message: r.error } : null}))
-      : await supabase.rpc(def.rpc, rpcArgs(def, params))
+      : def.id === 'executive_project_effort' ? await fetchExecutiveEffort(supabase,rpcArgs(def,params)) : await supabase.rpc(def.rpc, rpcArgs(def, params))
     if (res.error) {
       error = /could not find the function|does not exist|PGRST202/i.test(res.error.message)
-        ? 'This report needs the latest database updates (0023 and 0027). Ask whoever manages the database to apply it.'
+        ? 'This report needs the latest database updates (0023, 0027 and 0028). Ask whoever manages the database to apply it.'
         : /Only HR|Not allowed/i.test(res.error.message)
           ? 'Your role cannot run this report.'
           : 'The report could not be produced. Please try again.'
@@ -197,14 +197,14 @@ export default async function ReportBuilder({
 
       {previewed && rows.length > 0 && (
         <>
-          {pmTotals && <div className="stats report-totals mt"><Stat label="Planned in range" value={fmtMinutes(pmTotals.planned)} icon="calendar"/><Stat label="Approved in range" value={fmtMinutes(pmTotals.approved)} icon="check"/><Stat label="Awaiting approval" value={fmtMinutes(pmTotals.pending)} icon="hourglass"/><Stat label="Draft / changes" value={fmtMinutes(pmTotals.draft)} icon="clock"/></div>}
+          {pmTotals && <div className="stats report-totals mt"><Stat label="Planned in range" value={fmtMinutes(pmTotals.planned)} icon="calendar"/><Stat label="Approved in range" value={fmtMinutes(pmTotals.approved)} icon="check"/><Stat label="Awaiting approval" value={fmtMinutes(pmTotals.pending)} icon="hourglass"/><Stat label="Draft / changes" value={fmtMinutes(pmTotals.draft)} icon="clock"/><Stat label="Approved minus plan" value={signedEffort(pmTotals.approved-pmTotals.planned,fmtMinutes)} sub="Same selected dates" icon="chart"/></div>}
           <p className="muted sm" style={{ marginTop: 12 }}>
             {rows.length.toLocaleString()} row{rows.length === 1 ? '' : 's'}
             {rows.length > PREVIEW_ROWS && <> · showing the first {PREVIEW_ROWS}</>} · the download uses the last previewed filters. Preview again after changing them.
           </p>
           {pmTotals && <TableScroll label="Project effort summary">
             <table className="compact mobile-records pm-report-table" role="table">
-              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Project</th><th scope="col" role="columnheader">Employee</th><th scope="col" role="columnheader">Assignment</th><th scope="col" role="columnheader" className="num">Planned (h)</th><th scope="col" role="columnheader" className="num">Approved (h)</th><th scope="col" role="columnheader" className="num">Pending (h)</th><th scope="col" role="columnheader" className="num">Draft (h)</th></tr></thead>
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Project</th><th scope="col" role="columnheader">Employee</th><th scope="col" role="columnheader">Assignment</th><th scope="col" role="columnheader" className="num">Planned (h)</th><th scope="col" role="columnheader" className="num">Approved (h)</th><th scope="col" role="columnheader" className="num">Pending (h)</th><th scope="col" role="columnheader" className="num">Draft (h)</th><th scope="col" role="columnheader" className="num">Variance (h)</th></tr></thead>
               <tbody role="rowgroup">{(rows.slice(0, PREVIEW_ROWS) as unknown as ProjectEffortRow[]).map((r,i) => <tr key={i} role="row">
                 <td role="cell" data-label="Project"><b>{r.code}</b><div className="muted xs">{r.project_name}{r.project_status === 'archived' ? ' · Archived' : ''}</div></td>
                 <td role="cell" data-label="Employee"><b>{r.employee_name}</b><div className="muted xs">{r.department}</div></td>
@@ -212,7 +212,7 @@ export default async function ReportBuilder({
                 <td role="cell" data-label="Planned (h)" className="num">{previewValue(i,'planned_minutes')}</td>
                 <td role="cell" data-label="Approved (h)" className="num">{previewValue(i,'approved_minutes')}</td>
                 <td role="cell" data-label="Pending (h)" className="num">{previewValue(i,'pending_minutes')}</td>
-                <td role="cell" data-label="Draft (h)" className="num">{previewValue(i,'draft_minutes')}</td>
+                <td role="cell" data-label="Draft (h)" className="num">{previewValue(i,'draft_minutes')}</td><td role="cell" data-label="Variance (h)" className="num">{previewValue(i,'variance_minutes')}</td>
               </tr>)}</tbody>
             </table>
           </TableScroll>}

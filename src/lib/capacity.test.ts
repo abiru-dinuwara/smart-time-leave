@@ -31,7 +31,7 @@ test('horizon starts on Monday and covers whole weeks', () => {
 })
 test('scopes per role', () => {
   assert.deepEqual(scopesFor('manager'), ['team'])
-  assert.deepEqual(scopesFor('pm'), ['project'])
+  assert.deepEqual(scopesFor('pm'), [])
   assert.deepEqual(scopesFor('employee'), [])
   assert.deepEqual(scopesFor('admin'), [])
 })

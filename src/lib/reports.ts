@@ -12,7 +12,7 @@ import { hours } from './csv'
 import type { AppRole } from './types'
 
 export type ReportId =
-  | 'timesheets' | 'leave' | 'leave_balances' | 'payroll' | 'attendance' | 'project_effort'
+  | 'timesheets' | 'leave' | 'leave_balances' | 'payroll' | 'attendance' | 'project_effort' | 'executive_project_effort'
 
 export type FilterId = 'range' | 'year' | 'status' | 'department' | 'project' | 'employee' | 'leave_type'
 
@@ -181,11 +181,11 @@ export const REPORTS: ReportDef[] = [
     title: 'Project effort: planned vs actual',
     description: 'Per project and person in the selected dates: planned hours against approved, awaiting and draft hours, including assigned people with no time logged.',
     notes: [
-      'Project Managers see their own projects; HR and leadership see every project.',
+      'Project Managers see their own projects; HR and the CHRO see every project.',
       'Planned hours here are dated employee allocations, not the lifetime project budget. Earlier hours outside this app are not included.',
       'Only approved hours count as actual effort. Assignment status is current; historical time is retained.',
     ],
-    roles: ['pm', 'hr', 'chro', 'ceo'],
+    roles: ['pm', 'hr', 'chro'],
     rpc: 'project_effort_detail',
     filters: ['range', 'project'],
     maxDays: 400,
@@ -203,8 +203,34 @@ export const REPORTS: ReportDef[] = [
       { key: 'approved_minutes', label: 'Approved (h)', kind: 'minutes_to_hours', align: 'num' },
       { key: 'pending_minutes', label: 'Awaiting approval (h)', kind: 'minutes_to_hours', align: 'num' },
       { key: 'draft_minutes', label: 'Draft / changes (h)', kind: 'minutes_to_hours', align: 'num' },
+      { key: 'variance_minutes', label: 'Approved minus plan (h)', kind: 'minutes_to_hours', align: 'num' },
     ],
   },
+  {
+    id: 'executive_project_effort',
+    title: 'Executive project effort',
+    description: 'One row per project: dated plans, approved actual hours, pending and draft effort. No employee-level data.',
+    notes: ['Approved hours alone count as actual effort. Variance = approved minus planned for the same dates.', 'Lifetime budget and prior hours are context, not period plans or completion percentages.'],
+    roles: ['ceo'],
+    rpc: 'executive_project_effort',
+    filters: ['range', 'project'],
+    maxDays: 400,
+    columns: [
+      { key: 'code', label: 'Project' },
+      { key: 'project_name', label: 'Project name' },
+      { key: 'project_status', label: 'Status' },
+      { key: 'start_date', label: 'Start date', kind: 'date' },
+      { key: 'deadline', label: 'Deadline', kind: 'date' },
+      { key: 'budget_hours', label: 'Lifetime budget (h)', kind: 'number', align: 'num' },
+      { key: 'prior_hours', label: 'Prior hours (h)', kind: 'number', align: 'num' },
+      { key: 'planned_minutes', label: 'Planned in range (h)', kind: 'minutes_to_hours', align: 'num' },
+      { key: 'approved_minutes', label: 'Approved (h)', kind: 'minutes_to_hours', align: 'num' },
+      { key: 'pending_minutes', label: 'Awaiting approval (h)', kind: 'minutes_to_hours', align: 'num' },
+      { key: 'draft_minutes', label: 'Draft / changes (h)', kind: 'minutes_to_hours', align: 'num' },
+      { key: 'variance_minutes', label: 'Approved minus plan (h)', kind: 'minutes_to_hours', align: 'num' },
+    ],
+  },
+
 ]
 
 export const reportById = (id: string): ReportDef | undefined => REPORTS.find((r) => r.id === id)
@@ -215,7 +241,7 @@ export type Row = Record<string, unknown>
 
 /** One value, formatted for a table cell, a CSV cell and a spreadsheet cell alike. */
 export function cellValue(col: Column, row: Row): Cell {
-  const v = row[col.key]
+  const v = col.key === 'variance_minutes' && row.approved_minutes != null && row.planned_minutes != null ? Number(row.approved_minutes) - Number(row.planned_minutes) : row[col.key]
   if (v === null || v === undefined) return ''
   switch (col.kind) {
     case 'minutes_to_hours': return hours(Number(v))

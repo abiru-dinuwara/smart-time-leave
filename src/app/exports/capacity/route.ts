@@ -17,7 +17,9 @@ export async function GET(req: NextRequest) {
   if (scopes.length === 0) return textResponse(403, 'Your role has no capacity forecast.')
 
   const sp = req.nextUrl.searchParams
-  const scope = (scopes as string[]).includes(sp.get('scope') ?? '') ? (sp.get('scope') as CapacityScope) : scopes[0]
+  const requestedScope = sp.get('scope')
+  if (requestedScope && !(scopes as string[]).includes(requestedScope)) return textResponse(403, 'Your role cannot download this capacity scope.')
+  const scope = requestedScope ? requestedScope as CapacityScope : scopes[0]
   const {view, unit, span, offset, weeks} = capacityViewParams(k => sp.get(k))
   const project = scope === 'project' && UUID_RE.test(sp.get('project') ?? '') ? sp.get('project') : null
   if (scope === 'project' && !project) return textResponse(400, 'Choose a project first.')
