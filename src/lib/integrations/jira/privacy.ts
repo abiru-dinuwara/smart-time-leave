@@ -1,4 +1,4 @@
-// Atlassian Personal Data Reporting (update 0021). The app stores the Atlassian account id and e-mail of people who
+// Atlassian Personal Data Reporting. The app stores the Atlassian account id and e-mail of people who
 // connected Jira. Atlassian requires such apps to report those accounts and to ERASE or REFRESH the data of accounts it
 // answers with "closed" or "updated". Written against small interfaces and an injectable fetch so it is tested without
 // Atlassian or a database. Never logs account ids, e-mails or tokens.

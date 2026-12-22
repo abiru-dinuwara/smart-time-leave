@@ -1,5 +1,5 @@
 import 'server-only'
-// Binds the Google Calendar logic to this server's environment and Supabase (update 0019).
+// Binds the Google Calendar logic to this server's environment and Supabase.
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseConfig } from '@/lib/supabase/config'
 import { selectKey } from '@/lib/supabase/admin-config'

@@ -10,7 +10,7 @@ export const metadata = { title: 'Audit Logs' }
 const PAGE_SIZE = 50
 
 /**
- * System audit log (System Administrator only, update 0010). Read-only: nobody can edit
+ * System audit log (System Administrator only). Read-only: nobody can edit
  * or delete entries (no table privilege, plus an immutability trigger). Bounded, paged view.
  */
 export default async function AuditPage({ searchParams }: { searchParams: SP }) {

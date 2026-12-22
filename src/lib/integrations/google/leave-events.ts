@@ -1,4 +1,4 @@
-// Writing approved leave into the employee's OWN Google Calendar (update 0022).
+// Writing approved leave into the employee's OWN Google Calendar.
 //
 // Only three calls exist here — insert, patch and delete on the person's primary calendar — and every
 // event this application creates carries a private marker so it can always be recognised again

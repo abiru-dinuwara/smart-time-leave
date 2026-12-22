@@ -5,7 +5,7 @@ import { selectKey } from '@/lib/supabase/admin-config'
 import { runReminders, type DueRow, type ReminderSettings, type RunResult, type Store } from './run'
 
 /**
- * SERVER-ONLY binding of the reminder run to Supabase (update 0015).
+ * SERVER-ONLY binding of the reminder run to Supabase.
  *
  * Uses the server's service key (the same one as account creation), but exposes ONLY the
  * three things the reminder run needs: read the reminder settings, call

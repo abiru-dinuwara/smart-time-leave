@@ -1,4 +1,4 @@
-// The leadership utilisation view (update 0023): reading public.utilisation_overview() and turning
+// The leadership utilisation view: reading public.utilisation_overview() and turning
 // it into the few numbers a leader actually needs. Every figure here is a TOTAL — no names, no leave
 // reasons, no calendar or Jira detail ever reaches this page.
 import type { AppContext } from '@/lib/access/auth'

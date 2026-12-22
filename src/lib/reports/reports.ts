@@ -1,4 +1,4 @@
-// HR & payroll reporting (update 0023).
+// HR & payroll reporting.
 //
 // One definition per report describes WHO may run it, WHICH database function returns the rows,
 // WHICH filters it accepts and HOW each column is shown. The preview on the Reports page, the CSV

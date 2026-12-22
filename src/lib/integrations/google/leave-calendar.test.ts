@@ -1,4 +1,4 @@
-// The approved-leave calendar worker (update 0022) against an in-memory outbox and a mocked Google.
+// The approved-leave calendar worker against an in-memory outbox and a mocked Google.
 // These prove OUR behaviour: what is created, updated and deleted, what is retried, what asks for a
 // reconnection, that one employee's failure never touches another's, and what the employee is shown.
 // They are NOT a test against the real Google Calendar API.

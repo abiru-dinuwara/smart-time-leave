@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 /**
- * Days-per-year box + "No annual limit" box for one leave type (BUG-003, update 0012).
+ * Days-per-year box + "No annual limit" box for one leave type.
  * Ticking "No annual limit" disables the number (a disabled input is not sent), so a
  * stale number left in the box can no longer make the save fail with "not both".
  * Unticking it brings the box back. Without JavaScript the server still asks for one

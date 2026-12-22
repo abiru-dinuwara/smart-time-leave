@@ -1,4 +1,4 @@
-// Account-creation integration checks against a local stand-in for the Supabase Auth admin API (update 0012).
+// Account-creation integration checks against a local stand-in for the Supabase Auth admin API.
 // Uses the real installed @supabase/supabase-js. Run with:  npx tsx --test src/lib/supabase/admin-auth.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

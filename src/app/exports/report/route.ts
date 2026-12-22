@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
- * Every HR report download (update 0023), as CSV or XLSX.
+ * Every HR report download, as CSV or XLSX.
  *
  * The rows come from a SECURITY DEFINER database function that checks the caller's role itself and
  * writes an audit entry, and the call is made with the signed-in person's own session — so this

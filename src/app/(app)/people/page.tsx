@@ -15,7 +15,7 @@ export const metadata = { title: 'People' }
 const roleTone = (r: AppRole) => (r === 'admin' ? 'amber' : r === 'ceo' || r === 'chro' ? 'red' : r === 'employee' ? 'gray' : 'blue')
 
 /**
- * People Management (update 0010).
+ * People Management.
  *  - System Administrator: search, create accounts, edit details, assign any of the eight
  *    roles (CEO and CHRO included), assign approvers, activate / deactivate.
  *  - HR and the CHRO: read-only directory (no roles, approvers or account status).

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
- * Scheduled reminder run (update 0015). Called by Vercel Cron (vercel.json) or any
+ * Scheduled reminder run. Called by Vercel Cron (vercel.json) or any
  * scheduler with the header  Authorization: Bearer <CRON_SECRET>.
  * The daily schedule sends on its single run; hourly scheduling respects the chosen
  * local hour. Repeated calls remain safe through the database's once-per-day lock.

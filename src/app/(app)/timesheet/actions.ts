@@ -20,7 +20,7 @@ import { canAddSuggestion } from '@/lib/suggestions/review'
 type Db = Awaited<ReturnType<typeof requirePersonalWorkflow>>['supabase']
 
 /**
- * Where to send the employee back to (BUG-TS-07): today's sheet; a day the approver
+ * Where to send the employee back to: today's sheet; a day the approver
  * sent back for changes (?correct=); or any other earlier day (?date=, the back-dating
  * view). Decided from the sheet's CURRENT status, never from the browser.
  */
@@ -77,7 +77,7 @@ async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormS
 
   const id = field(formData, 'id')
   const sheetDate = field(formData, 'sheet_date')
-  // A calendar suggestion (update 0019) becomes an ordinary draft entry through the same checks below; only the
+  // A calendar suggestion becomes an ordinary draft entry through the same checks below; only the
   // final write differs: the database creates the entry and marks the suggestion accepted in ONE transaction.
   const suggestionId = id ? '' : field(formData, 'suggestion_id')
   let workDate = today
@@ -126,7 +126,7 @@ async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormS
   const { errors, breakMin } = validateTimeEntry(input, others)
   if (hasErrors(errors)) return failed(prev, values, 'Please fix the highlighted fields.', errors)
 
-  // BUG-005 (STLA-097): work outside the project's planned dates is allowed, but needs a short
+  // work outside the project's planned dates is allowed, but needs a short
   // explanation so the project manager can review it. The database enforces the same rule (0013).
   const outsideNote = field(formData, 'outside_dates_note')
   values.outside_dates_note = outsideNote
@@ -206,7 +206,7 @@ export async function submitDay(formData: FormData) {
 }
 
 // ---------------------------------------------------------------------------
-// Meeting suggestions (update 0016)
+// Meeting suggestions
 // ---------------------------------------------------------------------------
 
 /** Only these return paths are accepted from the browser. */
@@ -270,7 +270,7 @@ export async function addMeetings(formData: FormData) {
 }
 
 // ---------------------------------------------------------------------------
-// Google Calendar suggestions (update 0019)
+// Google Calendar suggestions
 // ---------------------------------------------------------------------------
 
 /**

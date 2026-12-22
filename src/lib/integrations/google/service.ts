@@ -1,4 +1,4 @@
-// The Google Calendar connection and import logic (update 0019), written against a small Store
+// The Google Calendar connection and import logic, written against a small Store
 // interface and an injectable fetch, so the whole flow is tested without Google or a database.
 // The real Store (supabase-store.ts) calls the service-role-only database functions of 0019.
 import { timingSafeEqual } from 'node:crypto'

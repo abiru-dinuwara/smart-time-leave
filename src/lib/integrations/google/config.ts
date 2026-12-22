@@ -1,4 +1,4 @@
-// Google OAuth configuration (update 0019). Server-side only: never import this from a client component.
+// Google OAuth configuration. Server-side only: never import this from a client component.
 //
 // One Google Cloud OAuth client serves the whole application; every employee connects their own
 // Google account to it. All four values are secrets or secret-adjacent and are read ONLY from
@@ -13,7 +13,7 @@ export const GOOGLE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/aut
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
 
 /**
- * The extra permission for approved-leave synchronisation (update 0022). `calendar.events.owned` is the
+ * The extra permission for approved-leave synchronisation. `calendar.events.owned` is the
  * NARROWEST Google scope that can create, change and delete events on a calendar the person owns — their
  * own primary calendar. It is asked for only when the employee switches the feature on, and it is added
  * to what they already granted (incremental authorisation), so read-only suggestions keep working for

@@ -30,7 +30,7 @@ export default function PersonForm({
   person?: Profile
   /** Active people who can be assigned as an approver (Managers, CHROs, CEOs). */
   approvers: ApproverOption[]
-  /** For edits: what changing or deactivating this account affects (update 0011). */
+  /** For edits: what changing or deactivating this account affects. */
   impact?: AccountImpact
   action: (fd: FormData) => void | Promise<void>
   returnTo: string
@@ -55,7 +55,7 @@ export default function PersonForm({
   const losesApproverDuty = Boolean(impact && impact.reports > 0 && changesDuty)
   const losesProjects = Boolean(impact && impact.projects > 0 && changesDuty)
   const exempt = route === null
-  // ADM-06: when an account joins the personal workflow from CEO / System Administrator
+  // when an account joins the personal workflow from CEO / System Administrator
   // (or is new), time tracking must be chosen explicitly — never assumed.
   const wasExempt = person ? routeForRole(person.role) === null : true
   const trackDefault = person && !wasExempt ? (person.tracks_time ? 'yes' : 'no') : undefined

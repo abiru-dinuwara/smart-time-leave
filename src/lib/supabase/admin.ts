@@ -13,7 +13,7 @@ import {
 } from './admin-config'
 
 /**
- * SERVER-ONLY privileged Supabase Auth client (update 0010, hardened in update 0012).
+ * SERVER-ONLY privileged Supabase Auth client.
  *
  * Used for exactly one thing: creating a Supabase Authentication account when an
  * active System Administrator adds a user in People Management. It returns ONLY

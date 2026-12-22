@@ -118,7 +118,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const status = sheet?.status ?? 'draft'
   const now = Date.now()
   const windowOpen = status === 'submitted' && !sheet?.reviewed_at && !!sheet?.edit_until && new Date(sheet.edit_until).getTime() > now
-  // BUG-TS-08: a back-dated day submitted moments ago keeps its 30-minute window, like today.
+  // a back-dated day submitted moments ago keeps its 30-minute window, like today.
   const editable = correcting
     ? status === 'changes'
     : backdating
@@ -142,7 +142,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const jiraOn = jiraConfig() !== null
   const dateLabel = fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
-  // Meeting suggestions (update 0016): only while the day can be edited. A missing table (update not
+  // Meeting suggestions: only while the day can be edited. A missing table (update not
   // applied yet) simply hides the panel; the calendar is only read when the person asks for it.
   let meetingsPanel: React.ReactNode = null
   if (editable && !editId && projects.length > 0) {

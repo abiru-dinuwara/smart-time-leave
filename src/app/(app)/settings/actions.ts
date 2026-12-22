@@ -12,11 +12,11 @@ import { reminderSchedule } from '@/lib/reminders/schedule'
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const NOTE_MAX = 300
 const NAME_MAX = 120
-/** Same rule as public._require_correction_reason() in the database (update 0012). */
+/** Same rule as public._require_correction_reason() in the database. */
 const REASON_MIN = 10
 
 /**
- * A change dated before today rewrites history (BUG-002, update 0012): it needs
+ * A change dated before today rewrites history: it needs
  * the explicit "historical correction" acknowledgement AND a meaningful reason.
  * The database enforces the same rule; this only gives a clear message first.
  */
@@ -29,7 +29,7 @@ function correctionReason(f: FormData, field: string, what: string): string {
   return reason
 }
 
-/** Optional note: never shortened — too long is an error the person can fix (update 0011). */
+/** Optional note: never shortened — too long is an error the person can fix. */
 function note(f: FormData, k: string, path = '/settings') {
   const v = text(f, k)
   if (v.length > NOTE_MAX) back(path, 'error', `The note must be ${NOTE_MAX} characters or fewer (${v.length} entered). Nothing was saved.`)
@@ -65,10 +65,10 @@ function readSchedule(f: FormData): { ok: true; days: number[]; dayStart: number
 }
 
 /**
- * Leave allowances (HR / CHRO). Every type needs an explicit choice (BUG-FM-01):
+ * Leave allowances (HR / CHRO). Every type needs an explicit choice:
  * a number of days, or the "No annual limit" box. A blank box is an error, never
  * "unlimited". Reductions that leave people over their allowance need an explicit
- * acknowledgement; approved leave is never changed (BUG-ST-07, POL-09).
+ * acknowledgement; approved leave is never changed.
  */
 export async function savePolicies(formData: FormData) {
   const { supabase } = await requireRole('hr', 'chro')
@@ -96,7 +96,7 @@ export async function savePolicies(formData: FormData) {
       back('/settings', 'error', `Nothing was saved. With these allowances ${rows.map((r) => `${r.employees_over} person(s) would already be over their ${LEAVE_LABEL[r.type]} allowance in ${r.year} (up to ${r.max_committed} days approved or pending)`).join('; ')}. Their approved leave would not change, but new requests would be refused. Tick "I understand" and save again to apply it.`)
     }
   }
-  // Update 0013 (BUG-004 / STLA-084): the database refuses a reduction below approved + pending
+  // the database refuses a reduction below approved + pending
   // leave unless it is confirmed, and records the confirmed one as an authorised exception.
   const ack = formData.get('ack_impact') === 'on'
   let { error } = await supabase.rpc('save_leave_policies', { p_policies: policies, p_ack_impact: ack })
@@ -118,7 +118,7 @@ export async function addHoliday(formData: FormData) {
   const name = text(formData, 'name')
   if (!isIsoDate(date) || !name) back('/settings', 'error', 'Enter a date and a name.')
   if (name.length > NAME_MAX) back('/settings', 'error', `The holiday name must be ${NAME_MAX} characters or fewer (${name.length} entered). Nothing was saved.`)
-  // BUG-002 (update 0012): a holiday on a past date changes the working days already used
+  // a holiday on a past date changes the working days already used
   const historical = date < today
   let reason = ''
   if (historical) {
@@ -127,7 +127,7 @@ export async function addHoliday(formData: FormData) {
     }
     reason = correctionReason(formData, 'reason', `Adding a holiday on ${date}`)
   }
-  // BUG-ST-06: show what the holiday touches before it is added
+  // show what the holiday touches before it is added
   if (formData.get('ack_impact') !== 'on') {
     const { data: impact, error: impErr } = await supabase.rpc('holiday_change_impact', { p_dates: [date] })
     if (impErr) back('/settings', 'error', `The effect of this holiday could not be checked: ${friendly(impErr.message)} Nothing was saved.`)
@@ -162,11 +162,11 @@ export async function deleteHoliday(formData: FormData) {
   back('/settings', 'ok', historical ? 'Holiday removed as a historical correction. The reason is recorded in the audit log.' : 'Holiday removed.')
 }
 
-/** Technical organisation settings (System Administrator only, update 0010). Audited in the database. */
+/** Technical organisation settings (System Administrator only). Audited in the database. */
 export async function saveOrg(formData: FormData) {
   const { supabase } = await requireAdmin()
   const tz = text(formData, 'timezone')
-  // BUG-FM-03: the name is required and never shortened or replaced by a default
+  // the name is required and never shortened or replaced by a default
   const orgName = text(formData, 'org_name')
   if (!orgName) back('/settings', 'error', 'Enter the organisation name. Nothing was saved.')
   if (orgName.length > NAME_MAX) back('/settings', 'error', `The organisation name must be ${NAME_MAX} characters or fewer (${orgName.length} entered). Nothing was saved.`)
@@ -193,12 +193,12 @@ export async function saveOrg(formData: FormData) {
   back('/settings', 'ok', 'Organisation settings saved.')
 }
 
-/** Working-schedule defaults, breaks + timesheet back-dating window (System Administrator only, update 0010). */
+/** Working-schedule defaults, breaks + timesheet back-dating window (System Administrator only). */
 export async function saveSchedule(formData: FormData) {
   const { supabase } = await requireAdmin()
   const s = readSchedule(formData)
   if (!s.ok) back('/settings', 'error', s.error)
-  // BUG-FM-02: a blank box is an error, not 0
+  // a blank box is an error, not 0
   const backdateRaw = text(formData, 'timesheet_backdate_days')
   const backdate = Number(backdateRaw)
   if (backdateRaw === '' || !Number.isInteger(backdate) || backdate < 0 || backdate > 30) back('/settings', 'error', 'Back-dating must be a whole number of working days between 0 and 30.')
@@ -224,7 +224,7 @@ export async function saveSchedule(formData: FormData) {
 /**
  * Set (or replace) a per-employee working-schedule override. HR or CHRO only; the
  * database re-checks the role. A past effective date is a historical correction
- * (BUG-002, update 0012): it needs the acknowledgement and a reason, both enforced
+ *: it needs the acknowledgement and a reason, both enforced
  * again by public.set_employee_schedule(), which also audits previous and new values.
  */
 export async function setEmployeeSchedule(formData: FormData) {
@@ -236,8 +236,8 @@ export async function setEmployeeSchedule(formData: FormData) {
   if (!s.ok) back('/settings', 'error', s.error)
   const historical = from < today
   const ack = formData.get('ack_history') === 'on'
-  // BUG-ST-01: a past effective date rewrites history — show what it touches and require an explicit yes.
-  // If the impact cannot be checked, nothing is saved (fail closed, update 0012).
+  // a past effective date rewrites history — show what it touches and require an explicit yes.
+  // If the impact cannot be checked, nothing is saved (fail closed).
   if (historical && !ack) {
     const { data: impact, error: impErr } = await supabase.rpc('schedule_change_impact', { p_user: user, p_from: from })
     if (impErr) back('/settings', 'error', `The effect of this change could not be checked: ${friendly(impErr.message)} Nothing was saved.`)
@@ -273,7 +273,7 @@ export async function clearEmployeeSchedule(formData: FormData) {
   back('/settings', 'ok', 'Employee schedule override removed.')
 }
 
-/** Reminder settings (System Administrator, update 0015). public.save_reminder_settings checks and audits. */
+/** Reminder settings (System Administrator). public.save_reminder_settings checks and audits. */
 export async function saveReminders(formData: FormData) {
   const { supabase } = await requireAdmin()
   const wait = Number(text(formData, 'approval_reminder_hours'))

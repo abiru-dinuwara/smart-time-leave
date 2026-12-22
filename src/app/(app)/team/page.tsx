@@ -22,7 +22,7 @@ export default async function TeamPage() {
   // CEO and System Administrator have no personal timesheet or leave: never counted in availability.
   const people = ((data ?? []) as Pick<Profile, 'id' | 'full_name' | 'position' | 'role' | 'department' | 'manager_id' | 'tracks_time'>[])
     // availability is about leave and schedules, not time tracking: people who do not
-    // track time still take leave and are shown (BUG-DB-05)
+    // track time still take leave and are shown
     .filter((p) => hasPersonalWorkflow(p.role))
   const ids = people.map((p) => p.id)
 

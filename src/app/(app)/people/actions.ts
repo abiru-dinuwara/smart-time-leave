@@ -12,7 +12,7 @@ import { isAppRole, routeForRole, type AppRole } from '@/lib/shared/types'
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
-/** Optional/required text with a maximum length: never shortened (ADM-04, update 0011). */
+/** Optional/required text with a maximum length: never shortened. */
 function bounded(f: FormData, k: string, label: string, max: number, path: string) {
   const v = text(f, k)
   if (v.length > max) back(path, 'error', `${label} must be ${max} characters or fewer (${v.length} entered). Nothing was saved.`)
@@ -35,7 +35,7 @@ function readAccount(f: FormData, path: string) {
   const route = routeForRole(role)
   const managerRaw = text(f, 'manager_id')
   if (managerRaw && !UUID_RE.test(managerRaw)) back(path, 'error', 'Invalid approver.')
-  // ADM-06: time tracking is an explicit Yes / No for every role with a personal workflow
+  // time tracking is an explicit Yes / No for every role with a personal workflow
   const tracks = text(f, 'tracks_time')
   if (route && tracks !== 'yes' && tracks !== 'no') back(path, 'error', 'Choose whether this person tracks time (Yes or No). Nothing was saved.')
   return {
@@ -52,7 +52,7 @@ function readAccount(f: FormData, path: string) {
 }
 
 /**
- * Update an account (System Administrator only, update 0010). The database is the
+ * Update an account (System Administrator only). The database is the
  * authority — guard_profile_update(), profiles_validate_hierarchy() and RLS — and
  * audits every change. Your own account: name only (nobody changes their own role,
  * approver or status, so the last administrator cannot lock everyone out).
@@ -71,7 +71,7 @@ export async function updatePerson(formData: FormData) {
   } else {
     if (id === text(formData, 'manager_id')) back(path, 'error', 'Nobody can be their own approver.')
     patch = { ...readAccount(formData, path), active: formData.get('active') === 'on' }
-    // ADM-02: a role change or deactivation that affects reports, projects or open requests
+    // a role change or deactivation that affects reports, projects or open requests
     // needs an explicit confirmation from the administrator (shown in the form).
     const { data: cur } = await supabase.from('profiles').select('role, active').eq('id', id).maybeSingle()
     const current = cur as { role: string; active: boolean } | null
@@ -113,7 +113,7 @@ const PASSWORD_MIN = 12
 const PASSWORD_MAX = 128
 
 /**
- * Create a user account entirely in the app (System Administrator only, update 0012).
+ * Create a user account entirely in the app (System Administrator only).
  *  1. requireAdmin(): signed in AND an active System Administrator in the database.
  *  2. Configuration: a valid privileged key for THIS project (names/kinds only are reported).
  *  3. Every field is validated; the approver must be an active person with the role the
@@ -158,7 +158,7 @@ export async function createUser(formData: FormData) {
     if (a.role !== route) back(path, 'error', `The selected approver (${a.full_name}) cannot approve this role. Choose a person with the required approver role. Nothing was created.`)
   }
 
-  // ADM-03: exact, case-insensitive match (no LIKE wildcards), across profiles AND Auth users
+  // exact, case-insensitive match (no LIKE wildcards), across profiles AND Auth users
   const { data: inUse, error: inUseErr } = await supabase.rpc('admin_email_in_use', { p_email: email })
   if (inUseErr) back(path, 'error', `The email address could not be checked (${inUseErr.message}). Nothing was created.`)
   if (inUse) back(path, 'error', `An account with ${email} already exists. Find it in the list below instead of creating a new one. Nothing was created.`)
@@ -216,7 +216,7 @@ export async function createUser(formData: FormData) {
     await undo('the saved role, approver or status did not match what was requested')
   }
 
-  // ADM-05: the audit entry is part of the result; a failure is reported, never hidden
+  // the audit entry is part of the result; a failure is reported, never hidden
   const { error: auditErr } = await supabase.rpc('admin_record_account_created', { p_profile: uid, p_method: `created in the app by ${profile.full_name}` })
   revalidatePath('/', 'layout')
   if (auditErr) {

@@ -27,7 +27,7 @@ export interface EntryFormValues {
   start_time: string
   end_time: string
   break_min: string
-  /** Explanation for work outside the project's planned dates (update 0013). */
+  /** Explanation for work outside the project's planned dates. */
   outside_dates_note?: string
 }
 
@@ -63,7 +63,7 @@ export default function EntryForm({
   const errors: FieldErrors = checked ? clientErrors : state.errors
   const v = state.values ?? entry ?? { project_id: '', task: '', description: '', start_time: '', end_time: '', break_min: '0' }
   const uid = entry?.id ?? 'new'
-  // BUG-005: the explanation box appears when the server warns that the date is outside the
+  // the explanation box appears when the server warns that the date is outside the
   // project's planned dates, or when the entry already has an explanation.
   const noteError = checked ? undefined : state.errors.outside_dates_note
   const showOutsideNote = Boolean(state.errors.outside_dates_note || v.outside_dates_note)

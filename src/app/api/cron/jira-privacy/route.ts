@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
- * Weekly Atlassian Personal Data Reporting run (update 0021). Called by Vercel Cron (vercel.json) or any scheduler
+ * Weekly Atlassian Personal Data Reporting run. Called by Vercel Cron (vercel.json) or any scheduler
  * with  Authorization: Bearer <CRON_SECRET>. Does nothing (and is safe) when Jira is not configured or nobody connected.
  * Atlassian's cycle period is 7 days per account, so it must not be scheduled more often than weekly.
  */

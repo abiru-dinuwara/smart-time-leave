@@ -14,7 +14,7 @@ import type { SP } from '@/components/ui'
 export const metadata = { title: 'Reports & Exports' }
 
 /**
- * One place for every download the signed-in user may take (update 0015).
+ * One place for every download the signed-in user may take.
  * Each card is a plain GET form to a route under /exports; the database decides
  * which rows are included, so a card only appears when the role can use it.
  */

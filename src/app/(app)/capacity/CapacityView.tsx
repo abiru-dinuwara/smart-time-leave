@@ -18,7 +18,7 @@ const pct = (r: number) => `${Math.round(r * 100)}%`
 const weekLabel = (iso: string) => fmtDate(iso, { day: 'numeric', month: 'short' })
 
 /**
- * Capacity forecast (update 0015): scheduled hours minus approved leave for the coming weeks,
+ * Capacity forecast: scheduled hours minus approved leave for the coming weeks,
  * with pending leave shown as a risk. Managers see their team; HR and the CHRO see organisation and project scopes.
  */
 export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<SP>}) {

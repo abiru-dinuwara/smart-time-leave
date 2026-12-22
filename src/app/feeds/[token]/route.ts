@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * The private calendar feed a person subscribes to in Google Calendar, Outlook or Apple Calendar.
- * No sign-in: the long secret token in the address is the key (update 0017). The database function
+ * No sign-in: the long secret token in the address is the key. The database function
  * calendar_feed() returns only that person's own approved / pending leave and the company holidays.
  * A wrong or switched-off token gets an ordinary "not found".
  */

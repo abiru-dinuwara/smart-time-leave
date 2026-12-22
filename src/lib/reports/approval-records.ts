@@ -1,6 +1,6 @@
 // Server-side helpers for the approval queue and approval history.
 // Scope (who can see which requests) is enforced by public.approval_records()
-// in the database (update 0008: assigned approver, or read-only for HR/CHRO); this file only validates and maps filters.
+// in the database; this file only validates and maps filters.
 
 import type { AppContext } from '@/lib/access/auth'
 import { isIsoDate } from '@/lib/shared/dates'

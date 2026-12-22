@@ -1,4 +1,4 @@
-// Provider-neutral shapes for work-activity integrations (update 0019).
+// Provider-neutral shapes for work-activity integrations.
 //
 // Google Calendar is the first provider. A later provider (GitHub, Jira, ...) implements
 // WorkActivityProvider and produces ActivityCandidate values; the suggestion engine and the

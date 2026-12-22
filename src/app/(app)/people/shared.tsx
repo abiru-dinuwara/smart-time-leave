@@ -45,7 +45,7 @@ export interface AccountImpact {
   ownOpen: number
 }
 
-/** What changing or deactivating each account would affect (admin only, update 0011: admin_account_impacts). */
+/** What changing or deactivating each account would affect. */
 export async function loadApproverImpact(supabase: SupabaseClient): Promise<Map<string, AccountImpact>> {
   const { data } = await supabase.rpc('admin_account_impacts')
   return new Map(

@@ -27,7 +27,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
     supabase.from('leave_requests').select('id, type, start_date, end_date').eq('user_id', profile.id).eq('status', 'changes'),
     supabase.from('leave_requests').select('id', { count: 'exact', head: true }).eq('user_id', profile.id).eq('status', 'draft'),
     supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(5),
-    // per-day scheduled AND leave minutes for this week (BUG-DB-02: the target excludes approved leave)
+    // per-day scheduled AND leave minutes for this week
     tracks ? supabase.rpc('person_days', { p_user: profile.id, p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
     tracks ? supabase.rpc('my_project_plan', { p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
     tracks ? supabase.rpc('my_project_plan', { p_from: addDays(weekEnd,1), p_to: addDays(weekEnd,28) }) : Promise.resolve({ data: [], error: null }),
@@ -96,7 +96,7 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
         )}
         {balance.error && <Stat label="Leave balance" value="—" sub="Could not be loaded — refresh to try again" icon="leave" href="/leave" />}
         {annual && (
-          // null allowance = explicitly unlimited (BUG-DB-07), never shown as 0
+          // null allowance = explicitly unlimited, never shown as 0
           <Stat label="Annual leave left" value={annual.remaining == null ? 'Unlimited' : <>{n1(annual.remaining)}<small> days</small></>} sub={annual.allocated == null ? `No annual limit · ${n1(annual.used)} used · ${n1(annual.pending)} pending` : `${n1(annual.used)} used · ${n1(annual.pending)} pending · of ${n1(annual.allocated)}`} icon="leave" href="/leave" />
         )}
         {sick && <Stat label="Sick leave left" value={sick.remaining == null ? 'Unlimited' : <>{n1(sick.remaining)}<small> days</small></>} sub={sick.allocated == null ? 'No annual limit' : `of ${n1(sick.allocated)} days`} icon="leave" href="/leave" />}

@@ -1,5 +1,5 @@
 // Capacity forecast: scheduled time minus approved leave, per person per ISO week,
-// from public.capacity_forecast() (update 0015). The database decides who is visible:
+// from public.capacity_forecast(). The database decides who is visible:
 //   team    — an approver's validly assigned people (Manager, CHRO)
 //   org     — everyone with a personal workflow (HR, CHRO)
 //   project — a project's active team and its PM (HR, CHRO)
@@ -109,7 +109,7 @@ export function capacityWarnings(weeks: WeekSummary[], fmtWeek: (iso: string) =>
 
 export const pctTone = (r: number): 'g' | 'a' | 'r' => (r >= 0.85 ? 'g' : r >= 0.7 ? 'a' : 'r')
 
-// ------------------------------------------------------------------ update 0023: the plan view
+// ------------------------------------------------------------------ the plan view
 
 import type { PlanRow } from '@/lib/capacity/capacity-plan'
 

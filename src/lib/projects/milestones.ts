@@ -1,4 +1,4 @@
-// Project milestone types (update 0018). A project's DEADLINE is not a milestone: it stays
+// Project milestone types. A project's DEADLINE is not a milestone: it stays
 // in projects.deadline. A milestone is a separate, dated event such as a release or launch.
 // The list matches the CHECK constraint on public.project_milestones.kind.
 

@@ -47,10 +47,10 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const role = profile.role
   // Project managers work only with their own projects.
   if (role === 'pm' && project.pm_id !== profile.id) redirect('/projects?error=' + encodeURIComponent('You can only open projects you manage.'))
-  // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO uses the aggregate workspace only.
+  // Mirrors public.can_manage_project(): HR and the CHRO any project, PMs their own. CEO uses the aggregate workspace only.
   const canManage = role === 'hr' || role === 'chro' || (role === 'pm' && project.pm_id === profile.id)
   const canArchive = role === 'pm' && project.pm_id === profile.id
-  // Milestones (update 0018): only the project's own PM writes them (database policy can_edit_project_plan); others read.
+  // Milestones: only the project's own PM writes them (database policy can_edit_project_plan); others read.
   const canEditPlan = canArchive && project.status === 'active'
   const activeTab = projectTab(one(sp.tab) ?? (one(sp.q) || one(sp.department) || one(sp.role) ? 'team' : undefined), canManage, canArchive)
   const tabItems: {key: ProjectTab; label: string}[] = [
@@ -89,7 +89,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const weekEnd=addDays(weekStart,6)
   const weekRes=activeTab==='overview'?await fetchProjectEffort(supabase,weekStart,weekEnd,id):{rows:[],error:null}
 
-  // Planned work per person (update 0023). Row-level security keeps this to the project's managers,
+  // Planned work per person. Row-level security keeps this to the project's managers,
   // the people planned, HR and leadership; it is hidden entirely when 0023 is not applied yet.
   type Alloc = { daily_minutes: Record<string,number> | null; id: string; employee_id: string; from_date: string; to_date: string; hours_per_week: number; note: string; ended_on: string | null }
   let allocations: Alloc[] | null = null
@@ -114,7 +114,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
     preferences=(pref.data??[]) as Preference[]
     prefError=Boolean(pref.error)
   }
-  // Jira mappings (update 0020): visible only to people who manage this project (row-level security). Hidden when 0020 is not applied.
+  // Jira mappings: visible only to people who manage this project (row-level security). Hidden when 0020 is not applied.
   type JiraMap = { id: string; site_id: string; site_name: string; jira_project_key: string }
   let jiraMappings = null as JiraMap[] | null
   let jiraSites: { site_id: string; site_name: string }[] = []

@@ -1,4 +1,4 @@
-// Company-time-zone helpers for suggestions (update 0019). No dependencies; DST-safe.
+// Company-time-zone helpers for suggestions. No dependencies; DST-safe.
 import { addDays } from '@/lib/shared/dates'
 
 const fmtCache = new Map<string, Intl.DateTimeFormat>()

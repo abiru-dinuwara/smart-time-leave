@@ -1,4 +1,4 @@
-// The Jira Cloud connection and import logic (update 0020), written against a small Store interface and an
+// The Jira Cloud connection and import logic, written against a small Store interface and an
 // injectable fetch, so the whole flow is tested without Atlassian or a database. The real Store (runtime.ts) calls
 // the service-role-only database functions of 0019 / 0020.
 import { timingSafeEqual } from 'node:crypto'

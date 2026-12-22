@@ -1,4 +1,4 @@
-// The dependency-free .xlsx writer (update 0023): a valid archive, numbers that stay numbers,
+// The dependency-free .xlsx writer: a valid archive, numbers that stay numbers,
 // and text that can never be executed as a formula.
 import test from 'node:test'
 import assert from 'node:assert/strict'

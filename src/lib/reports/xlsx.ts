@@ -1,4 +1,4 @@
-// A small, dependency-free .xlsx writer (update 0023).
+// A small, dependency-free .xlsx writer.
 //
 // Excel files are ZIP archives of XML. Writing the few parts we need by hand keeps the project
 // free of another dependency, and keeps full control over what is written — in particular, text

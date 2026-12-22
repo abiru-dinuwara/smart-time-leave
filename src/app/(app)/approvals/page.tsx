@@ -37,7 +37,7 @@ type Cf = {
   owner: Who | null
 }
 
-/** Teammate leave overlapping a request being decided (BUG-003). No leave reasons. */
+/** Teammate leave overlapping a request being decided. No leave reasons. */
 type Clash = { name: string; status: 'pending' | 'approved'; start_date: string; end_date: string; half: 'none' | 'AM' | 'PM' }
 type ClashRow = Omit<Clash, 'name'> & { id: string; user_id: string; person: { full_name: string; manager_id: string | null; active: boolean } | null }
 
@@ -134,7 +134,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   const conflictDays = new Set(cfRaw.map((c) => `${c.user_id}|${c.work_date}`))
 
   // Leave: the content shown and the revision submitted with a decision come from the SAME
-  // row read, so the approver always decides exactly the version on screen (update 0011).
+  // row read, so the approver always decides exactly the version on screen.
   const leaveRev = new Map<string, LeaveRev>()
   let revError: string | null = null
   if (tab === 'leave' && leave.length) {
@@ -146,7 +146,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
     for (const l of (data ?? []) as LeaveRev[]) leaveRev.set(l.id, l)
   }
 
-  // BUG-003 (STLA-061): team-clash warning for the approver. Teammates = other active
+  // team-clash warning for the approver. Teammates = other active
   // people with the same assigned approver as the requester (the same rule as the
   // requester's own clash preview, public.team_leave_clash). Only pending/approved
   // leave counts. This is information only: it never blocks or rejects the request.
@@ -296,7 +296,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                   {cur && cur.status === 'pending' ? (
                     <form action={decideLeave} className="decide">
                       <input type="hidden" name="id" value={r.request_id} />
-                      {/* the version on screen: a decision is refused if the requester edited it since (update 0011) */}
+                      {/* the version on screen: a decision is refused if the requester edited it since */}
                       <input type="hidden" name="revision" value={cur.revision} />
                       <DecisionControls uid={r.request_id} what="leave request" who={r.owner_name} />
                     </form>

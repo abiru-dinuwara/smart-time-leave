@@ -1,4 +1,4 @@
-// Google OAuth 2.0 authorization-code flow with PKCE (update 0019). Pure functions over an
+// Google OAuth 2.0 authorization-code flow with PKCE. Pure functions over an
 // injectable fetch, so every step is tested with mocked Google responses.
 import { createHash, randomBytes } from 'node:crypto'
 import { CALENDAR_SCOPE, CALENDAR_WRITE_SCOPE, GOOGLE_SCOPES, GOOGLE_SCOPES_WITH_WRITE, type GoogleConfig } from './config'

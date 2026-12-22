@@ -3,7 +3,7 @@
 import { useState, type TextareaHTMLAttributes } from 'react'
 
 /**
- * A textarea with a visible character count (update 0011).
+ * A textarea with a visible character count.
  * It deliberately has NO maxLength: browsers silently cut pasted text at maxLength,
  * and silent truncation is not allowed. Over-long text stays in the box, the count
  * turns red, and the form's validation (and the database) refuses it with a message.

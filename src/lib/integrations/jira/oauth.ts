@@ -1,4 +1,4 @@
-// Atlassian OAuth 2.0 (3LO) authorization-code flow (update 0020). Pure functions over an injectable fetch,
+// Atlassian OAuth 2.0 (3LO) authorization-code flow. Pure functions over an injectable fetch,
 // so every step is tested with mocked Atlassian responses (a mocked test does NOT prove real OAuth works).
 //
 // Facts used here come from developer.atlassian.com ("OAuth 2.0 (3LO) apps"):

@@ -1,5 +1,5 @@
 /**
- * Privileged Supabase key: detection, validation and diagnostics (update 0012).
+ * Privileged Supabase key: detection, validation and diagnostics.
  *
  * Pure functions over an environment object, so they can be unit-tested and so the
  * real `process.env` is only read by the server-only module `admin.ts`.

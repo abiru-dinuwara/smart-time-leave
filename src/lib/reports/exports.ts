@@ -1,7 +1,7 @@
 // Shared helpers for the CSV download routes under /exports.
 // Every export reads through the signed-in user's own Supabase session, so the
 // database decides which rows they may see (RLS and the SECURITY DEFINER export
-// functions in update 0015). The role checks here only give a clear message early.
+// functions). The role checks here only give a clear message early.
 
 import { getContext, type AppContext } from '@/lib/access/auth'
 import { addDays, isIsoDate } from '@/lib/shared/dates'

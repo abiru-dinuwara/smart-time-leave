@@ -127,9 +127,9 @@ export const REASON_MAX = 1000
 export const HALF_VALUES = ['none', 'AM', 'PM'] as const
 
 /**
- * What the person asked to do with a leave request (update 0011). Each button sends
+ * What the person asked to do with a leave request. Each button sends
  * one of these explicitly; a missing or unknown value is refused, never treated as
- * "submit" (BUG-FM-05).
+ * "submit".
  *   draft        save without sending (new request, draft, or changes requested)
  *   submit       send a new request or a draft for approval
  *   resubmit     send a request back after the approver asked for changes

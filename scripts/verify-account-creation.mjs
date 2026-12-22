@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // =====================================================================
-// Verify in-app account creation against a REAL Supabase project (update 0012).
+// Verify in-app account creation against a REAL Supabase project.
 //
 // TRUSTED OPERATOR TOOL for STAGING. Run it from your own machine with the SAME
 // values the deployment uses. Keys are read from the environment only and are

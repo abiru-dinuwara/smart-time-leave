@@ -1,4 +1,4 @@
-// What is actually written into the employee's calendar for one approved leave day (update 0022),
+// What is actually written into the employee's calendar for one approved leave day,
 // and how the three write calls behave when Google answers awkwardly. Google is mocked throughout.
 import test from 'node:test'
 import assert from 'node:assert/strict'

@@ -1,4 +1,4 @@
-// Jira Cloud REST API v3 reads and conversion into suggestion items (update 0020). Read-only: no write call exists here.
+// Jira Cloud REST API v3 reads and conversion into suggestion items. Read-only: no write call exists here.
 //
 // Data minimisation: only the fields below are requested. Comments, descriptions, attachments, assignee e-mails and
 // other people's worklogs are never stored (other people's worklogs are fetched with the issue's worklog page because

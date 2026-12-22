@@ -31,14 +31,14 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
     ids.length ? supabase.from('daily_timesheets').select('user_id, status').in('user_id', ids).eq('work_date', today) : Promise.resolve({ data: [] }),
     fetchApprovalRecords(supabase, { sort: 'decided', dir: 'desc' }, { limit: 8 }),
     ids.length ? Promise.all(ids.map((id) => supabase.rpc('person_days', { p_user: id, p_from: weekStart, p_to: weekEnd }))) : Promise.resolve([]),
-    // schedule-aware availability today for the people assigned to me (BUG-DB-01/03)
+    // schedule-aware availability today for the people assigned to me
     ids.length ? supabase.rpc('team_availability', { p_date: today }) : Promise.resolve({ data: [], error: null }),
-    // next week's capacity (update 0015); hidden when the database does not have it yet
+    // next week's capacity; hidden when the database does not have it yet
     ids.length ? fetchCapacity(supabase, nextMon, addDays(nextMon, 6), 'team') : Promise.resolve({ rows: [], error: null }),
   ])
   const nextWeek = capRes.error ? null : summariseWeeks(capRes.rows)[0] ?? null
   const targetsArr = targets as { data: { working_minutes: number; leave_minutes: number }[] | null }[]
-  // weekly target = scheduled minutes minus approved leave (BUG-DB-02)
+  // weekly target = scheduled minutes minus approved leave
   const weekTargetOf = new Map(ids.map((id, i) => [id, (targetsArr[i]?.data ?? []).reduce((s, d) => s + Math.max(0, d.working_minutes - d.leave_minutes), 0)]))
   const avail = new Map(((availRes.data ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
   const availError = Boolean(availRes.error) || reports.some(r => !avail.has(r.id))
@@ -59,7 +59,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const minsFor = (id: string) => ents.filter((e) => e.user_id === id).reduce((s, e) => s + entryMinutes(e), 0)
   const approvedFor = (id: string) => ents.filter((e) => e.user_id === id && e.status === 'approved').reduce((s, e) => s + entryMinutes(e), 0)
   const trackers = reports.filter((r) => r.tracks_time)
-  // expected today = people who track time, are scheduled to work today and are not on full-day leave (BUG-DB-03)
+  // expected today = people who track time, are scheduled to work today and are not on full-day leave
   const expectedToday = trackers.filter((r) => (avail.get(r.id)?.working_minutes ?? 0) > 0 && !awayToday(r.id))
   const submittedToday = expectedToday.filter((r) => ['submitted', 'approved'].includes(todaySheets.get(r.id) ?? '')).length
 

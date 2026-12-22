@@ -53,7 +53,7 @@ export default async function LeaveHistory({
     : { data: [] }
   const history = (histRes.data ?? []) as unknown as Hist[]
 
-  // Calendar sync state of these requests (update 0022). Row-level security keeps this to the owner,
+  // Calendar sync state of these requests. Row-level security keeps this to the owner,
   // and the table holds no calendar content — only which day is waiting, done or in trouble.
   let syncRows: (LeaveSyncRow & { leave_request_id: string })[] = []
   let conn: ConnectionState = { connected: false, needsReconnect: false, leaveSyncEnabled: false, writeGranted: false }

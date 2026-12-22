@@ -1,4 +1,4 @@
-// The approved-leave calendar worker (update 0022).
+// The approved-leave calendar worker.
 //
 // The database holds a durable outbox: one row per approved leave DAY saying whether an event must
 // exist ('present') or be gone ('absent'). This worker claims due rows, talks to Google, and reports

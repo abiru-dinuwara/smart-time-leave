@@ -1,4 +1,4 @@
-// One reminder run (update 0015). Pure orchestration over a small Store interface so it
+// One reminder run. Pure orchestration over a small Store interface so it
 // can be tested without a database; lib/reminders/server.ts binds it to Supabase.
 //
 // Rules:

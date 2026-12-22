@@ -1,4 +1,4 @@
-// The deterministic, rule-based suggestion engine (update 0019). No AI service, no randomness:
+// The deterministic, rule-based suggestion engine. No AI service, no randomness:
 // the same calendar and the same projects always give the same suggestions.
 //
 //   PAY - Project Planning Meeting, 09:00-10:30  ->  project PAY, task "Project Planning Meeting",

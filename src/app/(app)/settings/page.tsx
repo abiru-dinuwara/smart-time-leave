@@ -58,7 +58,7 @@ const workedMin = (o: { day_start_min: number; break_start_min: number; break_en
   o.day_end_min - o.day_start_min - (o.break_end_min - o.break_start_min)
 
 /**
- * Settings (update 0010), split by authority:
+ * Settings, split by authority:
  *  - System Administrator: TECHNICAL settings only — organisation name, time zone, allowed
  *    email domain, default working week, working hours, breaks, timesheet back-dating.
  *  - HR and the CHRO: HR BUSINESS policies — leave allowances, company holidays and
@@ -75,7 +75,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
 
 async function TechnicalSettings({ ctx, sp }: { ctx: AppContext; sp: Awaited<SP> }) {
   const { org, supabase } = ctx
-  // Reminder settings + the last 14 days of reminders as counts (update 0015). Read with the
+  // Reminder settings + the last 14 days of reminders as counts. Read with the
   // administrator's own session; a database without 0015 simply shows a short note.
   const [remRes, logRes] = await Promise.all([
     supabase.from('org_settings').select('reminders_enabled, reminder_hour, reminder_email, reminder_slack, approval_reminder_hours').maybeSingle(),

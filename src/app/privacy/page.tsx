@@ -3,7 +3,7 @@ import Link from 'next/link'
 export const metadata = { title: 'Privacy policy' }
 
 // Public page (no login): Google's OAuth consent screen links to it. Keep it factual and in step with
-// update 0019 (src/lib/integrations/google, supabase/migrations/0019_*).
+// the Google integration (src/lib/integrations/google).
 export default function PrivacyPage() {
   return (
     <main className="legal">

@@ -1,5 +1,5 @@
 // Google Calendar API (events.list on the PRIMARY calendar) and conversion of its events into
-// provider-neutral ActivityCandidate values (update 0019). Read-only: no write call exists here.
+// provider-neutral ActivityCandidate values. Read-only: no write call exists here.
 //
 // Data minimisation: the request asks Google for only the fields below. Attendee e-mail
 // addresses, descriptions, locations, meeting links and attachments are never requested, so

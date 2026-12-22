@@ -20,7 +20,7 @@ type Entry = { user_id: string; work_date: string; start_time: string; end_time:
 type Leave = { id: string; user_id: string; revision: number; type: LeaveType; start_date: string; end_date: string; half: 'none' | 'AM' | 'PM'; days: number; reason: string | null; status: 'pending' | 'approved' }
 
 /**
- * Team Week (update 0015): for one week, each assigned person's scheduled time, logged
+ * Team Week: for one week, each assigned person's scheduled time, logged
  * time, timesheet status and leave side by side. The approver reviews it, ticks what is
  * right and approves those items together. Rejecting or requesting changes stays on the
  * Approvals page, where a comment can be written for each request.

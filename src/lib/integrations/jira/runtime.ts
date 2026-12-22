@@ -1,5 +1,5 @@
 import 'server-only'
-// Binds the Jira logic to this server's environment and Supabase (update 0020).
+// Binds the Jira logic to this server's environment and Supabase.
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseConfig } from '@/lib/supabase/config'
 import { selectKey } from '@/lib/supabase/admin-config'
@@ -104,7 +104,7 @@ export function disconnectDeps(): DepsResult {
   return { ok: true, deps: { store, cfg: { clientId: '', clientSecret: '', redirectUri: '' }, key, fetch, now: () => new Date() } }
 }
 
-/** Database side of the weekly Atlassian personal data report (update 0021). Service role, server functions only. */
+/** Database side of the weekly Atlassian personal data report. Service role, server functions only. */
 export function privacyStore(): PrivacyStore | null {
   const config = getSupabaseConfig()
   const selected = selectKey(process.env)

@@ -10,7 +10,7 @@ import { projectTabHref } from '@/lib/projects/project-workspace'
 import { MILESTONE_NAME_MAX, isMilestoneKind } from '@/lib/projects/milestones'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-/** Hours: a blank box is an error, never a silent 0 (PRJ-05, update 0011). "0" is a real value. */
+/** Hours: a blank box is an error, never a silent 0. "0" is a real value. */
 const hours = (v: string) => (v === '' ? NaN : Number(v))
 
 export async function createProject(formData: FormData) {
@@ -91,7 +91,7 @@ export async function setProjectStatus(formData: FormData) {
   const id = text(formData, 'id')
   const ret = text(formData, 'return') === 'detail' ? projectTabHref(id, 'settings') : '/projects'
   if (!UUID_RE.test(id)) back('/projects', 'error', 'Invalid project.')
-  // PRJ-06 / BUG-FM-04: only the two real statuses; anything else is refused, not mapped to "active"
+  // only the two real statuses; anything else is refused, not mapped to "active"
   const status = text(formData, 'status')
   if (status !== 'archived' && status !== 'active') back(ret, 'error', 'Invalid project status. Nothing was changed.')
   const { data, error } = await supabase.from('projects').update({ status }).eq('id', id).select('id')
@@ -140,7 +140,7 @@ export async function unassignMember(formData: FormData) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Project milestones (update 0018): releases, launches, go-lives …    */
+/* Project milestones: releases, launches, go-lives …    */
 /* A milestone is a real dated event a project manager entered. It is   */
 /* separate from the project deadline, and the leave assistant never    */
 /* turns one into the other. Only the project's own PM can change them; */
@@ -206,7 +206,7 @@ export async function deleteMilestone(formData: FormData) {
 }
 
 // ---------------------------------------------------------------------------
-// Jira project mappings (update 0020)
+// Jira project mappings
 // ---------------------------------------------------------------------------
 
 /** The database function is the authority (it checks can_manage_project and the site again); this only words its answer. */

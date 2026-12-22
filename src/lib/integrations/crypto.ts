@@ -1,4 +1,4 @@
-// Encryption of integration tokens at rest (update 0019).
+// Encryption of integration tokens at rest.
 //
 // AES-256-GCM with a random 96-bit nonce per value. The key comes from the server-only
 // variable INTEGRATION_TOKEN_ENCRYPTION_KEY (32 random bytes, base64 or 64 hex characters).

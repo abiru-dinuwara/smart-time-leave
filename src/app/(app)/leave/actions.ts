@@ -12,10 +12,10 @@ import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 /**
  * Create / edit a leave request, either as a draft or submitted for approval.
  * A request that is already PENDING may be edited only within 30 minutes of its latest
- * submission (update 0010): it stays pending, keeps its id, submission times and deadline,
+ * submission: it stays pending, keeps its id, submission times and deadline,
  * and can never become a draft again. The database is the authority (lr_update RLS +
  * leave_before_write); this action only picks the right path and message.
- * The database decides who approves it (update 0008): the requester's assigned Manager
+ * The database decides who approves it: the requester's assigned Manager
  * (Employee, Team Leader, PM), CHRO (Manager, HR) or CEO (CHRO) — never from the form.
  * "Today" comes from the company time zone on the server, never from the browser.
  * The database repeats every critical check (migration 0003).
@@ -28,7 +28,7 @@ export async function saveLeave(prev: FormState, formData: FormData): Promise<Fo
   const values: Record<string, string> = { ...input }
   const fail = (message: string, errors: FormState['errors'] = {}): FormState => ({ errors, message, values, attempt: prev.attempt + 1 })
 
-  // The action is never guessed (BUG-FM-05): every button sends an explicit intent.
+  // The action is never guessed: every button sends an explicit intent.
   if (!isLeaveIntent(rawIntent)) return fail('Choose Save as draft or Submit. Nothing was saved.')
   const intent: LeaveIntent = rawIntent
 
@@ -102,7 +102,7 @@ export interface LeavePreview {
 }
 
 /**
- * Live, read-only preview while the form is filled in (BUG-LV-04/05, UX-05/06/07):
+ * Live, read-only preview while the form is filled in:
  * the working days in the requester's OWN schedule, the balance of every calendar
  * year touched, and colleagues off on exactly these dates. Nothing is saved; the
  * database repeats every check on submit.
@@ -136,7 +136,7 @@ export async function previewLeave(input: { type: string; start_date: string; en
 /**
  * Cancel a draft, pending or changes-requested request (non-destructive: the record and
  * its history are kept with status "cancelled"). Abandoned drafts are cancelled too —
- * leave requests are never deleted (update 0010). Approved leave cannot be cancelled
+ * leave requests are never deleted. Approved leave cannot be cancelled
  * directly; it needs an approved cancellation request (enforced in the database).
  */
 export async function cancelLeave(formData: FormData) {
@@ -165,7 +165,7 @@ export async function requestLeaveCancellation(formData: FormData) {
 }
 
 // ---------------------------------------------------------------------------
-// Leave in my calendar (update 0017)
+// Leave in my calendar
 // ---------------------------------------------------------------------------
 export async function rotateCalendarFeed() {
   const { supabase } = await requirePersonalWorkflow()
@@ -184,7 +184,7 @@ export async function revokeCalendarFeed() {
 }
 
 /**
- * "Retry calendar sync" for the signed-in employee's own leave (update 0022). It only resets the failed
+ * "Retry calendar sync" for the signed-in employee's own leave. It only resets the failed
  * days and runs them again; the leave itself, its balance and its history are never touched.
  */
 export async function retryLeaveCalendarSync(formData: FormData) {

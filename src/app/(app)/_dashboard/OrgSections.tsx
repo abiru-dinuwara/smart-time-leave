@@ -10,11 +10,11 @@ import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/shar
 /** Shape returned by public.org_overview() (migration 0005). Totals only — no reasons or entry details. */
 export interface OrgOverview {
   active_employees: number
-  /** people with a personal timesheet/leave workflow (update 0011) */
+  /** people with a personal timesheet/leave workflow */
   workforce?: number
-  /** fully absent today (schedule-aware, update 0011) */
+  /** fully absent today (schedule-aware) */
   away_today: number
-  /** on a half day today (update 0011) */
+  /** on a half day today */
   partial_today?: number
   by_department: { department: string; headcount: number; away_today: number }[]
   by_role: Partial<Record<AppRole, number>>

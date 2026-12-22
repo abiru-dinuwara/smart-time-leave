@@ -1,4 +1,4 @@
-// Jira Cloud OAuth 2.0 (3LO) configuration (update 0020). Server-side only: never import this from a client component.
+// Jira Cloud OAuth 2.0 (3LO) configuration. Server-side only: never import this from a client component.
 //
 // One Atlassian OAuth app ("Smart Time & Leave") serves the whole application; every employee connects their
 // own Atlassian account to it. These variables are deliberately NOT the same as the older optional JIRA_SITE_URL /

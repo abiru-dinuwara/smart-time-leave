@@ -38,8 +38,8 @@ export async function approverInfo(ctx: Pick<AppContext, 'supabase' | 'profile'>
       sentence: `You do not have an assigned ${level} yet, so requests cannot be submitted. ${fix}`,
     }
   }
-  // my_approver() (update 0011) answers for the caller's own approver whatever that
-  // person's role, so the result never depends on what RLS lets this user read (BUG-DB-09).
+  // my_approver() answers for the caller's own approver whatever that
+  // person's role, so the result never depends on what RLS lets this user read.
   const { data, error } = await ctx.supabase.rpc('my_approver')
   if (error) {
     return {

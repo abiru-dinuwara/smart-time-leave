@@ -1,4 +1,4 @@
-// The capacity formulas (update 0023). These are the numbers every screen and export shows, so
+// The capacity formulas. These are the numbers every screen and export shows, so
 // each rule is pinned down here: no negative capacity, no double counting, pending never deducted,
 // no averaging of percentages, and no made-up value when there is nothing to divide by.
 import test from 'node:test'

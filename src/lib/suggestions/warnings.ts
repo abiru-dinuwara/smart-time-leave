@@ -1,4 +1,4 @@
-// Review warnings shown on each suggestion card and re-checked when accepting (update 0019).
+// Review warnings shown on each suggestion card and re-checked when accepting.
 // Pure: the page passes in the person's own day context; the database enforces the hard rules again.
 import { toMin } from '@/lib/shared/dates'
 

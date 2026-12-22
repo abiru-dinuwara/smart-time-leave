@@ -1,4 +1,4 @@
-// Plain-language result of "Get Suggestions" (update 0019). Pure, so it is tested.
+// Plain-language result of "Get Suggestions". Pure, so it is tested.
 import type { SkipCounts, SkipReason } from '@/lib/integrations/types'
 import type { JiraSkipCounts, JiraSkipReason } from '@/lib/integrations/jira/jira-api'
 
@@ -33,7 +33,7 @@ export function syncSummary(r: SummaryInput, isToday: boolean): string {
   return parts.join(' ')
 }
 
-// ------------------------------------------------------------------ Jira (update 0020)
+// ------------------------------------------------------------------ Jira
 
 const JIRA_SKIP_TEXT: Record<JiraSkipReason, string> = {
   no_duration: 'worklogs with no length', crosses_midnight: 'worklogs running past midnight', not_finished: 'worklogs that have not finished yet',

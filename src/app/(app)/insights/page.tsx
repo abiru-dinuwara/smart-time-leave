@@ -15,7 +15,7 @@ const bucketLabel = (iso: string, unit: 'week' | 'month') =>
   unit === 'month' ? fmtDate(iso, { month: 'short', year: '2-digit' }) : fmtDate(iso, { day: 'numeric', month: 'short' })
 
 /**
- * Leadership utilisation (update 0023). Every number is an organisation total built from approved
+ * Leadership utilisation. Every number is an organisation total built from approved
  * work and real schedules: no names, no leave reasons, no calendar or Jira detail.
  *
  *   utilisation = approved worked hours ÷ available hours   (totals, never an average of percentages)

@@ -12,17 +12,17 @@ const sessionLabel = (s: 'full' | 'AM' | 'PM') => (s === 'full' ? 'Full day' : s
 type Day = { work_date: string; working_minutes: number; leave_minutes: number; holiday: string | null; non_working: boolean; full_leave: boolean }
 
 /**
- * One working week at a glance (any week: ?tab=week&week=YYYY-MM-DD, BUG-TS-11):
+ * One working week at a glance (any week: ?tab=week&week=YYYY-MM-DD):
  * each day's scheduled minutes (from the employee's schedule on THAT date), what
  * they logged, approved leave, the timesheet status and open conflicts. A day only
- * offers "Open" when it can actually be edited (BUG-TS-13); other days with records
- * offer a read-only "View". Leave days say "On leave", not "Nothing logged" (BUG-TS-12).
+ * offers "Open" when it can actually be edited; other days with records
+ * offer a read-only "View". Leave days say "On leave", not "Nothing logged".
  */
 export default async function WeekView({ ctx, week }: { ctx: Pick<AppContext, 'supabase' | 'profile' | 'org' | 'today'>; week?: string }) {
   const { supabase, profile, today } = ctx
   const thisWeek = mondayOf(today)
   const requested = week && isIsoDate(week) ? mondayOf(week) : thisWeek
-  // STLA-073 (update 0012): any past week and up to a year ahead can be VIEWED (e.g. to see
+  // any past week and up to a year ahead can be VIEWED (e.g. to see
   // approved leave). Future days stay read-only: nothing below offers "Open" for them, and
   // the database still enforces the timesheet editing window. Outside that range the
   // current week is shown with a message instead of silently jumping back.

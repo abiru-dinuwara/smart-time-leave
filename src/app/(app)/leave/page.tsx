@@ -26,7 +26,7 @@ const REQ_COLS = 'id, type, start_date, end_date, half, days, reason, status, de
 
 /**
  * Pending requests are editable for 30 minutes after their latest (re)submission, until an
- * approver decides (update 0010). Display only — lr_update + leave_before_write decide.
+ * approver decides. Display only — lr_update + leave_before_write decide.
  */
 const pendingEditable = (r: Pick<Req, 'status' | 'decided_at' | 'edit_until'>, now: number) =>
   r.status === 'pending' && !r.decided_at && Boolean(r.edit_until) && new Date(r.edit_until as string).getTime() > now
@@ -77,7 +77,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
     approverInfo(ctx),
   ])
   const balances = (balRes.data ?? []) as LeaveBalanceRow[]
-  // next year's balance is shown as soon as anything is booked or requested in it (BUG-LV-05)
+  // next year's balance is shown as soon as anything is booked or requested in it
   const balancesNext = ((balNextRes.data ?? []) as LeaveBalanceRow[]).filter((b) => b.used + b.pending > 0)
   const loadErrors = [
     balRes.error && 'leave balances',

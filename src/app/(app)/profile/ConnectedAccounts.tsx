@@ -13,7 +13,7 @@ interface Connection {
   connection_status: 'active' | 'needs_reconnect'
   status_detail: string | null
   last_synced_at: string | null
-  /** update 0022; null when that database update has not been applied yet */
+  /** null when the database migration for leave sync has not been applied yet */
   leave_sync_enabled?: boolean | null
   leave_write_granted?: boolean | null
   last_leave_sync_at?: string | null
@@ -76,7 +76,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
   let dbMissing = Boolean(error)
   let leaveSyncAvailable = !error
   if (error) {
-    // 0022 not applied yet: fall back to the columns update 0019 created, so the card still works.
+    // Leave-sync migration not applied yet: fall back to the original columns so the card still works.
     const legacy = await supabase
       .from('calendar_connections')
       .select('connected_account_email, connection_status, status_detail, last_synced_at')

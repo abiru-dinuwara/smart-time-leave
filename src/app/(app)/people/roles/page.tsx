@@ -7,7 +7,7 @@ import { PeopleTabs } from '../shared'
 export const metadata = { title: 'Roles & Permissions' }
 
 /**
- * The fixed permission matrix (update 0010). Enforced by the database; shown here for reference.
+ * The fixed permission matrix. Enforced by the database; shown here for reference.
  * Every row matches the menu (src/lib/nav.ts) and the page guards, so two people with the
  * same role always get the same features. What differs between them is only their data:
  * who is assigned to them as approver, and whether time tracking is on for them.

@@ -8,7 +8,7 @@ import { APP_ROLES, ROLE_LONG_LABEL, type AppRole } from '@/lib/shared/types'
 type Issue = { issue: 'no_approver' | 'pending_without_approver'; full_name: string; detail: string }
 
 /**
- * System Administrator dashboard (update 0010). Every number comes from the database:
+ * System Administrator dashboard. Every number comes from the database:
  * accounts (profiles), routing problems (approval_routing_issues — CEO and System
  * Administrator accounts never need an approver, so they are never listed), and the
  * latest audit entries. No personal timesheet / leave, no business approvals.

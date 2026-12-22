@@ -9,7 +9,7 @@ import { isIsoDate } from '@/lib/shared/dates'
 import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 
 /**
- * After a leave decision is COMMITTED, give the employee's own Google Calendar a nudge (update 0022).
+ * After a leave decision is COMMITTED, give the employee's own Google Calendar a nudge.
  * It runs outside the approval, never throws, and a Google problem leaves the decision untouched:
  * anything that does not get through here is retried later from the durable queue.
  */
@@ -24,7 +24,7 @@ const DECISIONS = ['approved', 'rejected', 'changes'] as const
 const LABEL: Record<(typeof DECISIONS)[number], string> = { approved: 'approved', rejected: 'rejected', changes: 'sent back for changes' }
 const NOTE_MAX = 500
 
-/** A comment is never shortened: too long is an error the approver can fix (update 0011). */
+/** A comment is never shortened: too long is an error the approver can fix. */
 function readNote(f: FormData, path: string) {
   const note = text(f, 'note')
   if (note.length > NOTE_MAX) back(path, 'error', `The comment must be ${NOTE_MAX} characters or fewer (${note.length} entered). Nothing was decided.`)
@@ -32,7 +32,7 @@ function readNote(f: FormData, path: string) {
 }
 
 /**
- * The server-generated version of the request the approver reviewed (update 0011).
+ * The server-generated version of the request the approver reviewed.
  * Required: without it the database refuses the decision, so a missing value is
  * reported here instead of being silently replaced.
  */
@@ -47,7 +47,7 @@ function readRevision(f: FormData, path: string) {
 
 /**
  * Approve / reject / request changes on a leave request.
- * WHO may decide is checked by public.decide_leave() (update 0008): only the
+ * WHO may decide is checked by public.decide_leave(): only the
  * requester's assigned approver of the required level — Manager for Employees,
  * Team Leaders and PMs; CHRO for Managers and HR; CEO for the CHRO. Nobody can
  * decide their own request, and HR never decides requests.
@@ -61,7 +61,7 @@ export async function decideLeave(formData: FormData) {
   const note = readNote(formData, path)
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows why.')
   // The version this approver reviewed. If the requester edited the request inside its
-  // 30-minute window after the page loaded, the database refuses the decision (update 0011).
+  // 30-minute window after the page loaded, the database refuses the decision.
   const revision = readRevision(formData, path)
   const { error } = await supabase.rpc('decide_leave', { p_id: id, p_decision: decision, p_note: note, p_revision: revision })
   if (error) back(path, 'error', error.message)

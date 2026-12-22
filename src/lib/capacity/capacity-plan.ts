@@ -1,4 +1,4 @@
-// The capacity domain service (update 0023).
+// The capacity domain service.
 //
 // ONE place decides what "available", "planned", "remaining", "over" and "utilisation" mean.
 // The capacity matrix, the leadership dashboard and every export read these functions, so a

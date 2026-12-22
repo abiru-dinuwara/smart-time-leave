@@ -1,4 +1,4 @@
-/** The eight active application roles (update 0010: the System Administrator is restored). */
+/** The eight active application roles. */
 export type AppRole =
   | 'employee'
   | 'leader'
@@ -20,11 +20,11 @@ export const LEAVE_TYPES: LeaveType[] = ['annual', 'sick', 'casual', 'unpaid', '
 export type LeaveStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'changes' | 'cancelled'
 export type EntryStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'changes'
 /**
- * Which approver level receives a request (update 0008): the requester's assigned
+ * Which approver level receives a request: the requester's assigned
  * Manager, CHRO or CEO. Always the one person in profiles.manager_id.
  */
 export type ApprovalRoute = 'manager' | 'chro' | 'ceo'
-/** Route as stored: finished records from before update 0008 may still say 'hr'. */
+/** Route as stored: finished records from before the approval-hierarchy change may still say 'hr'. */
 export type StoredRoute = ApprovalRoute | 'hr'
 /** Status as shown in approval lists (timesheet "submitted" is shown as "pending"). */
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'changes' | 'cancelled'
@@ -158,12 +158,12 @@ export interface TeamAvailabilityRow {
 
 /** Shape of public.team_leave_clash(...) jsonb (0006). Minimal info — never leave reasons. */
 export interface TeamClash {
-  /** distinct PEOPLE (by id, update 0011) */
+  /** distinct PEOPLE (by id) */
   affected: number
   /** requests */
   approved: number
   pending: number
-  /** distinct people with approved / pending requests (update 0011) */
+  /** distinct people with approved / pending requests */
   approved_people?: number
   pending_people?: number
   members: { name: string; status: 'approved' | 'pending'; start_date: string; end_date: string; half: 'AM' | 'PM' | null }[]
@@ -195,7 +195,7 @@ export interface TimeEntry {
   break_min: number
   status: EntryStatus
   review_note: string | null
-  /** Explanation for work outside the project's planned dates (update 0013); absent before 0013. */
+  /** Explanation for work outside the project's planned dates; absent before 0013. */
   outside_dates_note?: string | null
   submitted_at: string | null
 }
@@ -403,7 +403,7 @@ export interface ApprovalRecord {
   entry_count: number
   projects: string | null
   can_decide: boolean
-  /** The requester's currently assigned approver (update 0008). */
+  /** The requester's currently assigned approver. */
   assigned_approver_id: string | null
   assigned_approver_name: string | null
   total_count: number

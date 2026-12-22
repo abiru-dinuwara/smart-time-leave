@@ -1,4 +1,4 @@
-// Reading and validating the filters of an HR report (update 0023). Used by the download route and
+// Reading and validating the filters of an HR report. Used by the download route and
 // by the preview on the Reports page, so both always run exactly the same query.
 import { addDays, isIsoDate } from '../shared/dates'
 import { UUID_RE } from './approval-records'
