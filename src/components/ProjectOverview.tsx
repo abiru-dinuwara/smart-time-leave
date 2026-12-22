@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { Avatar, Badge, Bar, Empty, Person, TableScroll, Tag } from './ui'
 import { Icon } from './Icon'
-import { fmtDate, fmtMinutes, n1 } from '@/lib/dates'
-import { budgetSummary, effortTotals, signedEffort, allocationBudget, type ProjectEffortRow } from '@/lib/project-effort'
+import { fmtDate, fmtMinutes, n1 } from '@/lib/shared/dates'
+import { budgetSummary, effortTotals, signedEffort, allocationBudget, type ProjectEffortRow } from '@/lib/capacity/project-effort'
 
 export function EffortTable({ rows, error }: { rows: ProjectEffortRow[]; error?: string | null }) {
   if (error) return <p className="pm-panel-note text-bad" role="alert">Weekly effort unavailable. Refresh to try again.</p>

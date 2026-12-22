@@ -1,9 +1,9 @@
 import { Badge, Card, KV, Notice } from '@/components/ui'
 import ConfirmButton from '@/components/ConfirmButton'
 import { Icon } from '@/components/Icon'
-import { fmtStamp } from '@/lib/dates'
+import { fmtStamp } from '@/lib/shared/dates'
 import { googleConfigStatus, GOOGLE_AUTHORIZE_PATH } from '@/lib/integrations/google/config'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { jiraConfigStatus, JIRA_AUTHORIZE_PATH } from '@/lib/integrations/jira/config'
 import SubmitButton from '@/components/SubmitButton'
 import { chooseJiraSite, disconnectGoogleCalendar, disconnectJira, removeFutureLeaveEvents, setLeaveCalendarSync } from './actions'
@@ -149,7 +149,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
           <Notice kind="info" title="Not available yet">
             Google Calendar has not been set up for this application.{' '}
             {profile.role === 'admin'
-              ? cfg.missing.length ? `Missing server settings: ${cfg.missing.join(', ')}. See docs/UPDATE-0019-GOOGLE-CALENDAR.md.` : cfg.problem
+              ? cfg.missing.length ? `Missing server settings: ${cfg.missing.join(', ')}. Ask your administrator to add them to the server settings.` : cfg.problem
               : 'Ask your System Administrator. You can keep adding time by hand in the meantime.'}
           </Notice>
         )}
@@ -274,7 +274,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
           <Notice kind="info" title="Not available yet">
             Jira has not been set up for this application.{' '}
             {profile.role === 'admin'
-              ? jcfg.missing.length ? `Missing server settings: ${jcfg.missing.join(', ')}. See docs/UPDATE-0020-JIRA.md.` : jcfg.problem
+              ? jcfg.missing.length ? `Missing server settings: ${jcfg.missing.join(', ')}. Ask your administrator to add them to the server settings.` : jcfg.problem
               : 'Ask your System Administrator. You can keep adding time by hand in the meantime.'}
           </Notice>
         )}

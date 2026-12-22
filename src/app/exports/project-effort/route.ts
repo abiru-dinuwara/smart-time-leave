@@ -1,9 +1,9 @@
 import { type NextRequest } from 'next/server'
-import { csvResponse, textResponse, toCsv } from '@/lib/csv'
-import { dbErrorResponse, exportGuard, monthToDate, rangeParam } from '@/lib/exports'
+import { csvResponse, textResponse, toCsv } from '@/lib/reports/csv'
+import { dbErrorResponse, exportGuard, monthToDate, rangeParam } from '@/lib/reports/exports'
 
-import { fetchProjectEffort } from '@/lib/project-effort'
-import { reportById, reportRows, type Row } from '@/lib/reports'
+import { fetchProjectEffort } from '@/lib/capacity/project-effort'
+import { reportById, reportRows, type Row } from '@/lib/reports/reports'
 
 export const dynamic = 'force-dynamic'
 

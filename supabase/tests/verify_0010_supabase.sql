@@ -81,7 +81,7 @@ with checks(area, check_name, ok, detail) as (
   union all
   select 'data', 'At least one active System Administrator', exists (select 1 from public.profiles where role = 'admin' and active),
          coalesce((select string_agg(full_name || ' <' || email || '>', ', ') from public.profiles where role = 'admin' and active),
-                  'none yet — provision admin@gmail.com (docs/UPDATE-0010.md)')
+                  'none yet — provision admin@gmail.com')
   union all
   select 'data', 'Primary administrator admin@gmail.com', exists (select 1 from public.profiles where lower(email) = 'admin@gmail.com' and role = 'admin' and active),
          coalesce((select role::text || case when active then ', active' else ', inactive' end from public.profiles where lower(email) = 'admin@gmail.com'), 'not provisioned')

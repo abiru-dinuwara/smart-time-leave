@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getContext } from '@/lib/auth'
+import { getContext } from '@/lib/access/auth'
 import { completeConnect, connectFailureText } from '@/lib/integrations/jira/service'
 import { jiraDeps } from '@/lib/integrations/jira/runtime'
 import { STATE_COOKIE, STATE_COOKIE_PATH } from '@/lib/integrations/jira/cookie'

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
-import { todayIn } from '@/lib/dates'
+import { todayIn } from '@/lib/shared/dates'
 
 export default function RefreshOnOrgDate({ today, timezone }: { today: string; timezone: string }) {
   const router = useRouter()

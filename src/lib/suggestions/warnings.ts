@@ -1,6 +1,6 @@
 // Review warnings shown on each suggestion card and re-checked when accepting (update 0019).
 // Pure: the page passes in the person's own day context; the database enforces the hard rules again.
-import { toMin } from '@/lib/dates'
+import { toMin } from '@/lib/shared/dates'
 
 export interface DayContext {
   work_day: boolean

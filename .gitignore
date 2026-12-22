@@ -1,8 +1,28 @@
+# dependencies and build output
 node_modules
 .next
-.env.local
-.env*.local
+.vercel
 *.tsbuildinfo
 next-env.d.ts
-.vercel
+
+# secrets and local configuration: never commit these
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+service-account*.json
+credentials*.json
+secrets/
+
+# logs, test output and editor / OS files
+*.log
+coverage/
+.DS_Store
+.idea/
+.vscode/
+
+# generated notes and agent files
+*.md
+.claude/

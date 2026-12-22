@@ -1,6 +1,6 @@
 import { type NextRequest } from 'next/server'
-import { getContext } from '@/lib/auth'
-import { jiraConfig, searchJira } from '@/lib/jira'
+import { getContext } from '@/lib/access/auth'
+import { jiraConfig, searchJira } from '@/lib/integrations/jira/issue-picker'
 
 export const dynamic = 'force-dynamic'
 

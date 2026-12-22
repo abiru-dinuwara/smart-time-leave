@@ -1,13 +1,13 @@
 import Link from 'next/link'
-import type { AppContext, ApprovalCounts } from '@/lib/auth'
-import { fetchApprovalRecords } from '@/lib/approval-records'
-import { fetchCapacity, summariseWeeks } from '@/lib/capacity'
+import type { AppContext, ApprovalCounts } from '@/lib/access/auth'
+import { fetchApprovalRecords } from '@/lib/reports/approval-records'
+import { fetchCapacity, summariseWeeks } from '@/lib/capacity/capacity'
 import ApprovalTable from '@/components/ApprovalTable'
 import { TableScroll, Badge, Card, Empty, Person, Stat } from '@/components/ui'
-import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf } from '@/lib/dates'
-import { availabilityState } from '@/lib/team-availability'
-import type { TeamAvailabilityRow } from '@/lib/types'
-import { ENTRY_STATUS_LABEL, LEAVE_LABEL, rolesApprovedBy, type EntryStatus, type LeaveRequest } from '@/lib/types'
+import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, mondayOf } from '@/lib/shared/dates'
+import { availabilityState } from '@/lib/capacity/team-availability'
+import type { TeamAvailabilityRow } from '@/lib/shared/types'
+import { ENTRY_STATUS_LABEL, LEAVE_LABEL, rolesApprovedBy, type EntryStatus, type LeaveRequest } from '@/lib/shared/types'
 
 type Report = { id: string; full_name: string; position: string | null; tracks_time: boolean }
 

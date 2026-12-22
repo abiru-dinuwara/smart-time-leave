@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { TableScroll, Badge, Empty, Pager, Tag } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { entryMinutes, fmtDate, fmtDateTime, fmtMinutes, isIsoDate } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, roleLabel, waitingLabel, type EntryStatus, type StoredRole, type StoredRoute } from '@/lib/types'
+import { entryMinutes, fmtDate, fmtDateTime, fmtMinutes, isIsoDate } from '@/lib/shared/dates'
+import { ENTRY_STATUS_LABEL, roleLabel, waitingLabel, type EntryStatus, type StoredRole, type StoredRoute } from '@/lib/shared/types'
 
 const PAGE_SIZE = 20
 const STATUSES: EntryStatus[] = ['submitted', 'approved', 'rejected', 'changes', 'draft']

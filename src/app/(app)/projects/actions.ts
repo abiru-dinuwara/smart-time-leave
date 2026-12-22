@@ -1,13 +1,13 @@
 'use server'
 
-import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
+import { nudgeQueuedPlans } from '@/lib/projects/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
-import { requireRole } from '@/lib/auth'
-import { UUID_RE } from '@/lib/approval-records'
-import { back } from '@/lib/flash'
-import { isIsoDate } from '@/lib/dates'
-import { projectTabHref } from '@/lib/project-workspace'
-import { MILESTONE_NAME_MAX, isMilestoneKind } from '@/lib/milestones'
+import { requireRole } from '@/lib/access/auth'
+import { UUID_RE } from '@/lib/reports/approval-records'
+import { back } from '@/lib/shared/flash'
+import { isIsoDate } from '@/lib/shared/dates'
+import { projectTabHref } from '@/lib/projects/project-workspace'
+import { MILESTONE_NAME_MAX, isMilestoneKind } from '@/lib/projects/milestones'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 /** Hours: a blank box is an error, never a silent 0 (PRJ-05, update 0011). "0" is a real value. */

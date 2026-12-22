@@ -5,7 +5,7 @@
 --   * 0001 … 0008 applied (0008 adds the role values used here).
 --   * PRODUCTION: an operator-reviewed account mapping has been written to
 --     public.role_migration_plan for every ACTIVE Leadership / Admin account
---     (see docs/UPDATE-0008.md § Required manual account mapping). This file
+--    . This file
 --     STOPS, changing nothing, while any active legacy account is unmapped.
 --
 -- One transaction: it either all applies or nothing changes.
@@ -56,7 +56,7 @@ begin
   where p.role in ('leadership', 'admin') and p.active
     and not exists (select 1 from public.role_migration_plan m where m.profile_id = p.id and m.applied_at is null);
   if missing is not null then
-    raise exception 'UPDATE 0008 STOPPED — nothing was changed. These active accounts still have a retired role and no operator-reviewed mapping: %. Add a row for each to public.role_migration_plan (see docs/UPDATE-0008.md), then run this migration again.', missing;
+    raise exception 'UPDATE 0008 STOPPED — nothing was changed. These active accounts still have a retired role and no operator-reviewed mapping: %. Add a row for each to public.role_migration_plan, then run this migration again.', missing;
   end if;
 end $pre$;
 

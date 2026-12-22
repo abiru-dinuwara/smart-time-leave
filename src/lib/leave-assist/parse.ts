@@ -42,7 +42,7 @@ import { AssistUnavailableError } from './errors'
 import {
   type DatedEvent, type EventKind, type ProjectRef, EVENT_KIND_LABEL, describeEvent, kindsForWord,
 } from './events'
-import type { LeaveType } from '../types'
+import type { LeaveType } from '../shared/types'
 
 export type Half = 'none' | 'AM' | 'PM'
 export type QuestionId = 'startDate' | 'endDate' | 'duration' | 'leaveType' | 'half' | 'event'

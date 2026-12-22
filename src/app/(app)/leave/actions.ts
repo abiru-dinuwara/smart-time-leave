@@ -1,12 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireContext, requirePersonalWorkflow } from '@/lib/auth'
-import { back, friendly } from '@/lib/flash'
-import { HALF_VALUES, REASON_MAX, field, hasErrors, isLeaveIntent, readLeave, tooLong, validateLeave, type FormState, type LeaveIntent } from '@/lib/validation'
-import { isIsoDate } from '@/lib/dates'
-import { UUID_RE } from '@/lib/approval-records'
-import { LEAVE_LABEL, type TeamClash } from '@/lib/types'
+import { requireContext, requirePersonalWorkflow } from '@/lib/access/auth'
+import { back, friendly } from '@/lib/shared/flash'
+import { HALF_VALUES, REASON_MAX, field, hasErrors, isLeaveIntent, readLeave, tooLong, validateLeave, type FormState, type LeaveIntent } from '@/lib/shared/validation'
+import { isIsoDate } from '@/lib/shared/dates'
+import { UUID_RE } from '@/lib/reports/approval-records'
+import { LEAVE_LABEL, type TeamClash } from '@/lib/shared/types'
 import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 
 /**

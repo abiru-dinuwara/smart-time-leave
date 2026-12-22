@@ -1,12 +1,12 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { TableScroll, Badge, Bar, Empty, Field, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import SubmitButton from '@/components/SubmitButton'
-import { addDays, fmtDate, mondayOf, n1 } from '@/lib/dates'
-import type { Profile, Project } from '@/lib/types'
+import { addDays, fmtDate, mondayOf, n1 } from '@/lib/shared/dates'
+import type { Profile, Project } from '@/lib/shared/types'
 import { ProjectOverview } from '@/components/ProjectOverview'
-import { fetchProjectEffort, fetchAllocationTotals, allocationTotals } from '@/lib/project-effort'
+import { fetchProjectEffort, fetchAllocationTotals, allocationTotals } from '@/lib/capacity/project-effort'
 import { createProject } from './actions'
 
 type Row = Pick<Project, 'id' | 'code' | 'name' | 'description' | 'pm_id' | 'deadline' | 'planned_hours' | 'prior_hours' | 'status'>

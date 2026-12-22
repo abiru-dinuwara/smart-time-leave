@@ -1,10 +1,10 @@
 import { type NextRequest } from 'next/server'
-import { UUID_RE } from '@/lib/approval-records'
-import { capacityViewParams, capacityAnchor, defaultCapacityScope, fetchPlan, fetchCapacity, horizon, planWindow, scopesFor, type CapacityScope } from '@/lib/capacity'
-import { csvResponse, hours, textResponse, toCsv } from '@/lib/csv'
-import { dbErrorResponse, exportGuard } from '@/lib/exports'
-import { cellFromRow, STATE_LABEL, stateOf } from '@/lib/capacity-plan'
-import { roleLabel } from '@/lib/types'
+import { UUID_RE } from '@/lib/reports/approval-records'
+import { capacityViewParams, capacityAnchor, defaultCapacityScope, fetchPlan, fetchCapacity, horizon, planWindow, scopesFor, type CapacityScope } from '@/lib/capacity/capacity'
+import { csvResponse, hours, textResponse, toCsv } from '@/lib/reports/csv'
+import { dbErrorResponse, exportGuard } from '@/lib/reports/exports'
+import { cellFromRow, STATE_LABEL, stateOf } from '@/lib/capacity/capacity-plan'
+import { roleLabel } from '@/lib/shared/types'
 
 export const dynamic = 'force-dynamic'
 

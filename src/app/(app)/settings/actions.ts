@@ -1,12 +1,12 @@
 'use server'
 
-import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
+import { nudgeQueuedPlans } from '@/lib/projects/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
-import { requireAdmin, requireRole } from '@/lib/auth'
-import { back, friendly, isMissingFunction } from '@/lib/flash'
-import { hhmmToMin, isIsoDate } from '@/lib/dates'
-import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
-import { UUID_RE } from '@/lib/approval-records'
+import { requireAdmin, requireRole } from '@/lib/access/auth'
+import { back, friendly, isMissingFunction } from '@/lib/shared/flash'
+import { hhmmToMin, isIsoDate } from '@/lib/shared/dates'
+import { LEAVE_LABEL, type LeaveType } from '@/lib/shared/types'
+import { UUID_RE } from '@/lib/reports/approval-records'
 import { reminderSchedule } from '@/lib/reminders/schedule'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()

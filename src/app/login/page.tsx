@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSupabaseConfig } from '@/lib/supabase/config'
-import { goToLogin, readSignInProfile, signInFailure, signInMessage } from '@/lib/sign-in'
+import { goToLogin, readSignInProfile, signInFailure, signInMessage } from '@/lib/access/sign-in'
 import { Icon } from '@/components/Icon'
 import { Notice, one, type SP } from '@/components/ui'
 import SubmitButton from '@/components/SubmitButton'

@@ -6,7 +6,7 @@
 --   * 0001 … 0009 applied. This file STOPS, changing nothing, if 0009 (the
 --     approval-hierarchy rules) has not been applied yet. On environments that
 --     are still on 0007, run 0008 and 0009 first (with their reviewed account
---     mapping — see docs/UPDATE-0008.md), then this file.
+--     mapping), then this file.
 --
 -- One transaction: it either all applies or nothing changes.
 -- Never edits 0001–0009. Every function below is rebuilt from its LATEST
@@ -35,7 +35,7 @@
 --
 -- NO DATA IS PROMOTED. No existing account becomes an administrator by this
 -- migration. The primary administrator (admin@gmail.com) is provisioned
--- afterwards by a trusted operator: see docs/UPDATE-0010.md.
+-- afterwards by a trusted operator.
 -- =====================================================================
 
 begin;
@@ -47,7 +47,7 @@ do $pre$
 begin
   if to_regprocedure('public._routing_internal()') is null
      or not exists (select 1 from pg_constraint where conname = 'profiles_retired_roles_chk') then
-    raise exception 'UPDATE 0010 STOPPED — nothing was changed. Apply 0008_organisation_approval_hierarchy.sql and 0009_organisation_approval_hierarchy_rules.sql first (see docs/UPDATE-0008.md), then run this file.';
+    raise exception 'UPDATE 0010 STOPPED — nothing was changed. Apply 0008_organisation_approval_hierarchy.sql and 0009_organisation_approval_hierarchy_rules.sql first, then run this file.';
   end if;
   if not exists (
     select 1 from pg_enum e join pg_type t on t.oid = e.enumtypid join pg_namespace n on n.oid = t.typnamespace

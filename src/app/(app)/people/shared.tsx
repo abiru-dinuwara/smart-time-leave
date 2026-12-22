@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Tabs } from '@/components/ui'
-import type { Profile } from '@/lib/types'
+import type { Profile } from '@/lib/shared/types'
 import type { ApproverOption } from './PersonForm'
 
 export const PROFILE_COLS = 'id, email, full_name, emp_no, department, team, position, manager_id, role, tracks_time, active'

@@ -9,7 +9,7 @@
 // a date. If the event asked for does not exist it says so and asks.
 
 import type { ISODate } from './dates'
-import { MILESTONE_KIND_LABEL, MILESTONE_KINDS, type MilestoneKind } from '../milestones'
+import { MILESTONE_KIND_LABEL, MILESTONE_KINDS, type MilestoneKind } from '../projects/milestones'
 
 export type EventKind = 'deadline' | MilestoneKind
 

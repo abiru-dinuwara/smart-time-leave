@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/Icon'
 import { Field, Notice } from '@/components/ui'
-import { fmtMinutes, toMin } from '@/lib/dates'
+import { fmtMinutes, toMin } from '@/lib/shared/dates'
 import type { Meeting } from '@/lib/calendar/ics'
 import { addMeetings, removeCalendarLink, saveCalendarLink } from './actions'
 

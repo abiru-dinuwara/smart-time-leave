@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { Card, Empty, Stat, Tag, Notice } from '@/components/ui'
-import { addDays, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/dates'
-import { effortTotals, fetchProjectEffort, fetchAllocationTotals, allocationTotals } from '@/lib/project-effort'
-import type { Project } from '@/lib/types'
+import { addDays, fmtDate, fmtDay, fmtMinutes, mondayOf, n1 } from '@/lib/shared/dates'
+import { effortTotals, fetchProjectEffort, fetchAllocationTotals, allocationTotals } from '@/lib/capacity/project-effort'
+import type { Project } from '@/lib/shared/types'
 import { ProjectOverview } from '@/components/ProjectOverview'
 import { Icon } from '@/components/Icon'
 

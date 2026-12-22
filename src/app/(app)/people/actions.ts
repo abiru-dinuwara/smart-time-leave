@@ -1,13 +1,13 @@
 'use server'
 
-import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
+import { nudgeQueuedPlans } from '@/lib/projects/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
-import { requireAdmin } from '@/lib/auth'
-import { back } from '@/lib/flash'
-import { UUID_RE } from '@/lib/approval-records'
+import { requireAdmin } from '@/lib/access/auth'
+import { back } from '@/lib/shared/flash'
+import { UUID_RE } from '@/lib/reports/approval-records'
 import { adminAuthMessage, adminDiagnostics, authErrorMessage, createAuthAdmin, logAdminFailure, probeAdminAuth } from '@/lib/supabase/admin'
 import { classifyAuthError } from '@/lib/supabase/admin-config'
-import { isAppRole, routeForRole, type AppRole } from '@/lib/types'
+import { isAppRole, routeForRole, type AppRole } from '@/lib/shared/types'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/

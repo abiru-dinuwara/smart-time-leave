@@ -1,4 +1,4 @@
-import { requireContext } from '@/lib/auth'
+import { requireContext } from '@/lib/access/auth'
 import type { SP } from '@/components/ui'
 import CapacityView from './CapacityView'
 

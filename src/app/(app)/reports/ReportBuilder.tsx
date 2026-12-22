@@ -1,12 +1,12 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { Badge, Card, Empty, Notice, TableScroll, Stat, one } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { LEAVE_TYPES, REPORTS, reportById, reportRows, rpcArgs, TIMESHEET_STATUSES, type ReportDef, type Row } from '@/lib/reports'
-import { effortTotals, fetchExecutiveEffort, fetchProjectEffort, signedEffort, type ProjectEffortRow } from '@/lib/project-effort'
-import { defaultParams, lastMonth, readReportParams } from '@/lib/report-params'
-import { fmtMinutes } from '@/lib/dates'
-import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
+import { LEAVE_TYPES, REPORTS, reportById, reportRows, rpcArgs, TIMESHEET_STATUSES, type ReportDef, type Row } from '@/lib/reports/reports'
+import { effortTotals, fetchExecutiveEffort, fetchProjectEffort, signedEffort, type ProjectEffortRow } from '@/lib/capacity/project-effort'
+import { defaultParams, lastMonth, readReportParams } from '@/lib/reports/report-params'
+import { fmtMinutes } from '@/lib/shared/dates'
+import { LEAVE_LABEL, type LeaveType } from '@/lib/shared/types'
 
 const PREVIEW_ROWS = 25
 

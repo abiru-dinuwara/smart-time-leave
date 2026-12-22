@@ -1,8 +1,8 @@
-import { requireContext } from '@/lib/auth'
-import { approverInfo } from '@/lib/routing'
+import { requireContext } from '@/lib/access/auth'
+import { approverInfo } from '@/lib/access/routing'
 import { Avatar, Badge, Card, Flash, KV, PageHead, one, type SP } from '@/components/ui'
 import ConnectedAccounts from './ConnectedAccounts'
-import { ROLE_LONG_LABEL } from '@/lib/types'
+import { ROLE_LONG_LABEL } from '@/lib/shared/types'
 
 export const metadata = { title: 'My Profile' }
 

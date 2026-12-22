@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import { requireAdmin } from '@/lib/auth'
+import { requireAdmin } from '@/lib/access/auth'
 import { TableScroll, Empty, PageHead, Pager, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { fmtDateTime, isIsoDate } from '@/lib/dates'
-import { ACTION_GROUPS, GROUP_FILTER } from '@/lib/audit'
+import { fmtDateTime, isIsoDate } from '@/lib/shared/dates'
+import { ACTION_GROUPS, GROUP_FILTER } from '@/lib/reports/audit'
 
 export const metadata = { title: 'Audit Logs' }
 

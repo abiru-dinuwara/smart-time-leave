@@ -1,9 +1,9 @@
 import { type NextRequest } from 'next/server'
-import { textResponse } from '@/lib/csv'
-import { exportGuard } from '@/lib/exports'
-import { UUID_RE } from '@/lib/approval-records'
+import { textResponse } from '@/lib/reports/csv'
+import { exportGuard } from '@/lib/reports/exports'
+import { UUID_RE } from '@/lib/reports/approval-records'
 import { icsFile, leaveEventTitle } from '@/lib/calendar/events'
-import { LEAVE_LABEL, type LeaveType } from '@/lib/types'
+import { LEAVE_LABEL, type LeaveType } from '@/lib/shared/types'
 
 export const dynamic = 'force-dynamic'
 

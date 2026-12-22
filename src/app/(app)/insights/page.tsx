@@ -1,12 +1,12 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { requireContext } from '@/lib/auth'
-import { UTILISATION_ROLES } from '@/lib/permissions'
+import { requireContext } from '@/lib/access/auth'
+import { UTILISATION_ROLES } from '@/lib/access/permissions'
 import { Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, Tabs, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { fmtDate, n1 } from '@/lib/dates'
-import { BAND_LABEL, hours, pct } from '@/lib/capacity-plan'
-import { departmentRows, fetchOverview, kpisOf, PERIOD_LABEL, periodRange, trendRows, type Period } from '@/lib/utilisation'
+import { fmtDate, n1 } from '@/lib/shared/dates'
+import { BAND_LABEL, hours, pct } from '@/lib/capacity/capacity-plan'
+import { departmentRows, fetchOverview, kpisOf, PERIOD_LABEL, periodRange, trendRows, type Period } from '@/lib/capacity/utilisation'
 
 export const metadata = { title: 'Utilisation' }
 

@@ -1,7 +1,7 @@
 import { headers } from 'next/headers'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/ui'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { rotateCalendarFeed, revokeCalendarFeed } from './actions'
 import CalendarFeedLink from './CalendarFeedLink'
 

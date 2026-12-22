@@ -1,10 +1,10 @@
 'use server'
 
-import { requirePersonalWorkflow } from '@/lib/auth'
+import { requirePersonalWorkflow } from '@/lib/access/auth'
 import { runAssist, type AssistDeps, type AssistResponse } from '@/lib/leave-assist/assist'
 import { AssistUnavailableError } from '@/lib/leave-assist/errors'
 import { deadlineEventId, milestoneEventId, type DatedEvent, type ProjectRef } from '@/lib/leave-assist/events'
-import { isMilestoneKind } from '@/lib/milestones'
+import { isMilestoneKind } from '@/lib/projects/milestones'
 
 /** How far ahead the assistant looks (days). The manual leave form accepts any date the database allows. */
 const WINDOW_DAYS = 730

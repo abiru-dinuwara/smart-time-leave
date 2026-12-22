@@ -4,9 +4,9 @@ import { useActionState, useEffect, useRef, useState, type FormEvent } from 'rea
 import { Badge, Field, Notice, Tag } from '@/components/ui'
 import LimitedText from '@/components/LimitedText'
 import SubmitButton from '@/components/SubmitButton'
-import { fmtMinutes } from '@/lib/dates'
+import { fmtMinutes } from '@/lib/shared/dates'
 import { projectChoices } from '@/lib/suggestions/review'
-import { BREAK_MAX_MIN, DESCRIPTION_MAX, focusFirstInvalid, hasErrors, initialFormState, readTimeEntry, validateTimeEntry, type FieldErrors } from '@/lib/validation'
+import { BREAK_MAX_MIN, DESCRIPTION_MAX, focusFirstInvalid, hasErrors, initialFormState, readTimeEntry, validateTimeEntry, type FieldErrors } from '@/lib/shared/validation'
 import { acceptSuggestion, dismissSuggestion } from './actions'
 
 type P = { id: string; code: string; name: string }

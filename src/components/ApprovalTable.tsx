@@ -2,8 +2,8 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Badge, TableScroll } from './ui'
 import { Icon } from './Icon'
-import { fmtDate, fmtDateTime, fmtMinutes, fmtRange, n1 } from '@/lib/dates'
-import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, roleLabel, ROUTE_LABEL, waitingLabel, type ApprovalRecord } from '@/lib/types'
+import { fmtDate, fmtDateTime, fmtMinutes, fmtRange, n1 } from '@/lib/shared/dates'
+import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, roleLabel, ROUTE_LABEL, waitingLabel, type ApprovalRecord } from '@/lib/shared/types'
 
 /** What the request is about, in one line. */
 export function requestSummary(r: ApprovalRecord): ReactNode {

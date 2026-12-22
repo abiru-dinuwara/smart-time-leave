@@ -1,6 +1,6 @@
-import { requireAdmin } from '@/lib/auth'
+import { requireAdmin } from '@/lib/access/auth'
 import { Avatar, Badge, Card, Empty, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
-import { ROLE_LABEL, ROUTE_LABEL, roleLabel, routeForRole, type Profile } from '@/lib/types'
+import { ROLE_LABEL, ROUTE_LABEL, roleLabel, routeForRole, type Profile } from '@/lib/shared/types'
 import { assignApprover } from '../actions'
 import { PROFILE_COLS, PeopleTabs, byName, loadApproverImpact, type RoutingIssue } from '../shared'
 

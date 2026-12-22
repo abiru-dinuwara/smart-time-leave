@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { cloneElement, isValidElement, useId, type ReactNode } from 'react'
 import { Icon } from './Icon'
-import type { Tone } from '@/lib/types'
+import type { Tone } from '@/lib/shared/types'
 
 const AVATAR_TONES = ['blue', 'teal', 'violet', 'amber', 'cyan', 'rose', 'slate']
 

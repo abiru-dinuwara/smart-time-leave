@@ -1,11 +1,11 @@
 import Link from 'next/link'
-import type { AppContext, ApprovalCounts } from '@/lib/auth'
-import { fetchApprovalRecords } from '@/lib/approval-records'
+import type { AppContext, ApprovalCounts } from '@/lib/access/auth'
+import { fetchApprovalRecords } from '@/lib/reports/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
 import { TableScroll, Badge, Bar, Card, Empty, Notice, Person, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { addDays, fmtDate, fmtRange, n1 } from '@/lib/dates'
-import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/types'
+import { addDays, fmtDate, fmtRange, n1 } from '@/lib/shared/dates'
+import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/shared/types'
 
 /** Shape returned by public.org_overview() (migration 0005). Totals only — no reasons or entry details. */
 export interface OrgOverview {

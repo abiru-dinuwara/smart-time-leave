@@ -1,6 +1,6 @@
-import { getApprovalCounts, requireContext } from '@/lib/auth'
-import { navFor } from '@/lib/nav'
-import { ROLE_LABEL } from '@/lib/types'
+import { getApprovalCounts, requireContext } from '@/lib/access/auth'
+import { navFor } from '@/lib/access/nav'
+import { ROLE_LABEL } from '@/lib/shared/types'
 import AppShell from '@/components/AppShell'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

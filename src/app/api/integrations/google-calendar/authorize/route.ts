@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getContext } from '@/lib/auth'
+import { getContext } from '@/lib/access/auth'
 import { beginConnect } from '@/lib/integrations/google/service'
 import { googleDeps } from '@/lib/integrations/google/runtime'
 import { LEAVE_SYNC_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH } from '@/lib/integrations/google/cookie'

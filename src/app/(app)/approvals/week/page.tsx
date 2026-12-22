@@ -1,11 +1,11 @@
 import { ApprovalNav } from '../ApprovalNav'
 import Link from 'next/link'
-import { requireApprover } from '@/lib/auth'
+import { requireApprover } from '@/lib/access/auth'
 import { Avatar, Badge, Card, Empty, Flash, Notice, PageHead, Stat, TableScroll, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
-import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, hhmm, isIsoDate, mondayOf, n1 } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, LEAVE_LABEL, roleLabel, rolesApprovedBy, type EntryStatus, type LeaveType } from '@/lib/types'
+import { addDays, entryMinutes, fmtDate, fmtMinutes, fmtRange, hhmm, isIsoDate, mondayOf, n1 } from '@/lib/shared/dates'
+import { ENTRY_STATUS_LABEL, LEAVE_LABEL, roleLabel, rolesApprovedBy, type EntryStatus, type LeaveType } from '@/lib/shared/types'
 import { approveSelected } from './actions'
 
 export const metadata = { title: 'Team Week' }

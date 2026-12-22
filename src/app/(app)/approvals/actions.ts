@@ -1,11 +1,11 @@
 'use server'
 
-import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
+import { nudgeQueuedPlans } from '@/lib/projects/project-replan-nudge'
 import { revalidatePath } from 'next/cache'
-import { requireApprover } from '@/lib/auth'
-import { UUID_RE } from '@/lib/approval-records'
-import { back, friendly } from '@/lib/flash'
-import { isIsoDate } from '@/lib/dates'
+import { requireApprover } from '@/lib/access/auth'
+import { UUID_RE } from '@/lib/reports/approval-records'
+import { back, friendly } from '@/lib/shared/flash'
+import { isIsoDate } from '@/lib/shared/dates'
 import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 
 /**

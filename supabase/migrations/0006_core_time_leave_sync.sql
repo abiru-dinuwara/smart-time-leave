@@ -12,7 +12,7 @@
 --   * all IDs, foreign keys and approval history are preserved
 --   * every synchronising / back-fill step is idempotent (safe to re-run)
 --
--- WHAT THIS RELEASE ADDS (see docs/UPDATE-0006.md for the full write-up):
+-- WHAT THIS RELEASE ADDS:
 --   1. A configurable working-schedule engine (org default + per-employee,
 --      effective-dated overrides), computed in integer minutes.
 --   2. Configurable, bounded timesheet backdating (default 0 = today only).
@@ -28,7 +28,7 @@
 --   committed — fix the cause and re-run. The historical back-fill
 --   (section 11) is idempotent and can also be re-run on its own.
 -- ROLLBACK: not claimed as automatic. To undo, restore from the backup you
---   took before applying (see docs/UPDATE-0006.md § Migration instructions).
+--   took before applying.
 -- =====================================================================
 
 begin;

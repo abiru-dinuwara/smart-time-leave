@@ -2,7 +2,7 @@
 -- LOCAL TEST FILE — DO NOT RUN IN SUPABASE.
 -- UPDATE 0008 regression suite: seven roles + approval hierarchy.
 -- Runs against the populated database AFTER 0009 (realistic upgrade from 0007).
--- Numbers in test names refer to docs/UPDATE-0008.md § Test coverage.
+-- Test names are numbered in order.
 -- =====================================================================
 do $guard$
 begin

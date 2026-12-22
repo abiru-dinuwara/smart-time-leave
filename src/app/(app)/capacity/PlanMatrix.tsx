@@ -1,12 +1,12 @@
 import Link from 'next/link'
 import { Avatar, Card, Empty, Notice, Stat, TableScroll } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { fmtDate, n1 } from '@/lib/dates'
+import { fmtDate, n1 } from '@/lib/shared/dates'
 import {
   buildMatrix, cellSummary, hours, pct, STATE_LABEL, STATE_TONE, stateOf, utilisation,
   type Cell, type PlanRow,
-} from '@/lib/capacity-plan'
-import { roleLabel } from '@/lib/types'
+} from '@/lib/capacity/capacity-plan'
+import { roleLabel } from '@/lib/shared/types'
 
 export interface MatrixProps {
   rows: PlanRow[]

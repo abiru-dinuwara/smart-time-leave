@@ -1,7 +1,7 @@
 import Link from 'next/link'
-import { requireAdmin } from '@/lib/auth'
+import { requireAdmin } from '@/lib/access/auth'
 import { TableScroll, Card, Flash, Notice, PageHead, one, type SP } from '@/components/ui'
-import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, type AppRole } from '@/lib/types'
+import { APP_ROLES, ROLE_LABEL, ROLE_LONG_LABEL, type AppRole } from '@/lib/shared/types'
 import { PeopleTabs } from '../shared'
 
 export const metadata = { title: 'Roles & Permissions' }

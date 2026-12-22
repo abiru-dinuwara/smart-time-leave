@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition, type ChangeEvent, type FormEvent } from 'react'
 import { Notice } from '@/components/ui'
 import type { Answers, LeaveDraft, ParseResult, Question, YearBalance } from '@/lib/leave-assist/parse'
-import { fmtDate } from '@/lib/dates'
+import { fmtDate } from '@/lib/shared/dates'
 import { interpretLeave } from './assist-actions'
 
 /**

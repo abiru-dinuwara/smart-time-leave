@@ -3,7 +3,7 @@
 -- UPDATE 0011 QA / validation / business-logic suite.
 -- Runs against the populated database AFTER 0011 (realistic upgrade from 0010;
 -- fixture clock: org_today() = 2026-11-26, a Thursday).
--- Test names carry the QA register IDs (docs/UPDATE-0011-QA-REGISTER.md).
+-- Test names carry the QA register IDs.
 -- =====================================================================
 do $guard$
 begin

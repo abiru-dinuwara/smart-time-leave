@@ -1,6 +1,6 @@
 // End-to-end flow tests of the Google Calendar integration with an IN-MEMORY store and a MOCKED Google.
 // These prove our logic (state, PKCE, token handling, refresh, revocation, disconnect, import).
-// They are NOT a test against real Google: that needs real OAuth credentials (see docs/UPDATE-0019-GOOGLE-CALENDAR.md).
+// They are NOT a test against real Google: that needs real OAuth credentials.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'

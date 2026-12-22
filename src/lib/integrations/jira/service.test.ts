@@ -1,6 +1,6 @@
 // End-to-end flow tests of the Jira integration with an IN-MEMORY store and a MOCKED Atlassian / Jira.
 // These prove OUR logic (state, token handling, rotation, refresh, revocation, disconnect, import, isolation).
-// They are NOT a test against real Atlassian: that needs a real OAuth app and a real Jira (see docs/UPDATE-0020-JIRA.md).
+// They are NOT a test against real Atlassian: that needs a real OAuth app and a real Jira.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'

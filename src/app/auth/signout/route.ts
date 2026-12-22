@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getSupabaseConfig } from '@/lib/supabase/config'
-import { loginPath } from '@/lib/sign-in'
+import { loginPath } from '@/lib/access/sign-in'
 
 export async function POST(request: NextRequest) {
   let path = '/login'

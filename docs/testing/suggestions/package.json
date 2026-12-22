@@ -1,8 +1,0 @@
-{
-  "name": "stla-suggestion-db-evidence",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@electric-sql/pglite": "0.6.3"
-  }
-}

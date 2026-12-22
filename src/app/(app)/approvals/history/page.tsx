@@ -1,17 +1,17 @@
 import { ApprovalNav } from '../ApprovalNav'
 import Link from 'next/link'
-import { requireApprovalHistory } from '@/lib/auth'
+import { requireApprovalHistory } from '@/lib/access/auth'
 import {
   HISTORY_PAGE_SIZE,
   fetchApprovalRecords,
   filtersToQuery,
   parseHistoryFilters,
   type HistoryFilters,
-} from '@/lib/approval-records'
+} from '@/lib/reports/approval-records'
 import ApprovalTable, { type SortKey } from '@/components/ApprovalTable'
 import { Empty, Notice, PageHead, Pager, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { APP_ROLES, APPROVAL_STATUS_LABEL, ROLE_LABEL, hasPersonalWorkflow, type AppRole, type ApprovalStatus } from '@/lib/types'
+import { APP_ROLES, APPROVAL_STATUS_LABEL, ROLE_LABEL, hasPersonalWorkflow, type AppRole, type ApprovalStatus } from '@/lib/shared/types'
 
 export const metadata = { title: 'Approval History' }
 

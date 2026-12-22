@@ -1,7 +1,7 @@
 import { type NextRequest } from 'next/server'
-import { csvResponse, hours, textResponse, toCsv } from '@/lib/csv'
-import { dbErrorResponse, exportGuard, previousMonth, rangeParam } from '@/lib/exports'
-import { LEAVE_TYPES, roleLabel, type LeaveType } from '@/lib/types'
+import { csvResponse, hours, textResponse, toCsv } from '@/lib/reports/csv'
+import { dbErrorResponse, exportGuard, previousMonth, rangeParam } from '@/lib/reports/exports'
+import { LEAVE_TYPES, roleLabel, type LeaveType } from '@/lib/shared/types'
 
 export const dynamic = 'force-dynamic'
 

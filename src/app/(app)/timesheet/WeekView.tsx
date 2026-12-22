@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { TableScroll, Badge, Empty, Notice, Stat, Tag } from '@/components/ui'
-import { addDays, entryMinutes, fmtDate, fmtMinutes, isIsoDate, mondayOf, n1 } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type LeaveType } from '@/lib/types'
+import { addDays, entryMinutes, fmtDate, fmtMinutes, isIsoDate, mondayOf, n1 } from '@/lib/shared/dates'
+import { ENTRY_STATUS_LABEL, LEAVE_LABEL, type EntryStatus, type LeaveType } from '@/lib/shared/types'
 
 type Ent = { work_date: string; start_time: string; end_time: string; break_min: number; status: EntryStatus }
 type Ltr = { work_date: string; leave_minutes: number; leave_session: 'full' | 'AM' | 'PM'; leave_type: LeaveType }

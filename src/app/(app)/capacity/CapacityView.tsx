@@ -1,17 +1,17 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { Avatar, Bar, Card, Empty, Notice, PageHead, Stat, TableScroll, Tabs, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { fmtDate, n1, fmtMinutes } from '@/lib/dates'
+import { fmtDate, n1, fmtMinutes } from '@/lib/shared/dates'
 import {
   SCOPE_LABEL, SPAN_CHOICES, UNIT_LABEL, WEEK_CHOICES, capacityWarnings, capacityViewParams, capacityAnchor, defaultCapacityScope, fetchAllocationBreakdown, fetchCapacity,
   fetchPlan, horizon, planError, planWindow, pctTone, scopesFor, summariseWeeks,
   type CapacityScope, type CapacityUnit,
-} from '@/lib/capacity'
-import { fetchAllocationTotals, allocationTotals, allocationBudget, budgetSummary } from '@/lib/project-effort'
+} from '@/lib/capacity/capacity'
+import { fetchAllocationTotals, allocationTotals, allocationBudget, budgetSummary } from '@/lib/capacity/project-effort'
 import PlanMatrix from './PlanMatrix'
-import { roleLabel } from '@/lib/types'
+import { roleLabel } from '@/lib/shared/types'
 
 const h = (m: number) => n1(m / 60)
 const pct = (r: number) => `${Math.round(r * 100)}%`

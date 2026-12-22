@@ -1,12 +1,12 @@
 'use server'
 
-import { nudgeQueuedPlans } from '@/lib/project-replan-nudge'
+import { nudgeQueuedPlans } from '@/lib/projects/project-replan-nudge'
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
-import { requireApprover } from '@/lib/auth'
-import { UUID_RE } from '@/lib/approval-records'
-import { back, friendly } from '@/lib/flash'
-import { isIsoDate, mondayOf } from '@/lib/dates'
+import { requireApprover } from '@/lib/access/auth'
+import { UUID_RE } from '@/lib/reports/approval-records'
+import { back, friendly } from '@/lib/shared/flash'
+import { isIsoDate, mondayOf } from '@/lib/shared/dates'
 
 const MAX_ITEMS = 60
 

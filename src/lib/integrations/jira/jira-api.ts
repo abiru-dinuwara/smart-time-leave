@@ -8,9 +8,9 @@
 //   worklog  — a worklog the connected person logged in Jira: start + duration are real, the end is start + duration.
 //   activity — status changes the connected person made on an issue that day. Jira does not record how long the work
 //              took, so an activity suggestion carries NO times and NO duration; the person must enter them.
-import { addDays } from '@/lib/dates'
+import { addDays } from '@/lib/shared/dates'
 import { dayWindow, zoned } from '@/lib/suggestions/time'
-import { DESCRIPTION_MAX, TASK_MAX } from '@/lib/validation'
+import { DESCRIPTION_MAX, TASK_MAX } from '@/lib/shared/validation'
 import { JiraError } from './errors'
 import type { Fetch } from './oauth'
 

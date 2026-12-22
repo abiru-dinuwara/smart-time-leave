@@ -8,7 +8,7 @@
 // A project is never invented: no match -> the person chooses; several matches -> the person chooses.
 import type { ActivityCandidate } from '@/lib/integrations/types'
 import { CALENDAR_ATTENDANCE_REVIEW } from '@/lib/integrations/types'
-import { DESCRIPTION_MAX, TASK_MAX } from '@/lib/validation'
+import { DESCRIPTION_MAX, TASK_MAX } from '@/lib/shared/validation'
 import { minutesBetween, zoned } from './time'
 
 export interface ProjectRef { id: string; code: string; name: string }

@@ -3,7 +3,7 @@
 import { useState, type ChangeEvent } from 'react'
 import { Field, Notice } from '@/components/ui'
 import SubmitButton from '@/components/SubmitButton'
-import { APP_ROLES, ROLE_LONG_LABEL, ROUTE_LABEL, routeForRole, type AppRole, type Profile } from '@/lib/types'
+import { APP_ROLES, ROLE_LONG_LABEL, ROUTE_LABEL, routeForRole, type AppRole, type Profile } from '@/lib/shared/types'
 import type { AccountImpact } from './shared'
 
 export interface ApproverOption {

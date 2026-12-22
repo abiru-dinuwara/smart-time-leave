@@ -1,8 +1,8 @@
 import { type NextRequest } from 'next/server'
-import { fetchApprovalRecords, parseHistoryFilters } from '@/lib/approval-records'
-import { csvResponse, hours, textResponse, toCsv, type Cell } from '@/lib/csv'
-import { exportGuard } from '@/lib/exports'
-import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, roleLabel } from '@/lib/types'
+import { fetchApprovalRecords, parseHistoryFilters } from '@/lib/reports/approval-records'
+import { csvResponse, hours, textResponse, toCsv, type Cell } from '@/lib/reports/csv'
+import { exportGuard } from '@/lib/reports/exports'
+import { APPROVAL_STATUS_LABEL, LEAVE_LABEL, roleLabel } from '@/lib/shared/types'
 
 export const dynamic = 'force-dynamic'
 

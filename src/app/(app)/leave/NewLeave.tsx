@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { ApproverInfo } from '@/lib/routing'
+import type { ApproverInfo } from '@/lib/access/routing'
 import type { LeaveDraft } from '@/lib/leave-assist/parse'
 import LeaveAssistant from './LeaveAssistant'
 import LeaveForm, { type LeaveFormValues } from './LeaveForm'

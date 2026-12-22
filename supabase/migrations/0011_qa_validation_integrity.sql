@@ -21,7 +21,7 @@
 --     leave, immutable approval history and audit log.
 --   * Leave entitlement is still counted in DAYS (full day = 1, half = 0.5).
 --
--- WHAT CHANGES (see docs/UPDATE-0011.md and docs/UPDATE-0011-QA-REGISTER.md)
+-- WHAT CHANGES
 --   1. Leave days follow the employee's EFFECTIVE working schedule + holidays
 --      (was: Monday–Friday for everyone). Zero-minute half-day sessions are
 --      refused.                                           BUG-LV-01/02/07

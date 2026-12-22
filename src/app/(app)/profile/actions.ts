@@ -1,8 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireContext } from '@/lib/auth'
-import { back } from '@/lib/flash'
+import { requireContext } from '@/lib/access/auth'
+import { back } from '@/lib/shared/flash'
 import { disconnect } from '@/lib/integrations/google/service'
 import { disconnectDeps, runLeaveCalendarSync } from '@/lib/integrations/google/runtime'
 import { disconnect as disconnectJiraService } from '@/lib/integrations/jira/service'

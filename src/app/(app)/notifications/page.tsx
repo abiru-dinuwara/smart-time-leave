@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { requireContext } from '@/lib/auth'
+import { requireContext } from '@/lib/access/auth'
 import { Badge, Empty, Flash, Notice, PageHead, Tabs, one, type SP } from '@/components/ui'
 import SubmitButton from '@/components/SubmitButton'
-import { fmtDateTime } from '@/lib/dates'
+import { fmtDateTime } from '@/lib/shared/dates'
 import { markAllRead, markRead } from './actions'
 
 export const metadata = { title: 'Notifications' }

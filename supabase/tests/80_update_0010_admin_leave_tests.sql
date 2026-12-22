@@ -3,7 +3,7 @@
 -- UPDATE 0010 regression suite: eight roles, System Administrator,
 -- CEO permission corrections, 30-minute pending-leave editing, no deletion.
 -- Runs against the populated database AFTER 0010 (realistic upgrade from 0009).
--- Numbers in test names refer to docs/UPDATE-0010.md § Testing (1–73).
+-- Test names are numbered 1–73.
 -- =====================================================================
 do $guard$
 begin

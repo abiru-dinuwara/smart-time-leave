@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Field, Notice } from '@/components/ui'
 import LimitedText from '@/components/LimitedText'
-import type { Project } from '@/lib/types'
+import type { Project } from '@/lib/shared/types'
 import {
   BREAK_MAX_MIN,
   DESCRIPTION_MAX,
@@ -15,7 +15,7 @@ import {
   readTimeEntry,
   validateTimeEntry,
   type FieldErrors,
-} from '@/lib/validation'
+} from '@/lib/shared/validation'
 import { saveEntry } from './actions'
 import JiraPicker from './JiraPicker'
 

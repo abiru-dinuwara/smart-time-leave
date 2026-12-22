@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { type NextRequest } from 'next/server'
-import { processQueuedPlans } from '@/lib/project-replan-server'
+import { processQueuedPlans } from '@/lib/projects/project-replan-server'
 import { describeRun } from '@/lib/reminders/run'
 import { runRemindersNow } from '@/lib/reminders/server'
 import { runLeaveCalendarSync } from '@/lib/integrations/google/runtime'

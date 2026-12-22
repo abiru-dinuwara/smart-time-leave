@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Icon } from './Icon'
-import type { NavGroup, NavItem } from '@/lib/nav'
+import type { NavGroup, NavItem } from '@/lib/access/nav'
 
 interface Props {
   nav: NavGroup[]

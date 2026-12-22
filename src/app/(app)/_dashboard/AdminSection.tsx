@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
+import type { AppContext } from '@/lib/access/auth'
 import { TableScroll, Card, Empty, Notice, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { fmtDateTime } from '@/lib/dates'
-import { APP_ROLES, ROLE_LONG_LABEL, type AppRole } from '@/lib/types'
+import { fmtDateTime } from '@/lib/shared/dates'
+import { APP_ROLES, ROLE_LONG_LABEL, type AppRole } from '@/lib/shared/types'
 
 type Issue = { issue: 'no_approver' | 'pending_without_approver'; full_name: string; detail: string }
 

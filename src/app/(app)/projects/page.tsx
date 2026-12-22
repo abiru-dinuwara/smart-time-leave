@@ -1,5 +1,5 @@
-import { requireRole } from '@/lib/auth'
-import { PROJECT_SUMMARY_ROLES } from '@/lib/permissions'
+import { requireRole } from '@/lib/access/auth'
+import { PROJECT_SUMMARY_ROLES } from '@/lib/access/permissions'
 import type { SP } from '@/components/ui'
 import ProjectsView from './ProjectsView'
 

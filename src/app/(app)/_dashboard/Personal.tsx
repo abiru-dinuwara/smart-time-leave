@@ -1,10 +1,10 @@
 import Link from 'next/link'
-import type { AppContext } from '@/lib/auth'
-import { approverInfo } from '@/lib/routing'
+import type { AppContext } from '@/lib/access/auth'
+import { approverInfo } from '@/lib/access/routing'
 import { Badge, Bar, Card, Empty, Stat, Notice, TableScroll } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { addDays, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, fmtRange, fmtTime, mondayOf, n1 } from '@/lib/dates'
-import { ENTRY_STATUS_LABEL, LEAVE_LABEL, LEAVE_STATUS_LABEL, type EntryStatus, type LeaveBalanceRow, type LeaveRequest } from '@/lib/types'
+import { addDays, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, fmtRange, fmtTime, mondayOf, n1 } from '@/lib/shared/dates'
+import { ENTRY_STATUS_LABEL, LEAVE_LABEL, LEAVE_STATUS_LABEL, type EntryStatus, type LeaveBalanceRow, type LeaveRequest } from '@/lib/shared/types'
 
 type Ent = { work_date: string; start_time: string; end_time: string; break_min: number }
 

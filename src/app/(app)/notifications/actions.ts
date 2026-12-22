@@ -1,8 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireContext } from '@/lib/auth'
-import { back } from '@/lib/flash'
+import { requireContext } from '@/lib/access/auth'
+import { back } from '@/lib/shared/flash'
 
 export async function markAllRead() {
   const { supabase } = await requireContext()

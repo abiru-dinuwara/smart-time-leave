@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation'
-import { requireContext } from '@/lib/auth'
-import { TEAM_OVERVIEW_ROLES } from '@/lib/permissions'
+import { requireContext } from '@/lib/access/auth'
+import { TEAM_OVERVIEW_ROLES } from '@/lib/access/permissions'
 import { TableScroll, Avatar, Badge, Empty, Notice, PageHead, Stat } from '@/components/ui'
-import { fmtMinutes, fmtRange, n1 } from '@/lib/dates'
-import { availabilityState } from '@/lib/team-availability'
-import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, rolesApprovedBy, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/types'
+import { fmtMinutes, fmtRange, n1 } from '@/lib/shared/dates'
+import { availabilityState } from '@/lib/capacity/team-availability'
+import { LEAVE_LABEL, hasPersonalWorkflow, roleLabel, rolesApprovedBy, type LeaveRequest, type Profile, type TeamAvailabilityRow } from '@/lib/shared/types'
 
 export const metadata = { title: 'Team' }
 

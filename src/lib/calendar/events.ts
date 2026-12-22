@@ -1,7 +1,7 @@
 // Builds "add to calendar" links and .ics files for all-day events (leave, holidays).
 // Pure functions: no network, no database.
 
-import { addDays } from '@/lib/dates'
+import { addDays } from '@/lib/shared/dates'
 
 export interface AllDayEvent {
   uid: string
