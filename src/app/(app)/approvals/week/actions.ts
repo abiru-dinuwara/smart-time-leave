@@ -47,6 +47,7 @@ export async function approveSelected(formData: FormData) {
   let ok = 0
   let approvedLeave = false
   const failed: string[] = []
+  // Process each reviewed item independently so one stale or conflicting request does not undo successful approvals.
   for (const it of items) {
     const key = it.kind === 'ts' ? `ts|${it.user}|${it.date}` : `lv|${it.id}`
     const { error } = it.kind === 'ts'
@@ -56,6 +57,7 @@ export async function approveSelected(formData: FormData) {
     else { ok++; if (it.kind === 'lv') approvedLeave = true }
   }
   if (ok > 0) nudgeQueuedPlans()
+  // Calendar delivery runs after the database decision; a provider failure does not undo an approval.
   if (approvedLeave) after(async () => {
     try {
       const { runLeaveCalendarSync } = await import('@/lib/integrations/google/runtime')

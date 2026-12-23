@@ -1,9 +1,9 @@
 // Jira Cloud OAuth 2.0 (3LO) configuration (update 0020). Server-side only: never import this from a client component.
 //
 // One Atlassian OAuth app ("Smart Time & Leave") serves the whole application; every employee connects their
-// own Atlassian account to it. These variables are deliberately NOT the same as the older optional JIRA_SITE_URL /
+// own Atlassian account to it. These variables are deliberately not the same as the older optional JIRA_SITE_URL /
 // JIRA_EMAIL / JIRA_API_TOKEN (the company-wide issue picker): that one uses a shared API token, this one never does.
-// All values are read ONLY from server environment variables (never NEXT_PUBLIC_).
+// All values are read only from server environment variables (never NEXT_PUBLIC_).
 import { encryptionConfigured } from '../crypto'
 
 export const JIRA_CALLBACK_PATH = '/api/integrations/jira/callback'

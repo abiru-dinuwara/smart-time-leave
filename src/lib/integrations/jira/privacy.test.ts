@@ -1,5 +1,5 @@
 // Tests of the Atlassian Personal Data Reporting logic with a MOCKED Atlassian and an in-memory store.
-// They prove OUR behaviour (batching, closed -> erase, updated -> refresh or erase, rate limits); they are NOT a
+// They prove OUR behaviour (batching, closed -> erase, updated -> refresh or erase, rate limits); they are not a
 // test against the real Atlassian reporting resource.
 import test from 'node:test'
 import assert from 'node:assert/strict'

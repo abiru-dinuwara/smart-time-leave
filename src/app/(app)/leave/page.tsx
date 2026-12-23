@@ -87,6 +87,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
   ].filter(Boolean) as string[]
   const requests = (reqRes.data ?? []) as unknown as Req[]
   const cancelRows = (cancelRes.data ?? []) as { leave_request_id: string; status: string; decision_note: string | null; created_at: string }[]
+  // Cancellation requests have their own lifecycle; the underlying leave can remain approved while cancellation is pending.
   const pendingCancel = new Set(cancelRows.filter((c) => c.status === 'pending').map((c) => c.leave_request_id))
   const clash = (clashRes.data as TeamClash | null) ?? null
 
@@ -111,6 +112,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
       : `That request is ${LEAVE_STATUS_LABEL[editing.status][0].toLowerCase()} and can no longer be edited.`
     editing = undefined
   }
+  // Keep draft, returned and pending edits distinct so the form submits the correct intent.
   const editMode: LeaveFormMode | undefined = editing ? (editing.status === 'pending' ? 'pending' : editing.status === 'changes' ? 'changes' : 'draft') : undefined
 
   const toForm = (r: Req) => ({ id: r.id, type: r.type, start_date: r.start_date, end_date: r.end_date, half: r.half, reason: r.reason })

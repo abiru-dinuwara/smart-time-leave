@@ -131,7 +131,7 @@ test('leave events this app created are never imported as worked time (update 00
   assert.equal(r.skipped.app_generated, 2)
 })
 
-// ---- listing: pagination, request shape, error mapping -----------------------------------------------------------
+// listing: pagination, request shape, error mapping
 function pages(...bodies: { status?: number; json: unknown }[]) {
   const urls: string[] = []; const auth: (string | undefined)[] = []
   const f = (async (url: string, init?: RequestInit) => {

@@ -30,7 +30,7 @@ interface Raw {
 const MAX_EVENTS = 5000
 const DAY = 86_400_000
 
-// ---------- text ----------
+// text
 function unescapeText(s: string) {
   return s.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim()
 }
@@ -90,7 +90,7 @@ function build(props: Prop[]): Raw | null {
   }
 }
 
-// ---------- time zones ----------
+// time zones
 const validTz = (tz: string) => {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true } catch { return false }
 }
@@ -130,7 +130,7 @@ function durationMs(v: string): number {
   return ((Number(m[1] ?? 0) * 7 + Number(m[2] ?? 0)) * 86400 + Number(m[3] ?? 0) * 3600 + Number(m[4] ?? 0) * 60 + Number(m[5] ?? 0)) * 1000
 }
 
-// ---------- repeats ----------
+// repeats
 const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 
 /** Does the repeat rule produce an occurrence on this calendar day (in the event's own zone)? */
@@ -166,7 +166,7 @@ function untilMs(rule: Record<string, string>, companyTz: string): number {
   return m ? (m.allDay ? m.ms + DAY : m.ms) : Infinity
 }
 
-// ---------- main ----------
+// main
 /** The meetings that overlap one calendar day (YYYY-MM-DD, company time), earliest first. */
 export function meetingsOn(ics: string, date: string, companyTz: string): Meeting[] {
   const tz = validTz(companyTz) ? companyTz : 'UTC'

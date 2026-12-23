@@ -29,7 +29,7 @@ export function outlookCalendarLink(e: AllDayEvent): string {
   return `https://outlook.live.com/calendar/0/deeplink/compose?path=${enc('/calendar/action/compose')}&rru=addevent&allday=true&subject=${enc(e.title)}&startdt=${e.start}&enddt=${addDays(e.end, 1)}${e.note ? `&body=${enc(e.note)}` : ''}`
 }
 
-// ---- iCalendar text ----
+// iCalendar text
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
 
 /** Lines longer than 75 bytes are folded, as the standard requires. */

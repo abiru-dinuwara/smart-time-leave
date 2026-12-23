@@ -12,6 +12,7 @@ export type Guard = { ctx: AppContext } | { res: Response }
 
 /** Signed-in user (optionally one of `roles`). Signed-out → 401, wrong role → 403. */
 export async function exportGuard(roles?: AppRole[]): Promise<Guard> {
+  // Export routes return HTTP errors rather than redirecting a file download to a page.
   const ctx = await getContext()
   if (!ctx) return { res: textResponse(401, 'Please sign in again, then download the file.') }
   if (roles && !roles.includes(ctx.profile.role)) return { res: textResponse(403, 'Your role cannot download this file.') }

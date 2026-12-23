@@ -1,6 +1,6 @@
 // End-to-end flow tests of the Jira integration with an IN-MEMORY store and a MOCKED Atlassian / Jira.
 // These prove OUR logic (state, token handling, rotation, refresh, revocation, disconnect, import, isolation).
-// They are NOT a test against real Atlassian: that needs a real OAuth app and a real Jira (see docs/UPDATE-0020-JIRA.md).
+// They are not a test against real Atlassian: that needs a real OAuth app and a real Jira (see docs/UPDATE-0020-JIRA.md).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -19,7 +19,7 @@ const ME = 'acc-emp1'
 const TZ = 'Asia/Colombo'
 const DATE = '2026-12-17'
 
-// ---------------------------------------------------------------- in-memory store (mirrors the SQL functions)
+// in-memory store (mirrors the SQL functions)
 class MemStore implements Store {
   tx = new Map<string, { user: string; verifier: string; expires: number }>()
   conn = new Map<string, TokenRow & { accountId: string; siteId: string | null; sites: JiraSite[]; lastSyncedAt: Date | null; detail?: string }>()
@@ -69,7 +69,7 @@ class MemStore implements Store {
   }
 }
 
-// ---------------------------------------------------------------- mocked Atlassian
+// mocked Atlassian
 type Reply = { status: number; json?: unknown; headers?: Record<string, string> }
 type Handler = (url: URL, method: string, body: Record<string, unknown> | null, auth: string | null) => Reply | undefined
 interface Mock { f: typeof fetch; log: { url: string; method: string; body: Record<string, unknown> | null; auth: string | null }[]; with(h: Handler): void }
@@ -118,7 +118,7 @@ async function connect(d: Deps, user: string) {
   return completeConnect(d, { userId: user, state: b.state, cookieState: b.state, code: 'CODE', atlassianError: null })
 }
 
-// ---------------------------------------------------------------- connect
+// connect
 test('connect: state is stored hashed, tokens are encrypted per person, and the account and site are recorded', async () => {
   const m = atlassian()
   const { d, store } = setup(m)
@@ -195,7 +195,7 @@ test('connect: each employee has their OWN connection and tokens (isolation)', a
   assert.throws(() => decrypt(store.conn.get('userA')!.encryptedAccess!, ctx('userB', P, 'access'), KEY))
 })
 
-// ---------------------------------------------------------------- tokens
+// tokens
 test('token refresh: an expired access token is refreshed and the NEW rotating refresh token replaces the old one', async () => {
   const m = atlassian({ tokens: [{ access: 'AT1', refresh: 'RT1' }, { access: 'AT2', refresh: 'RT2' }] })
   const { d, store, clock } = setup(m)
@@ -235,7 +235,7 @@ test('disconnect deletes the stored credentials (no Atlassian revoke endpoint is
   assert.deepEqual(await disconnect(d, 'u1'), { removed: false })
 })
 
-// ---------------------------------------------------------------- import
+// import
 const WL = (id: string, started: string, secs: number, acc = ME) => ({ id, author: { accountId: acc }, started, timeSpentSeconds: secs })
 const H = (id: string, at: string, acc: string, from: string, to: string) => ({ id, author: { accountId: acc }, created: at, items: [{ field: 'status', fromString: from, toString: to }] })
 

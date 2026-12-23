@@ -109,7 +109,7 @@ export function capacityWarnings(weeks: WeekSummary[], fmtWeek: (iso: string) =>
 
 export const pctTone = (r: number): 'g' | 'a' | 'r' => (r >= 0.85 ? 'g' : r >= 0.7 ? 'a' : 'r')
 
-// ------------------------------------------------------------------ update 0023: the plan view
+// update 0023: the plan view
 
 import type { PlanRow } from '@/lib/capacity-plan'
 

@@ -13,7 +13,7 @@ import type { PrivacyStore } from './privacy'
 
 const P = PROVIDER_JIRA
 
-/** The service-role database client, used ONLY for the server-side functions of 0019 / 0020 below (never for user data). */
+/** The service-role database client, used only for the server-side functions of 0019 / 0020 below (never for user data). */
 function serviceStore(): Store | null {
   const config = getSupabaseConfig()
   const selected = selectKey(process.env)

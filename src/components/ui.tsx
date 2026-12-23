@@ -32,7 +32,7 @@ export function Person({ name, sub }: { name: string; sub?: ReactNode }) {
 const TONE_ICON: Record<Tone, string> = { green: 'tick', red: 'xmark', amber: 'hourglass', blue: 'undo', gray: 'dash' }
 
 /**
- * Status badge. Always shows a text label AND a shape icon, so status is never
+ * Status badge. Always shows a text label and a shape icon, so status is never
  * communicated by colour alone.
  */
 export function Badge({ label, tone, icon = true }: { label: string; tone: Tone | string; icon?: boolean }) {

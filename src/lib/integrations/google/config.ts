@@ -1,7 +1,7 @@
 // Google OAuth configuration (update 0019). Server-side only: never import this from a client component.
 //
 // One Google Cloud OAuth client serves the whole application; every employee connects their own
-// Google account to it. All four values are secrets or secret-adjacent and are read ONLY from
+// Google account to it. All four values are secrets or secret-adjacent and are read only from
 // server environment variables (never NEXT_PUBLIC_).
 import { encryptionConfigured } from '../crypto'
 

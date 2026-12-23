@@ -1,5 +1,5 @@
 // Atlassian OAuth 2.0 (3LO) authorization-code flow (update 0020). Pure functions over an injectable fetch,
-// so every step is tested with mocked Atlassian responses (a mocked test does NOT prove real OAuth works).
+// so every step is tested with mocked Atlassian responses (a mocked test does not prove real OAuth works).
 //
 // Facts used here come from developer.atlassian.com ("OAuth 2.0 (3LO) apps"):
 //   - authorize: https://auth.atlassian.com/authorize with audience=api.atlassian.com, prompt=consent
@@ -77,7 +77,7 @@ export async function exchangeCode(cfg: JiraConfig, code: string, f: Fetch = fet
 /**
  * A refresh that Atlassian refuses with invalid_grant (HTTP 403) means the person removed access, the refresh token
  * expired (90 days unused) or it was already replaced by a newer one: reconnect. The response carries a NEW refresh
- * token that the caller MUST store; the old one is no longer valid.
+ * token that the caller must store; the old one is no longer valid.
  */
 export async function refreshAccessToken(cfg: JiraConfig, refreshToken: string, f: Fetch = fetch, now = new Date()): Promise<TokenSet> {
   const { status, json, retryAfter } = await postJson(TOKEN_URL, {

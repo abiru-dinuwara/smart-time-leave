@@ -12,6 +12,7 @@ interface N { id: string; text: string; link: string | null; read: boolean; crea
 export default async function NotificationsPage({ searchParams }: { searchParams: SP }) {
   const { supabase, org } = await requireContext()
   const sp = await searchParams
+  // Only recent notifications are loaded, so the unread count here is not a lifetime total.
   const { data, error } = await supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(100)
   const list = (data ?? []) as N[]
   const unread = list.filter((n) => !n.read).length

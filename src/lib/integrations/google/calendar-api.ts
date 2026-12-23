@@ -92,7 +92,7 @@ export interface NormaliseOptions {
 const bump = (c: SkipCounts, k: SkipReason) => { c[k] = (c[k] ?? 0) + 1 }
 
 /**
- * Turn Google's events into candidates for ONE company-time-zone day.
+ * Turn Google's events into candidates for one company-time-zone day.
  *   skipped: cancelled, declined by the person, all-day, not a meeting (out of office, focus time,
  *   working location, birthdays, ...), Free, no visible guests (unless explicitly requested), still
  *   in the future or running, crossing midnight, or zero length.

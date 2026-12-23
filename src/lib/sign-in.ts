@@ -23,6 +23,7 @@ const messages = {
 type SignInReason = keyof typeof messages
 
 export function signInMessage(reason: string | undefined) {
+  // Only known reason codes get displayed; do not echo arbitrary query-string text.
   return reason && Object.hasOwn(messages, reason) ? messages[reason as SignInReason] : undefined
 }
 
@@ -44,6 +45,7 @@ export function signInFailure(error: AuthError): SignInReason {
 }
 
 export async function readSignInProfile(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  // Check the application profile separately from Supabase Auth so deactivated or incomplete accounts cannot enter.
   const { data, error } = await supabase.from('profiles').select(PROFILE_COLS).eq('id', userId).maybeSingle()
   const profile = data as Profile | null
   if (error) return { reason: 'profile_lookup' } as const

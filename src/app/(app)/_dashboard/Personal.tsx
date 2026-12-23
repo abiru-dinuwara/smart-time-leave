@@ -27,13 +27,14 @@ export default async function Personal({ ctx }: { ctx: AppContext }) {
     supabase.from('leave_requests').select('id, type, start_date, end_date').eq('user_id', profile.id).eq('status', 'changes'),
     supabase.from('leave_requests').select('id', { count: 'exact', head: true }).eq('user_id', profile.id).eq('status', 'draft'),
     supabase.from('notifications').select('id, text, link, read, created_at').order('created_at', { ascending: false }).limit(5),
-    // per-day scheduled AND leave minutes for this week (BUG-DB-02: the target excludes approved leave)
+    // per-day scheduled and leave minutes for this week (BUG-DB-02: the target excludes approved leave)
     tracks ? supabase.rpc('person_days', { p_user: profile.id, p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
     tracks ? supabase.rpc('my_project_plan', { p_from: weekStart, p_to: weekEnd }) : Promise.resolve({ data: [], error: null }),
     tracks ? supabase.rpc('my_project_plan', { p_from: addDays(weekEnd,1), p_to: addDays(weekEnd,28) }) : Promise.resolve({ data: [], error: null }),
   ])
 
   const myPlans = (planRes.data ?? []) as {project_id: string; code: string; project_name: string; planned_minutes: number}[]
+  // Upcoming allocation minutes are indexed by project separately from this week’s plan.
   const upcoming = new Map(((upcomingRes.data ?? []) as typeof myPlans).map(p=>[p.project_id,p.planned_minutes]))
   const sheet = todaySheet.data as { status: EntryStatus; submitted_at: string | null; edit_until: string | null; reviewed_at: string | null } | null
   const week = (weekEnt.data ?? []) as Ent[]

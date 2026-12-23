@@ -109,7 +109,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   const sheets = rows.filter((r) => r.kind === 'timesheet')
 
   // Cancellations + conflicts (migration 0006), scoped by row-level security, then
-  // narrowed to the ones THIS approver may actually decide/resolve (database routing).
+  // narrowed to the ones this approver may actually decide/resolve (database routing).
   const [cxRes, cfRes] = await Promise.all([
     supabase
       .from('leave_cancellation_requests')
@@ -133,7 +133,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
   const conflicts = cfRaw.filter((_, i) => Boolean(cfOk[i].data))
   const conflictDays = new Set(cfRaw.map((c) => `${c.user_id}|${c.work_date}`))
 
-  // Leave: the content shown and the revision submitted with a decision come from the SAME
+  // Leave: the content shown and the revision submitted with a decision come from the same
   // row read, so the approver always decides exactly the version on screen (update 0011).
   const leaveRev = new Map<string, LeaveRev>()
   let revError: string | null = null

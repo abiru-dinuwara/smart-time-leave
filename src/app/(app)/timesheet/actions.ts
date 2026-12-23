@@ -78,7 +78,7 @@ async function saveEntryCore(prev: FormState, formData: FormData): Promise<FormS
   const id = field(formData, 'id')
   const sheetDate = field(formData, 'sheet_date')
   // A calendar suggestion (update 0019) becomes an ordinary draft entry through the same checks below; only the
-  // final write differs: the database creates the entry and marks the suggestion accepted in ONE transaction.
+  // final write differs: the database creates the entry and marks the suggestion accepted in one transaction.
   const suggestionId = id ? '' : field(formData, 'suggestion_id')
   let workDate = today
 
@@ -198,6 +198,7 @@ export async function submitDay(formData: FormData) {
   const date = field(formData, 'date')
   if (date && !isIsoDate(date)) back('/timesheet', 'error', 'Invalid date.')
   const path = await pathFor(supabase, profile.id, date, today)
+  // The RPC owns submission validation and approval routing; do not set the status directly.
   const { data, error } = await supabase.rpc('submit_timesheet_day', { p_date: date && date !== today ? date : null })
   if (error) back(path, 'error', error.message)
   revalidatePath('/', 'layout')
@@ -205,9 +206,9 @@ export async function submitDay(formData: FormData) {
   back(await pathFor(supabase, profile.id, date, today), 'ok', `Timesheet submitted (${data} entr${data === 1 ? 'y' : 'ies'}). Your approver has been notified. You can still edit it for 30 minutes.`)
 }
 
-// ---------------------------------------------------------------------------
+
 // Meeting suggestions (update 0016)
-// ---------------------------------------------------------------------------
+
 
 /** Only these return paths are accepted from the browser. */
 const RETURN_RE = /^\/timesheet(\?(date|correct)=\d{4}-\d{2}-\d{2})?$/
@@ -269,9 +270,9 @@ export async function addMeetings(formData: FormData) {
   back(path, skipped.length && !added ? 'error' : 'ok', msg)
 }
 
-// ---------------------------------------------------------------------------
+
 // Google Calendar suggestions (update 0019)
-// ---------------------------------------------------------------------------
+
 
 /**
  * Read the person's own work activity for the day they are looking at, from the sources they chose (Google Calendar,

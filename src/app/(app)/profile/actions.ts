@@ -83,7 +83,7 @@ export async function setLeaveCalendarSync(formData: FormData) {
   back('/profile', 'ok', 'Approved leave sync is enabled. Upcoming approved leave has been queued and available days synced.')
 }
 
-/** Remove the leave events THIS app created in the person's own calendar, from today onwards. */
+/** Remove the leave events this app created in the person's own calendar, from today onwards. */
 export async function removeFutureLeaveEvents() {
   const { supabase, user } = await requireContext()
   const { data, error } = await supabase.rpc('leave_calendar_remove_future')

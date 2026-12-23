@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
   if (got.length !== want.length || !timingSafeEqual(got, want)) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
 
   try {
+    // The existing scheduled job also drains pending project replans and leave calendar work.
     const projectPlans = await processQueuedPlans()
     let calendar: Awaited<ReturnType<typeof runLeaveCalendarSync>> = null
     // bounded: whatever is left over is picked up by the next run or by the employee's Retry

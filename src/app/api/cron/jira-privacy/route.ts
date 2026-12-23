@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
   const want = Buffer.from(`Bearer ${secret}`)
   if (got.length !== want.length || !timingSafeEqual(got, want)) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
 
+  // An unconfigured Jira integration has nothing to report; it is not a failed provider call.
   const deps = jiraDeps()
   if (!deps.ok) return Response.json({ ok: true, ran: false, reason: 'Jira is not configured on this server.' })
   const store = privacyStore()

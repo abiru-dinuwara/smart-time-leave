@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { JiraError } from './errors'
 import { buildAuthUrl, exchangeCode, fetchAccount, fetchSites, hasWorkScope, newState, refreshAccessToken } from './oauth'
 
-// MOCKED Atlassian: every response below is a fixture, no network is used. These tests do NOT prove that real OAuth works.
+// MOCKED Atlassian: every response below is a fixture, no network is used. These tests do not prove that real OAuth works.
 const cfg = { clientId: 'cid', clientSecret: 'csecret', redirectUri: 'http://localhost:3000/api/integrations/jira/callback' }
 const NOW = new Date('2026-12-17T08:00:00Z')
 const SITE = '1324a887-45db-1bf4-1e99-ef0ff456d421'

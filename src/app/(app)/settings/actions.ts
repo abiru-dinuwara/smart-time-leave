@@ -17,7 +17,7 @@ const REASON_MIN = 10
 
 /**
  * A change dated before today rewrites history (BUG-002, update 0012): it needs
- * the explicit "historical correction" acknowledgement AND a meaningful reason.
+ * the explicit "historical correction" acknowledgement and a meaningful reason.
  * The database enforces the same rule; this only gives a clear message first.
  */
 function correctionReason(f: FormData, field: string, what: string): string {

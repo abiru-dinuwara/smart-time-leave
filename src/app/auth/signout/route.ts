@@ -5,6 +5,7 @@ import { loginPath } from '@/lib/sign-in'
 
 export async function POST(request: NextRequest) {
   let path = '/login'
+  // Sign out this browser session only; other sessions are not deliberately revoked.
   if (getSupabaseConfig()) {
     const supabase = await createClient()
     const { error } = await supabase.auth.signOut({ scope: 'local' })

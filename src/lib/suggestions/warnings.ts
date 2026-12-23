@@ -64,6 +64,7 @@ export function suggestionWarnings(
   if (!slot) {
     w.push({ code: 'needs_times', level: 'warn', text: 'Jira does not record how long this took. Choose Edit and enter the start and end time yourself; no hours are assumed.' })
   }
+  // Check existing entries as well as pending suggestions, including those from another provider.
   const clash = slot ? entries.find((e) => overlaps(slot, e)) : undefined
   if (clash) w.push({ code: 'entry_overlap', level: 'block', text: `Overlaps a timesheet entry you already have (${clash.start_time.slice(0, 5)}–${clash.end_time.slice(0, 5)}).` })
   const sClash = slot ? otherPending.find((o): o is typeof o & { start_time: string; end_time: string } => o.id !== s.id && !!o.start_time && !!o.end_time && overlaps(slot, { start_time: o.start_time, end_time: o.end_time })) : undefined

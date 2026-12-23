@@ -52,7 +52,7 @@ export interface Deps {
 
 export const OAUTH_TTL_SECONDS = 600
 
-// ------------------------------------------------------------------ connect
+// connect
 
 /**
  * Step 1: a one-use state + PKCE verifier, bound to this signed-in person. Returns where to send the browser.
@@ -72,7 +72,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 /**
  * Step 2 (the callback). `userId` is the CURRENTLY signed-in person (from the session, never from the
- * request). The state must match the browser's own cookie AND an unused, unexpired record that THIS person
+ * request). The state must match the browser's own cookie and an unused, unexpired record that this person
  * created; otherwise nothing is exchanged. The code is exchanged on the server with the PKCE verifier.
  */
 export async function completeConnect(
@@ -122,7 +122,7 @@ export const connectFailureText: Record<ConnectFailure, string> = {
   leave_setup: 'Google Calendar connected, but the approved-leave permission could not be saved. Ask your administrator to check database update 0022 and the server logs, then try again.',
 }
 
-// ------------------------------------------------------------- access token
+// access token
 
 /** A valid access token for this person; refreshes it when it has (nearly) expired. Revoked authorisation is recorded and reported. */
 export async function getAccessToken(d: Deps, userId: string, force = false): Promise<{ token: string; email: string }> {
@@ -153,7 +153,7 @@ export async function getAccessToken(d: Deps, userId: string, force = false): Pr
   }
 }
 
-// --------------------------------------------------------------- disconnect
+// disconnect
 
 /** Revoke at Google (best effort) and delete the stored credentials. Returns whether Google confirmed the revocation. */
 export async function disconnect(d: Deps, userId: string): Promise<{ removed: boolean; revokedAtGoogle: boolean }> {
@@ -169,7 +169,7 @@ export async function disconnect(d: Deps, userId: string): Promise<{ removed: bo
   return { removed, revokedAtGoogle: revoked }
 }
 
-// -------------------------------------------------------------------- sync
+// sync
 
 export interface SyncResult { counts: SyncCounts; skipped: SkipCounts; found: number }
 
@@ -191,6 +191,7 @@ export async function syncDay(d: Deps, a: { userId: string; date: string; timeZo
     external_id: x.externalId, title: x.title, project_id: x.projectId, candidates: x.candidateProjectIds, task: x.task, description: x.description,
     start_time: x.startTime, end_time: x.endTime, response: x.response, source_updated: x.sourceUpdated?.toISOString() ?? null,
   }))
+  // Persist source suggestions, not timesheet entries; acceptance happens in the employee review flow.
   const counts = await d.store.syncSuggestions(a.userId, at.email, a.date, items)
   return { counts, skipped, found: drafts.length }
 }

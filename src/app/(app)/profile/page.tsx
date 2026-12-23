@@ -11,6 +11,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: SP }
   const ctx = await requireContext()
   const sp = await searchParams
   const { profile, personal } = ctx
+  // Only roles with a personal workflow need an approver for their own submissions.
   const approver = personal ? await approverInfo(ctx) : null
   return (
     <>

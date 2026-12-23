@@ -56,7 +56,7 @@ function kind<K extends AssistResponse['kind']>(r: AssistResponse, k: K) {
   return r as Extract<AssistResponse, { kind: K }>
 }
 
-/* ---------- per-year balances ---------- */
+/* per-year balances */
 
 test('31 Dec + 1 Jan with 1 day available in each year passes, with a year-by-year breakdown', async () => {
   const used: Used = { annual: { 2026: { approved: 13 }, 2027: { approved: 13 } } }
@@ -157,7 +157,7 @@ test('yearly figures that do not add up are never shown', async () => {
   kind(await ask('annual leave 7 Dec', { previewRaw: bad }), 'error')
 })
 
-/* ---------- failed retrieval ---------- */
+/* failed retrieval */
 
 test('schedule retrieval fails → helpful error, no date guessing, no Monday–Friday fallback', async () => {
   const r = kind(await ask('annual leave next friday', { failCalendar: true }), 'error')
@@ -203,7 +203,7 @@ test('the preview is requested exactly once for a confirmation (bounded database
   assert.equal(d.calls.calendar, 1)
 })
 
-/* ---------- reversed ranges through the whole flow ---------- */
+/* reversed ranges through the whole flow */
 
 test('reversed range → question; the corrected date gives a balance-checked confirmation', async () => {
   const text = 'annual leave 24 December 2026 to 22 December 2026'
@@ -215,7 +215,7 @@ test('reversed range → question; the corrected date gives a balance-checked co
   assert.ok(done.balance && done.balance.length === 1)
 })
 
-/* ---------- stale answers ---------- */
+/* stale answers */
 
 test('answers are only accepted with the key of the text they were asked about', async () => {
   const first = kind(await ask('annual leave 24 December 2026 to 22 December 2026'), 'clarify')
@@ -276,7 +276,7 @@ test('over-long text is refused before anything is loaded', async () => {
   assert.equal(d.calls.calendar, 0)
 })
 
-/* ---------- milestones through the whole flow ---------- */
+/* milestones through the whole flow */
 
 test('release vs deadline through the whole flow shows the event and a different balance period', async () => {
   const release = milestoneOf(PAY_PROJECT, 1, 'release', 'Release 2.0', '2026-12-31')

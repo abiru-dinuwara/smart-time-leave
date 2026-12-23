@@ -13,10 +13,10 @@ import {
 } from './admin-config'
 
 /**
- * SERVER-ONLY privileged Supabase Auth client (update 0010, hardened in update 0012).
+ * SERVER-only privileged Supabase Auth client (update 0010, hardened in update 0012).
  *
  * Used for exactly one thing: creating a Supabase Authentication account when an
- * active System Administrator adds a user in People Management. It returns ONLY
+ * active System Administrator adds a user in People Management. It returns only
  * `auth.admin`, never a database client, so the privileged key cannot be used for
  * timesheets, leave, approvals or any other table. Profile changes (role, approver,
  * status) are made afterwards with the signed-in administrator's own session, under
@@ -54,7 +54,7 @@ export function adminAuthConfigured(): boolean {
 }
 
 /**
- * The privileged Auth admin API, or null when not configured. Callers MUST have
+ * The privileged Auth admin API, or null when not configured. Callers must have
  * verified (with requireAdmin) that the signed-in user is an active System
  * Administrator before calling this.
  */
@@ -77,7 +77,7 @@ export interface ProbeResult {
 }
 
 /**
- * Live check that the key is accepted by THIS project's Supabase Auth (reads one
+ * Live check that the key is accepted by this project's Supabase Auth (reads one
  * user id page; changes nothing). Distinguishes "configured" from "actually works".
  */
 export async function probeAdminAuth(): Promise<ProbeResult> {

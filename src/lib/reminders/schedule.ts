@@ -15,6 +15,7 @@ export function parseReminderSchedule(expression: string): ReminderSchedule {
   return match[2] === '*' ? { kind: 'hourly', minuteUTC } : { kind: 'daily', minuteUTC, hourUTC: Number(match[2]) }
 }
 
+// The deployed cron definition is the source of truth for the schedule shown in the settings page.
 const jobs = vercel.crons.filter((job) => job.path === '/api/cron/reminders')
 if (jobs.length !== 1) throw new Error('Configure exactly one reminders cron in vercel.json.')
 export const reminderSchedule = parseReminderSchedule(jobs[0].schedule)

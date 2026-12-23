@@ -24,7 +24,7 @@ const bucketLabel = (iso: string, unit: 'week' | 'month') =>
 
 /**
  * The resource allocation matrix: one row per person, one column per week or month, each cell
- * coloured AND labelled (colour is never the only signal). Planned work comes from the project
+ * coloured and labelled (colour is never the only signal). Planned work comes from the project
  * plans; approved leave is already taken off the available hours; pending leave is a risk flag.
  */
 export default function PlanMatrix({ rows, unit, breakdown, error, breakdownError, projectId }: MatrixProps) {

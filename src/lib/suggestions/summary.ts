@@ -33,7 +33,7 @@ export function syncSummary(r: SummaryInput, isToday: boolean): string {
   return parts.join(' ')
 }
 
-// ------------------------------------------------------------------ Jira (update 0020)
+// Jira (update 0020)
 
 const JIRA_SKIP_TEXT: Record<JiraSkipReason, string> = {
   no_duration: 'worklogs with no length', crosses_midnight: 'worklogs running past midnight', not_finished: 'worklogs that have not finished yet',

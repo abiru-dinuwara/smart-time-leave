@@ -32,7 +32,7 @@ export async function saveLeave(prev: FormState, formData: FormData): Promise<Fo
   if (!isLeaveIntent(rawIntent)) return fail('Choose Save as draft or Submit. Nothing was saved.')
   const intent: LeaveIntent = rawIntent
 
-  // The intent must match the request as it is NOW in the database.
+  // The intent must match the request as it is now in the database.
   let current: { status: string } | null = null
   if (id) {
     const { data, error } = await supabase.from('leave_requests').select('status').eq('id', id).eq('user_id', profile.id).maybeSingle()
@@ -158,15 +158,16 @@ export async function requestLeaveCancellation(formData: FormData) {
   const reason = field(formData, 'reason')
   if (!reason) back('/leave', 'error', 'Please give a reason for cancelling this leave.')
   if (reason.length > REASON_MAX) back('/leave', 'error', `${tooLong('The reason', REASON_MAX, reason.length)} Nothing was sent.`)
+  // Request cancellation rather than removing an approved leave record directly.
   const { error } = await supabase.rpc('request_leave_cancellation', { p_leave: field(formData, 'id'), p_reason: reason })
   if (error) back('/leave', 'error', friendly(error.message))
   revalidatePath('/', 'layout')
   back('/leave', 'ok', 'Cancellation request sent to your approver. The leave stays approved until they decide.')
 }
 
-// ---------------------------------------------------------------------------
+
 // Leave in my calendar (update 0017)
-// ---------------------------------------------------------------------------
+
 export async function rotateCalendarFeed() {
   const { supabase } = await requirePersonalWorkflow()
   const { error } = await supabase.rpc('rotate_calendar_feed')

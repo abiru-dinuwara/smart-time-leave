@@ -127,7 +127,7 @@ const WEEKDAY_RE = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mo
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const CONNECTOR = /\s(to|until|till|through|-|and)\s/
 
-/* ------------------------------------------------------------------ */
+
 
 export function parseLeaveRequest(text: string, ctx: ParseContext, answers: Answers = {}): ParseResult {
   try {
@@ -350,7 +350,7 @@ function parseInner(text: string, ctx: ParseContext, answers: Answers): ParseRes
   }
 }
 
-/* ------------------------------------------------------------------ */
+
 /* Helpers                                                             */
 
 function detectLeaveType(t: string): LeaveType | undefined {
@@ -392,7 +392,7 @@ function detectDuration(t: string): Duration {
   return { kind: 'none' }
 }
 
-/* ---------- project events ("after the PAY release") ---------- */
+/* project events ("after the PAY release") */
 
 interface EventPhrase {
   matched: string
@@ -505,7 +505,7 @@ function resolveEventPhrase(p: EventPhrase, fullText: string, ctx: ParseContext,
   }
 }
 
-/* ---------- dates in the text ---------- */
+/* dates in the text */
 
 type Hit =
   | { kind: 'date'; date: ISODate; start: number; end: number; raw: string } // ISO, "tomorrow", resolved d/m

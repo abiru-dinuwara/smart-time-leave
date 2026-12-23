@@ -6,6 +6,7 @@ import { getSupabaseConfig } from './config'
 export async function createClient() {
   const config = getSupabaseConfig()
   if (!config) throw new Error('Supabase URL or public API key is missing or invalid.')
+  // Use the request cookie session with the public key so database policies apply to the current user.
   const cookieStore = await cookies()
   return createServerClient(
     config.url,

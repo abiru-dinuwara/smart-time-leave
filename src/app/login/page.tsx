@@ -20,6 +20,7 @@ async function signIn(formData: FormData) {
   if (error) goToLogin(signInFailure(error))
   if (!data.user || !data.session) goToLogin('unavailable')
 
+  // A valid authentication session alone does not grant access: the app also requires an active profile with a current role.
   const access = await readSignInProfile(supabase, data.user.id)
   if (access.reason) {
     await supabase.auth.signOut({ scope: 'local' })

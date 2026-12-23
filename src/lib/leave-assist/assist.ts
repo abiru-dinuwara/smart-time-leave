@@ -86,6 +86,7 @@ export async function runAssist(
   const checked = sanitizeAnswers(input.answers)
   if ('error' in checked) return fail(checked.error)
   const answers = checked.answers
+  // Do not reuse an answer from a previous version of the employee’s leave request.
   if (Object.keys(answers).length > 0 && input.answersKey !== key) {
     return fail('Your description changed after that question was asked, so the earlier answers were not used. Check the dates again.')
   }

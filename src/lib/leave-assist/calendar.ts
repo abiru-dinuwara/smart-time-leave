@@ -1,9 +1,9 @@
 // The employee's own working calendar, as the database works it out.
 //
-// public.leave_assist_calendar() (migration 0018) builds this from the SAME functions the leave
+// public.leave_assist_calendar() (migration 0018) builds this from the same functions the leave
 // workflow uses: get_employee_work_schedule() evaluated for every date (company schedule or the
 // employee's effective-dated override), employee_session_minutes() for half days, and the company
-// holidays. A date is a working day when the schedule includes that weekday on that date AND it is
+// holidays. A date is a working day when the schedule includes that weekday on that date and it is
 // not a holiday — exactly is_work_day(). Nothing in the assistant assumes Saturday and Sunday are
 // days off.
 //

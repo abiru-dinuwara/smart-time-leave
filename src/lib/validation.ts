@@ -43,7 +43,7 @@ export function focusFirstInvalid(form: HTMLFormElement | null, errors: FieldErr
   })
 }
 
-// ---------------------------------------------------------------- timesheet
+// timesheet
 
 export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 export const BREAK_MAX_MIN = 600
@@ -121,7 +121,7 @@ export function validateTimeEntry(
   return { errors, breakMin }
 }
 
-// -------------------------------------------------------------------- leave
+// leave
 
 export const REASON_MAX = 1000
 export const HALF_VALUES = ['none', 'AM', 'PM'] as const

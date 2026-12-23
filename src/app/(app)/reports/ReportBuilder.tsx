@@ -12,8 +12,8 @@ const PREVIEW_ROWS = 25
 
 /**
  * Pick a report, set the filters, look at the first rows, then download the whole thing.
- * The preview and both downloads call the SAME database function with the SAME validated
- * filters (src/lib/report-params.ts), so the file can never differ from what was shown.
+ * Preview and downloads use the same validated filters and report query. The data may
+ * change between requests, so a later download reflects the current database state.
  */
 export default async function ReportBuilder({
   ctx, reports, sp,
@@ -76,6 +76,7 @@ export default async function ReportBuilder({
   }
   const previewed = one(sp.preview) === '1' && def && !paramError && !error && !('error' in projRes && projRes.error)
   const pmTotals = profile.role === 'pm' && previewed && def.id === 'project_effort' ? effortTotals(rows as unknown as ProjectEffortRow[]) : null
+  // The preview shows only the first rows; the download endpoint requests the whole filtered report.
   const body = def ? reportRows(def, rows.slice(0, PREVIEW_ROWS)) : []
   const previewValue = (index: number, key: string) => String(body[index]?.[def?.columns.findIndex(c => c.key === key) ?? -1] ?? '')
   const lm = lastMonth(today)

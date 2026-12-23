@@ -56,7 +56,7 @@ export interface Deps {
   now: () => Date
 }
 
-// ------------------------------------------------------------------ connect
+// connect
 
 /**
  * Step 1: a one-use state bound to this signed-in person. Atlassian documents no PKCE for 3LO, so the table's
@@ -76,7 +76,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 /**
  * Step 2 (the callback). `userId` is the CURRENTLY signed-in person (from the session, never from the request).
- * The state must match the browser's own cookie AND an unused, unexpired record THIS person created; otherwise
+ * The state must match the browser's own cookie and an unused, unexpired record this person created; otherwise
  * nothing is exchanged. The code is exchanged on the server only.
  */
 export async function completeConnect(
@@ -117,7 +117,7 @@ export const connectFailureText: Record<ConnectFailure, string> = {
   network: 'Atlassian could not be reached. Please try again.',
 }
 
-// ------------------------------------------------------------- access token
+// access token
 
 /**
  * A valid access token for this person; refreshes it when it has (nearly) expired. Atlassian rotates refresh tokens:
@@ -151,7 +151,7 @@ export async function getAccessToken(d: Deps, userId: string, force = false): Pr
   }
 }
 
-// --------------------------------------------------------------- disconnect
+// disconnect
 
 /**
  * Atlassian documents no endpoint to revoke a 3LO token, so disconnecting deletes the stored credentials here
@@ -161,7 +161,7 @@ export async function disconnect(d: Deps, userId: string): Promise<{ removed: bo
   return { removed: await d.store.connectionRemove(userId) }
 }
 
-// -------------------------------------------------------------------- sync
+// sync
 
 export interface SyncResult { counts: SyncCounts; skipped: JiraSkipCounts; worklogs: number; activities: number; activityNote: string | null }
 
@@ -188,6 +188,7 @@ export async function syncDay(d: Deps, a: { userId: string; date: string; timeZo
     at = await getAccessToken(d, a.userId, true) // the token was refused: refresh once and retry
     try { read = await readDay(at.token, info.siteId, info.accountId, a, d) } catch (e2) { throw await markIfNeeded(d, a.userId, e2, true) }
   }
+  // Save the completed import only after the reads succeed so an API failure is not treated as an empty day.
   const counts = await d.store.syncSuggestions(a.userId, info.siteId, a.date, read.items)
   return { counts, skipped: read.skipped, worklogs: read.worklogs, activities: read.activities, activityNote: read.activityNote }
 }

@@ -42,6 +42,7 @@ export function parseHistoryFilters(sp: Params): HistoryFilters {
   const from = first(sp.from)
   const to = first(sp.to)
   const sort = first(sp.sort) as HistorySort
+  // History pagination is parsed alongside the same filter set used by the query.
   const page = Number.parseInt(first(sp.page), 10)
   return {
     kind: kind === 'leave' || kind === 'timesheet' ? kind : '',
@@ -78,6 +79,7 @@ export async function fetchApprovalRecords(
   f: Partial<HistoryFilters>,
   opts: { limit: number; offset?: number; actionable?: boolean },
 ): Promise<{ rows: ApprovalRecord[]; total: number; error: string | null }> {
+  // Use the database’s scoped approval-history function for both filtering and permission checks.
   const { data, error } = await supabase.rpc('approval_records', {
     p_kind: f.kind || null,
     p_status: f.status || null,

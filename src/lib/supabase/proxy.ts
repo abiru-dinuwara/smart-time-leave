@@ -37,6 +37,7 @@ export async function updateSession(request: NextRequest) {
     },
   })
 
+  // Validate the session with Supabase Auth before allowing access to protected routes.
   const { data: { user }, error } = await supabase.auth.getUser()
   const response = user
     ? NextResponse.next({ request })

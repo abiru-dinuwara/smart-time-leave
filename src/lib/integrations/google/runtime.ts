@@ -12,7 +12,7 @@ import { runLeaveCalendarJobs, type LeaveCalendarStore } from './leave-calendar'
 
 const P = PROVIDER_GOOGLE_CALENDAR
 
-/** The service-role database client, used ONLY for the 0019 server-side functions below (never for user data). */
+/** The service-role database client, used only for the 0019 server-side functions below (never for user data). */
 function serviceStore(): Store | null {
   const config = getSupabaseConfig()
   const selected = selectKey(process.env)
@@ -108,7 +108,7 @@ export function disconnectDeps(): DepsResult {
   return { ok: true, deps: { store, cfg: { clientId: '', clientSecret: '', redirectUri: '' }, key, fetch, now: () => new Date() } }
 }
 
-// ------------------------------------------------- approved leave -> the employee's own calendar (0022)
+// approved leave -> the employee's own calendar (0022)
 
 /** The outbox side of the leave calendar sync: service role, server-side functions only. */
 export function leaveCalendarStore(): LeaveCalendarStore | null {

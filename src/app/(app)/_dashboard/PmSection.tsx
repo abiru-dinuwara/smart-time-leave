@@ -14,6 +14,7 @@ export default async function PmSection({ ctx }: { ctx: AppContext }) {
   const { supabase, profile, org, today } = ctx
   const from = mondayOf(today)
   const to = addDays(from, 6)
+  // Keep weekly effort and lifetime allocations separate; they answer different planning questions.
   const [projectRes, hoursRes, week, allPlans] = await Promise.all([
     supabase.from('projects').select('id, code, name, deadline, planned_hours, prior_hours').eq('pm_id', profile.id).eq('status', 'active').order('code'),
     supabase.rpc('project_hours'),
@@ -26,7 +27,9 @@ export default async function PmSection({ ctx }: { ctx: AppContext }) {
   const rows = week.rows.filter(r => r.project_status === 'active' && ids.includes(r.project_id))
   const totals = effortTotals(rows)
   const assigned = rows.filter(r => r.employee_id && r.team_status === 'Assigned')
+  // An employee may work on several projects, but counts only once in the dashboard headcount.
   const distinctPeople = new Set(assigned.map(r => r.employee_id)).size
+  // Confirmed effort includes historical hours plus approved entries, not pending timesheets.
   const confirmed = projects.reduce((sum,p) => sum + Number(p.prior_hours) + Number(hours.get(p.id)?.approved_hours ?? 0),0)
   const memRes = ids.length ? await supabase.from('project_members')
     .select('project_id, employee_id, active, assigned_at, unassigned_at, employee:profiles!employee_id(full_name)')

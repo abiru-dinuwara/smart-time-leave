@@ -41,6 +41,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   // weekly target = scheduled minutes minus approved leave (BUG-DB-02)
   const weekTargetOf = new Map(ids.map((id, i) => [id, (targetsArr[i]?.data ?? []).reduce((s, d) => s + Math.max(0, d.working_minutes - d.leave_minutes), 0)]))
   const avail = new Map(((availRes.data ?? []) as TeamAvailabilityRow[]).map((a) => [a.user_id, a]))
+  // Treat missing availability rows as incomplete data, not as employees being available.
   const availError = Boolean(availRes.error) || reports.some(r => !avail.has(r.id))
   const leaves = (leaveRes.data ?? []) as Pick<LeaveRequest, 'user_id' | 'type' | 'start_date' | 'end_date' | 'status'>[]
   const ents = (entRes.data ?? []) as { user_id: string; start_time: string; end_time: string; break_min: number; status: EntryStatus }[]
@@ -57,6 +58,7 @@ export default async function ManagerSection({ ctx, counts }: { ctx: AppContext;
   const upcoming = leaves.filter((l) => l.start_date > today)
   const name = new Map(reports.map((r) => [r.id, r.full_name]))
   const minsFor = (id: string) => ents.filter((e) => e.user_id === id).reduce((s, e) => s + entryMinutes(e), 0)
+  // Only approved entries count toward confirmed effort; logged effort also includes unreviewed time.
   const approvedFor = (id: string) => ents.filter((e) => e.user_id === id && e.status === 'approved').reduce((s, e) => s + entryMinutes(e), 0)
   const trackers = reports.filter((r) => r.tracks_time)
   // expected today = people who track time, are scheduled to work today and are not on full-day leave (BUG-DB-03)

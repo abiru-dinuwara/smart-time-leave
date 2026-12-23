@@ -7,7 +7,7 @@
 //   scheduled  effective working minutes (personal schedule, overrides, holidays excluded)
 //   leave      approved leave minutes, already capped at the scheduled minutes of the day
 //   available  scheduled − leave                     (never negative)
-//   planned    allocated minutes from project plans  (leave does NOT reduce the plan)
+//   planned    allocated minutes from project plans  (leave does not reduce the plan)
 //   remaining  available − planned                   (may be negative: that is an overallocation)
 //   over       max(0, planned − available)
 //   allocation planned ÷ available × 100             (null when there is nothing available)
@@ -149,12 +149,12 @@ export function buildMatrix(rows: PlanRow[]): { people: PersonPlan[]; buckets: s
   }
 }
 
-// ----------------------------------------------------------------- what a cell looks like
+// what a cell looks like
 
 export type CellState = 'non_working' | 'full_leave' | 'over' | 'tight' | 'free' | 'unplanned'
 
 /**
- * The state drives BOTH the colour and the words, so the matrix never relies on colour alone:
+ * The state drives both the colour and the words, so the matrix never relies on colour alone:
  *   grey  non-working      no scheduled time at all that period
  *   blue  on leave         every scheduled minute is approved leave
  *   red   overallocated    planned work exceeds the available time
@@ -201,7 +201,7 @@ export function cellSummary(c: Cell, who: string, when: string): string {
   return `${base} ${parts.join(', ')}.`
 }
 
-// ----------------------------------------------------------------- utilisation
+// utilisation
 
 /**
  * Utilisation of a group = total worked ÷ total available. Never an average of percentages, and

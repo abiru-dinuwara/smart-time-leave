@@ -6,7 +6,7 @@ import {
   type IssueRef, type RawHistory, type RawWorklog,
 } from './jira-api'
 
-// MOCKED Jira: fixtures only. They follow the documented v3 response shapes but do NOT prove behaviour of a real Jira site.
+// MOCKED Jira: fixtures only. They follow the documented v3 response shapes but do not prove behaviour of a real Jira site.
 const TZ = 'Asia/Colombo' // UTC+05:30, no DST
 const DATE = '2026-12-17'
 const NOW = new Date('2026-12-17T12:30:00Z') // 18:00 in Colombo
@@ -111,7 +111,7 @@ test('an issue where the person also logged work is not repeated as activity (no
   assert.deepEqual(r.skipped, { covered_by_worklog: 1 })
 })
 
-// --------------------------------------------------------------- http
+// http
 type Reply = { status: number; json?: unknown; headers?: Record<string, string> }
 function mock(replies: Reply[]) {
   const calls: { url: string; method: string; body: unknown; auth: string | null }[] = []

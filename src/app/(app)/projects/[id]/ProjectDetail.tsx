@@ -83,6 +83,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   ])
   const milestones = (msRes.data ?? []) as Milestone[]
   const currentWeek=mondayOf(today)
+  // When the current week has no plan, offer the next planned week unless the user explicitly chose a week.
   const nextPlannedWeek=allPlans.rows.filter(r=>Number(r.future_minutes)>0&&r.from_date>addDays(currentWeek,6)).map(r=>mondayOf(r.from_date)).sort()[0]
   const hasCurrentPlan=allPlans.rows.some(r=>Number(r.planned_minutes)>0&&r.from_date<=addDays(currentWeek,6)&&r.to_date>=currentWeek)
   const weekStart=mondayOf(isIsoDate(requestedWeek)?requestedWeek:!hasCurrentPlan&&nextPlannedWeek?nextPlannedWeek:today)
@@ -137,6 +138,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const pmName = (pmRes.data as { full_name: string } | null)?.full_name ?? null
   const counts = effortTotals(weekRes.rows)
   const pm = pmRes.data as { full_name: string; active: boolean; tracks_time: boolean } | null
+  // Only active time-tracking members can be planned; include an eligible PM even without a separate membership row.
   const planningPeople = current.map((m) => ({ id: m.employee_id, name: m.employee?.full_name ?? 'Team member' }))
   if (project.pm_id && pm?.active && pm.tracks_time && !currentIds.has(project.pm_id)) planningPeople.push({ id: project.pm_id, name: `${pm.full_name} (Project manager)` })
   const candidates = ((candRes.data ?? []) as Candidate[]).slice(0, CANDIDATE_LIMIT)
@@ -148,6 +150,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const actual = budget.used
   const planned = Number(project.planned_hours)
   const fullPlan = allocationTotals(allPlans.rows)
+  // Reconcile the fixed project budget against actual and planned work using the same calculation as the planner.
   const reconciliation = planReconciliation(planned,Number(project.prior_hours),Number(h?.approved_hours??0),fullPlan)
   const byAllocation = new Map(allPlans.rows.map(r=>[r.allocation_id,r]))
   const planWeekLink=(date:string,tab:ProjectTab="overview") => `${tabHref(tab)}&week=${date}`

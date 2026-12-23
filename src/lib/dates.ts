@@ -44,7 +44,7 @@ export const fmtTime = (iso: string, tz: string) =>
 export const fmtStamp = (iso: string, tz: string) =>
   new Date(iso).toLocaleString('en-GB', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
-// ----- times: Postgres returns "09:00:00" -----
+// times: Postgres returns "09:00:00"
 export const hhmm = (t: string) => t.slice(0, 5)
 export const toMin = (t: string) => {
   const [h, m] = t.split(':').map(Number)

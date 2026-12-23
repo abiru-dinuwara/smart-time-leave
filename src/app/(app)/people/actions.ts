@@ -114,17 +114,17 @@ const PASSWORD_MAX = 128
 
 /**
  * Create a user account entirely in the app (System Administrator only, update 0012).
- *  1. requireAdmin(): signed in AND an active System Administrator in the database.
- *  2. Configuration: a valid privileged key for THIS project (names/kinds only are reported).
+ *  1. requireAdmin(): signed in and an active System Administrator in the database.
+ *  2. Configuration: a valid privileged key for this project (names/kinds only are reported).
  *  3. Every field is validated; the approver must be an active person with the role the
- *     new account's role reports to; the email must be unused (profiles AND Auth users).
+ *     new account's role reports to; the email must be unused (profiles and Auth users).
  *  4. The Supabase Auth account is created server-side with auth.admin.createUser()
  *     (email confirmed, metadata = name only). The existing database trigger creates
  *     the linked profile as an ordinary Employee; no second profile is written.
  *  5. Role, approver, details, time tracking and status are set with the
  *     ADMINISTRATOR'S OWN session (RLS, hierarchy validation and audit apply), then read
  *     back and compared. The administrator's session is never touched.
- *  6. If step 5 fails, ONLY the Auth account created in step 4 is removed again, so no
+ *  6. If step 5 fails, only the Auth account created in step 4 is removed again, so no
  *     half-configured account remains. Existing accounts are never deleted or changed.
  *  7. The creation is audited; success is reported only when every step succeeded.
  * The initial password goes straight to Supabase Auth; it is never stored or logged.
@@ -158,7 +158,7 @@ export async function createUser(formData: FormData) {
     if (a.role !== route) back(path, 'error', `The selected approver (${a.full_name}) cannot approve this role. Choose a person with the required approver role. Nothing was created.`)
   }
 
-  // ADM-03: exact, case-insensitive match (no LIKE wildcards), across profiles AND Auth users
+  // ADM-03: exact, case-insensitive match (no LIKE wildcards), across profiles and Auth users
   const { data: inUse, error: inUseErr } = await supabase.rpc('admin_email_in_use', { p_email: email })
   if (inUseErr) back(path, 'error', `The email address could not be checked (${inUseErr.message}). Nothing was created.`)
   if (inUse) back(path, 'error', `An account with ${email} already exists. Find it in the list below instead of creating a new one. Nothing was created.`)
@@ -190,7 +190,7 @@ export async function createUser(formData: FormData) {
   }
   const uid = created.data.user.id
 
-  // Compensation: remove ONLY the Auth account created above (never an existing one).
+  // If profile setup fails, remove only the Auth account created by this request.
   async function undo(reason: string): Promise<never> {
     const { error: delErr } = await authAdmin!.deleteUser(uid)
     if (delErr) {

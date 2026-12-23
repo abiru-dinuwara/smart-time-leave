@@ -38,6 +38,7 @@ export default async function TeamPage() {
   const next = (id: string) => leaves.find((l) => l.user_id === id && l.start_date > today)
   const names = new Map(people.map((p) => [p.id, p.full_name]))
   const manager = (p: Pick<Profile, 'manager_id'>) => (p.manager_id ? names.get(p.manager_id) ?? '—' : '—')
+  // Use the schedule-based availability state rather than counting every leave request as a full absence.
   const awayCount = people.filter((p) => availabilityState(avail.get(p.id)) === 'away').length
   const partialCount = people.filter((p) => { return availabilityState(avail.get(p.id)) === 'partial' }).length
   const conflictCount = people.filter((p) => avail.get(p.id)?.open_conflict).length

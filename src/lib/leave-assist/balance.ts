@@ -1,6 +1,6 @@
 // Turns the database's own leave preview into the assistant's answer.
 //
-// The numbers here are NOT calculated by the assistant. public.leave_request_preview() (migration
+// The numbers here are not calculated by the assistant. public.leave_request_preview() (migration
 // 0011) works out, with the employee's effective schedule and the company holidays, how many days a
 // request takes from each calendar year and what each year still has left after counting approved and
 // pending leave — the same figures the submit-time check (_assert_leave_balance) uses. This file

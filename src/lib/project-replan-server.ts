@@ -9,6 +9,7 @@ export async function processQueuedPlans(limit = 12) {
   if (!config || !key) return { processed: 0, error: 'server key required' }
   const db = createClient(config.url, key.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
   let processed = 0
+  // Cap work per invocation and stop once the database reports an empty queue.
   for (; processed < Math.max(0, Math.min(20, limit)); processed++) {
     const { data, error } = await db.rpc('process_next_project_replan')
     if (error) {

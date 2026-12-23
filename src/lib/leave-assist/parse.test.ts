@@ -27,7 +27,7 @@ function reject(r: ParseResult) {
 }
 const ctx = (o: Parameters<typeof context>[0] = {}) => context(o)
 
-/* ---------- the established date rules ---------- */
+/* the established date rules */
 
 test("'next Friday' = Friday of next week, coming Friday offered as alternative", () => {
   const r = confirm(parseLeaveRequest('annual leave next Friday', ctx()))
@@ -109,7 +109,7 @@ test("'today' is the company time zone date, not the server's", () => {
   assert.equal(todayInZone('Asia/Colombo', new Date('2026-11-30T20:00:00Z')), '2026-12-01')
 })
 
-/* ---------- the employee's own schedule ---------- */
+/* the employee's own schedule */
 
 const SAT_WORKING: ScheduleRule = (_d, wd) => (wd >= 1 && wd <= 6 ? [240, 240] : null)
 const WED_OFF: ScheduleRule = (_d, wd) => (wd >= 1 && wd <= 5 && wd !== 3 ? [240, 240] : null)
@@ -181,7 +181,7 @@ test('dates beyond the loaded calendar are refused, not guessed', () => {
   assert.match(r.reason, /further ahead/)
 })
 
-/* ---------- reversed and invalid ranges ---------- */
+/* reversed and invalid ranges */
 
 test('an explicitly reversed range is never swapped, shortened or turned into one day', () => {
   const r = clarify(parseLeaveRequest('annual leave 24 December 2026 to 22 December 2026', ctx()))
@@ -279,7 +279,7 @@ test('an invalid range never reaches a confirmation, whatever the wording', () =
   }
 })
 
-/* ---------- project deadlines and milestones ---------- */
+/* project deadlines and milestones */
 
 const RELEASE = milestoneOf(PAY_PROJECT, 1, 'release', 'Release 2.0', '2026-12-18') // Friday
 

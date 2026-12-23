@@ -139,14 +139,14 @@ export async function unassignMember(formData: FormData) {
   back(ret, 'ok', `${text(formData, 'name') || 'Employee'} was removed from the team. Their past time entries are unchanged. Future planned hours have been rebalanced for the remaining team.`)
 }
 
-/* ------------------------------------------------------------------ */
+
 /* Project milestones (update 0018): releases, launches, go-lives …    */
 /* A milestone is a real dated event a project manager entered. It is   */
 /* separate from the project deadline, and the leave assistant never    */
 /* turns one into the other. Only the project's own PM can change them; */
 /* the database enforces it (row-level security + trigger), these       */
 /* actions only validate input and say what happened.                   */
-/* ------------------------------------------------------------------ */
+
 
 function readMilestone(formData: FormData, ret: string) {
   const name = text(formData, 'name').replace(/\s+/g, ' ')
@@ -205,9 +205,9 @@ export async function deleteMilestone(formData: FormData) {
   back(ret, 'ok', 'Milestone removed. The project deadline is not affected.')
 }
 
-// ---------------------------------------------------------------------------
+
 // Jira project mappings (update 0020)
-// ---------------------------------------------------------------------------
+
 
 /** The database function is the authority (it checks can_manage_project and the site again); this only words its answer. */
 function mappingMessage(message: string): string {
@@ -256,6 +256,7 @@ export async function addAllocation(formData: FormData) {
   if (!UUID_RE.test(project) || !UUID_RE.test(employee)) back('/projects', 'error', 'Invalid request.')
   if ((from && !isIsoDate(from)) || (to && !isIsoDate(to)) || (from && to && to < from)) back(ret, 'error', 'Check the optional planning dates.')
   if (!reset && (!Number.isFinite(weeklyHours) || weeklyHours < 0 || weeklyHours > 80 || weeklyHours * 2 % 1 !== 0)) back(ret, 'error', 'Weekly hours must be 0–80 in half-hour steps. Use 0 to pause planning for this person.')
+  // Save the preference through the planning RPC; do not calculate or write allocation rows in the browser.
   const { error } = await supabase.rpc('set_project_plan_preference', {
     p_project: project, p_employee: employee, p_hours: reset ? null : weeklyHours,
     p_from: reset ? null : from || null, p_to: reset ? null : to || null, p_note: text(formData, 'note').slice(0,200)
@@ -271,6 +272,7 @@ export async function rebuildProjectPlan(formData: FormData) {
   const project = text(formData,'project')
   if (!UUID_RE.test(project)) back('/projects','error','Invalid project.')
   const ret=projectTabHref(project,'plan')
+  // Keep the rebuild in the database so the manual action follows the automatic planning rules.
   const {error}=await supabase.rpc('rebalance_project_plan',{p_project:project})
   if (error) back(ret,'error',allocationMessage(error.message))
   nudgeQueuedPlans()

@@ -8,6 +8,7 @@ export default function RefreshOnOrgDate({ today, timezone }: { today: string; t
   const router = useRouter()
   useEffect(() => {
     let refreshed = false
+    // Use the organisation date rather than the device date, and refresh once when it changes.
     const checkDate = () => {
       if (!refreshed && todayIn(timezone) !== today) {
         refreshed = true
@@ -15,6 +16,7 @@ export default function RefreshOnOrgDate({ today, timezone }: { today: string; t
       }
     }
     checkDate()
+    // Check again after the tab becomes visible, in case it was asleep at midnight.
     const timer = setInterval(checkDate, 30_000)
     document.addEventListener('visibilitychange', checkDate)
     return () => {

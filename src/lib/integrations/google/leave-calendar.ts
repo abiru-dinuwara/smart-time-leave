@@ -6,7 +6,7 @@
 // whole flow is tested without Google or a database.
 //
 // Rules that must never be broken:
-//   * it is called AFTER a leave approval or cancellation has already been committed, never inside it;
+//   * it is called after a leave approval or cancellation has already been committed, never inside it;
 //   * a Google failure changes nothing about the leave itself — it only sets the row for a later retry;
 //   * nothing is ever created for an employee who did not switch the feature on and grant the permission.
 import { GoogleError } from './errors'
@@ -99,6 +99,7 @@ export async function runLeaveCalendarJobs(
             if (j.googleEventId) await deleteLeaveEvent(token, j.googleEventId, d.fetch)
             return { ok: true } as const
           }
+          // Reuse the saved event id when updating a leave day instead of inserting another event.
           return j.googleEventId
             ? patchLeaveEvent(token, j.googleEventId, j, d.fetch, o.appUrl)
             : insertLeaveEvent(token, j, d.fetch, o.appUrl)
@@ -124,7 +125,7 @@ export async function runLeaveCalendarJobs(
   return r
 }
 
-// --------------------------------------------------------------- what the employee is shown
+// what the employee is shown
 
 export type LeaveSyncState =
   | 'disabled' | 'permission_required' | 'not_connected' | 'pending' | 'synced' | 'failed' | 'cancellation_synced' | 'reconnect' | 'left_behind'

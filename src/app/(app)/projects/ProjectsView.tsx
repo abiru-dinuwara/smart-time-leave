@@ -27,6 +27,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
   const query = (one(sp.q) ?? '').trim().slice(0, 100)
   const projects = query ? allProjects.filter(p => `${p.code} ${p.name} ${p.description ?? ''}`.toLowerCase().includes(query.toLowerCase())) : allProjects
   const from = mondayOf(today)
+  // Detailed allocation data is loaded for PM cards only; the other roles use the appropriate summary view.
   const allPlans = role === "pm" ? await fetchAllocationTotals(supabase) : {rows:[],error:null}
   const week = role === 'pm' ? await fetchProjectEffort(supabase, from, addDays(from, 6)) : { rows: [], error: null }
   const pmIds = [...new Set(projects.map((p) => p.pm_id).filter((x): x is string => !!x))]

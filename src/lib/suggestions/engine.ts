@@ -90,6 +90,7 @@ export function buildSuggestions(candidates: ActivityCandidate[], projects: Proj
     const b = zoned(c.end, timeZone)
     const duration = minutesBetween(a.time, b.time)
     if (a.date !== b.date || duration <= 0) continue // never invent working hours
+    // Assign a project automatically only for a unique match; ambiguous candidates stay available for review.
     const matched = matchProjects(c.title, projects)
     out.push({
       externalId: c.externalId,
@@ -107,5 +108,6 @@ export function buildSuggestions(candidates: ActivityCandidate[], projects: Proj
       sourceUpdated: c.updated,
     })
   }
+  // Sort by start time and then source id so equivalent imports display in a stable order.
   return out.sort((x, y) => x.startTime.localeCompare(y.startTime) || x.externalId.localeCompare(y.externalId))
 }

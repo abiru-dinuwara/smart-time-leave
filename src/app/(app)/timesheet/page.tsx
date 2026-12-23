@@ -73,7 +73,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     )
   }
 
-  // Days sent back for changes are the ONLY earlier days that can be opened.
+  // Earlier days may be opened for corrections or permitted backdating; the database checks edit eligibility.
   // Projects: only active projects I am assigned to (or manage) — the database enforces the same rule.
   const [changesRes, staleRes, projectsRes, approver] = await Promise.all([
     supabase.from('daily_timesheets').select('work_date, review_note').eq('user_id', profile.id).eq('status', 'changes').order('work_date'),
@@ -115,6 +115,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const dateOpen = Boolean(openRes.data)
   const openConflict = ((confRes.data ?? []) as { status: string }[]).length > 0
 
+  // No saved timesheet yet is treated as a draft; the edit and submit rules below still apply.
   const status = sheet?.status ?? 'draft'
   const now = Date.now()
   const windowOpen = status === 'submitted' && !sheet?.reviewed_at && !!sheet?.edit_until && new Date(sheet.edit_until).getTime() > now
@@ -124,6 +125,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     : backdating
       ? (status === 'draft' && dateOpen) || status === 'changes' || windowOpen
       : status === 'draft' || status === 'changes' || windowOpen
+  // A day needs at least one entry and a usable approval route before the submit control is enabled.
   const canSubmit = entries.length > 0 && !approver.blocked && ((status === 'draft' && (date === today || (backdating && dateOpen))) || status === 'changes')
   const approverName = approver.approverName ?? (approver.level ? `your ${approver.level}` : 'your approver')
   const total = entries.reduce((s, e) => s + entryMinutes(e), 0)

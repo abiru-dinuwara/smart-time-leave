@@ -58,7 +58,7 @@ export type JiraSkipReason = 'no_duration' | 'crosses_midnight' | 'not_finished'
 export type JiraSkipCounts = Partial<Record<JiraSkipReason, number>>
 const bump = (c: JiraSkipCounts, k: JiraSkipReason) => { c[k] = (c[k] ?? 0) + 1 }
 
-// ---------------------------------------------------------------- http
+// http
 
 async function call<T>(path: string, token: string, f: Fetch, init?: { method?: 'POST'; body?: unknown }): Promise<T> {
   let res: Response
@@ -134,7 +134,7 @@ export async function listIssueChangelog(token: string, cloudId: string, issueKe
   throw new JiraError('too_many', 'too many changes')
 }
 
-// ------------------------------------------------------------ queries
+// queries
 
 const wide = (date: string) => ({ from: addDays(date, -1), to: addDays(date, 1) })
 
@@ -150,7 +150,7 @@ export const activityJql = (date: string) => {
   return `status CHANGED BY currentUser() AFTER "${w.from}" BEFORE "${addDays(w.to, 1)}"`
 }
 
-// ------------------------------------------------------- conversion
+// conversion
 
 /** Jira writes offsets as +0530; JavaScript wants +05:30. */
 export function parseJiraTime(s: string | undefined): Date | null {

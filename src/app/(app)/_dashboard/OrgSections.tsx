@@ -54,6 +54,7 @@ export async function HrSection({ ctx, counts }: { ctx: AppContext; counts: Appr
   if (!o) return <Notice kind="bad">The organisation overview could not be loaded{error ? `: ${error}` : ''}.</Notice>
   const away = (awayRes.data ?? []) as unknown as { id: string; type: LeaveType; start_date: string; end_date: string; employee: { full_name: string; department: string | null } | null }[]
   const decided = recent.rows.filter((r) => r.decided_at).slice(0, 6)
+  // A returned request counts as a decision for these dashboard totals, even if it can be resubmitted.
   const lvDecided = o.leave.approved + o.leave.rejected + o.leave.changes
   const tsDecided = o.timesheets.approved + o.timesheets.rejected + o.timesheets.changes
   const issues = (issuesRes.data ?? []) as { issue: string }[]

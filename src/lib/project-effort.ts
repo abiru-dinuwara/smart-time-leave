@@ -20,6 +20,7 @@ export async function fetchProjectEffort(supabase: AppContext['supabase'], from:
 }
 
 export function effortTotals(rows: ProjectEffortRow[]) {
+  // Keep approved, pending and draft effort separate so reports do not treat unreviewed time as confirmed.
   return rows.reduce((out, r) => ({
     planned: out.planned + Number(r.planned_minutes),
     approved: out.approved + Number(r.approved_minutes),
@@ -84,6 +85,7 @@ export function allocationBudget(budgetHours:number,priorHours:number,allocatedM
 
 /** Same reconciliation as the automatic planner. Preserve historical plans and actual effort without double subtraction. */
 export function planReconciliation(budgetHours:number,priorHours:number,approvedHours:number,plan:{planned:number;future:number}) {
+  // Use minutes for reconciliation. Take the larger of past planned and approved effort rather than counting both.
   const used=Math.round(priorHours*60)+Math.max(plan.planned-plan.future,Math.round(approvedHours*60))+plan.future
   const delta=Math.round(budgetHours*60)-used
   return {unscheduled:Math.max(0,delta),over:Math.max(0,-delta)}

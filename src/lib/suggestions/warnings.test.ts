@@ -49,7 +49,7 @@ test('unconfirmed attendance and later calendar changes are surfaced; the entry 
   assert.deepEqual(codes(suggestionWarnings({ ...base, source_change: { kind: 'cancelled' } }, ctx, [], [])), ['cancelled'])
 })
 
-// ---------------------------------------------------------------- Jira (update 0020)
+// Jira (update 0020)
 test('a Jira ACTIVITY suggestion has no times: it asks for them and never assumes hours', () => {
   const a = { ...base, start_time: null, end_time: null }
   const w = suggestionWarnings(a, ctx, [{ start_time: '09:00:00', end_time: '18:00:00' }], [{ id: 's2', start_time: '09:30', end_time: '10:15', event_title: 'Other' }])

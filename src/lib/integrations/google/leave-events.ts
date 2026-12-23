@@ -53,7 +53,7 @@ export interface EventBody {
 
 /**
  * What the calendar should show for one approved leave day.
- *  * a whole working day -> an ALL-DAY event (Google wants a date and the day AFTER it as the end);
+ *  * a whole working day -> an ALL-DAY event (Google wants a date and the day after it as the end);
  *  * a half-day session  -> the exact scheduled hours of that session, in the company time zone.
  * The event is busy (opaque) and private, so colleagues see only that the person is unavailable.
  */
@@ -128,6 +128,7 @@ export async function insertLeaveEvent(token: string, job: LeaveEventJob, f: Fet
   const id = eventIdFor(job.id)
   const body = { ...buildLeaveEvent(job, appUrl), id }
   const res = await call(`${EVENTS_URL}?sendUpdates=none`, { method: 'POST', headers: headers(token), body: JSON.stringify(body) }, f)
+  // A conflicting stable event id can mean an earlier insert succeeded; update it instead of making a duplicate.
   if (res.status === 409) return await patchLeaveEvent(token, id, job, f, appUrl)
   if (!res.ok) throw await writeError(res)
   const j = (await res.json().catch(() => ({}))) as { id?: string }
@@ -153,6 +154,7 @@ export async function patchLeaveEvent(token: string, eventId: string, job: Leave
 /** Remove the event. Already gone (404 / 410) counts as done, so a repeated deletion is harmless. */
 export async function deleteLeaveEvent(token: string, eventId: string, f: Fetch = fetch): Promise<WriteOutcome> {
   const res = await call(`${encodeURI(`${EVENTS_URL}/${eventId}`)}?sendUpdates=none`, { method: 'DELETE', headers: headers(token) }, f)
+  // Cancellation is complete if the event is already gone, including after a previous retry.
   if (res.ok || res.status === 404 || res.status === 410) return { ok: true, eventId: null }
   throw await writeError(res)
 }

@@ -3,7 +3,7 @@ import SubmitButton from '@/components/SubmitButton'
 import { testAccountCreationSetup } from './actions'
 
 /**
- * Account-creation setup, as seen by THIS running deployment (System Administrator only,
+ * Account-creation setup, as seen by this running deployment (System Administrator only,
  * update 0012). Shows variable names, key kinds and yes/no facts — never a key value —
  * so the deployment owner can see why creation is (not) available, and a live test
  * that asks Supabase Authentication whether it accepts the key.

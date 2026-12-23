@@ -200,9 +200,9 @@ export function statusMessage(d: AdminDiagnostics): string {
   }
 }
 
-// ---------------------------------------------------------------------------
+
 // Supabase Auth admin errors → safe, specific categories
-// ---------------------------------------------------------------------------
+
 export type AuthErrorCategory =
   | 'duplicate'
   | 'weak_password'

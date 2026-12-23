@@ -32,6 +32,7 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
   }, [pathname])
 
   useEffect(() => {
+    // Close the mobile drawer when the viewport becomes desktop-sized so it cannot remain modal.
     const desktop = window.matchMedia('(min-width: 861px)')
     function hideDrawer() {
       if (desktop.matches) setDrawer(false)
@@ -50,6 +51,7 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
     requestAnimationFrame(() => drawerButton.current?.focus())
   }
 
+  // Keep keyboard focus inside the open mobile drawer until the user closes it.
   function keepDrawerFocus(event: ReactKeyboardEvent<HTMLElement>) {
     if (!drawer || event.key !== 'Tab') return
     const first = closeButton.current

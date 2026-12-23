@@ -34,7 +34,9 @@ export function ProjectOverview({ project: p, today, teamCount, confirmed, rows,
 }) {
   const archived = p.status === 'archived'
   const late = !archived && !!p.deadline && p.deadline < today
+  // A missing effort result is unavailable, not zero; keep it distinct from a project with no recorded time.
   const b = confirmed && budgetSummary(Number(p.planned_hours), Number(p.prior_hours), Number(confirmed.approved_hours), Number(confirmed.pending_hours))
+  // The allocation budget and recorded-effort budget measure different things.
   const ab = allAllocated == null ? null : allocationBudget(Number(p.planned_hours),Number(p.prior_hours),allAllocated)
   const t = rows && !effortError ? effortTotals(rows) : null
   const assigned = (rows ?? []).filter(r => r.employee_id && r.team_status === 'Assigned')

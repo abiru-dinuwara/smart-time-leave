@@ -1,7 +1,7 @@
 // The approved-leave calendar worker (update 0022) against an in-memory outbox and a mocked Google.
 // These prove OUR behaviour: what is created, updated and deleted, what is retried, what asks for a
 // reconnection, that one employee's failure never touches another's, and what the employee is shown.
-// They are NOT a test against the real Google Calendar API.
+// They are not a test against the real Google Calendar API.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -206,7 +206,7 @@ test('errors are classified the way the retry rules expect', () => {
   assert.equal(classify(new Error('odd')).retryable, true)
 })
 
-// ----------------------------------------------------------------- what the employee is shown
+// what the employee is shown
 const row = (o: Partial<LeaveSyncRow> = {}): LeaveSyncRow =>
   ({ work_date: '2026-12-24', desired_state: 'present', sync_status: 'synced', google_event_id: 'ev', ...o })
 const conn = (o: Partial<Parameters<typeof leaveSyncState>[1]> = {}) =>

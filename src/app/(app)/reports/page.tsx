@@ -24,6 +24,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   const sp = await searchParams
   const available = reportsFor(profile.role)
   const role = profile.role
+  // System administrators use the audit workspace, rather than business reports.
   if (role === "admin") redirect("/audit")
   if (!REPORT_WORKSPACE_ROLES.includes(role)) redirect("/")
   const year = Number(today.slice(0, 4))

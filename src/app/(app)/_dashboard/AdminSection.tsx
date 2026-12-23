@@ -27,6 +27,7 @@ export default async function AdminSection({ ctx }: { ctx: AppContext }) {
 
   const total = people.length
   const active = people.filter((p) => p.active).length
+  // An active account with no approver and an already-pending request with no approver need different follow-up.
   const noApprover = issues.filter((i) => i.issue === 'no_approver')
   const stuck = issues.filter((i) => i.issue === 'pending_without_approver')
   const byRole = (r: AppRole) => people.filter((p) => p.role === r)

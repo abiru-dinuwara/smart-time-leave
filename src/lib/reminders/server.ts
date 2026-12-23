@@ -5,9 +5,9 @@ import { selectKey } from '@/lib/supabase/admin-config'
 import { runReminders, type DueRow, type ReminderSettings, type RunResult, type Store } from './run'
 
 /**
- * SERVER-ONLY binding of the reminder run to Supabase (update 0015).
+ * SERVER-only binding of the reminder run to Supabase (update 0015).
  *
- * Uses the server's service key (the same one as account creation), but exposes ONLY the
+ * Uses the server's service key (the same one as account creation), but exposes only the
  * three things the reminder run needs: read the reminder settings, call
  * public.reminders_due() and call public.record_reminder(). Both functions are granted to
  * the service role only; signed-in users cannot call them. No other table is touched.

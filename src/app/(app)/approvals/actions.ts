@@ -83,6 +83,7 @@ export async function decideTimesheet(formData: FormData) {
   const note = readNote(formData, path)
   if (decision !== 'approved' && !note) back(path, 'error', 'Please add a comment so the requester knows what to fix.')
   const revision = readRevision(formData, path)
+  // Pass the reviewed revision so a decision cannot silently approve a changed timesheet.
   const { error } = await supabase.rpc('decide_timesheet_day', { p_user: user, p_date: date, p_decision: decision, p_note: note, p_revision: revision })
   if (error) back(path, 'error', error.message)
   if (decision === 'approved') nudgeQueuedPlans()

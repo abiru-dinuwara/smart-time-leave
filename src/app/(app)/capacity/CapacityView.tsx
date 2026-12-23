@@ -28,6 +28,7 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
 
   const { view, unit, span, offset, weeks } = capacityViewParams(k => one(sp[k]))
   const requestedScope = one(sp.scope)
+  // Treat URL scope parameters as requests, not permissions; the role determines valid scopes.
   const deniedScope = Boolean(requestedScope && !(scopes as string[]).includes(requestedScope))
   const scope = !deniedScope && requestedScope ? requestedScope as CapacityScope : defaultCapacityScope(scopes,one(sp.project))
   const { from, to } = horizon(today, weeks)
@@ -61,6 +62,7 @@ export default async function CapacityView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
     : [{ rows: [], error: null }, {rows: [], error: null}]
 
   const [allPlans, actualRes] = view === 'plan' && project ? await Promise.all([fetchAllocationTotals(supabase,project.id),supabase.rpc('project_hours')]) : [{rows:[],error:null},{data:[],error:null}]
+  // Compare total allocated effort and recorded effort separately, even when the displayed plan covers only one period.
   const allocated = allocationTotals(allPlans.rows).planned
   const unallocated = project ? allocationBudget(Number(project.planned_hours),Number(project.prior_hours),allocated).unallocated : null
   const actualRow = ((actualRes.data ?? []) as {project_id:string;approved_hours:number;pending_hours:number}[]).find(r=>r.project_id===projectId)

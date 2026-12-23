@@ -1,6 +1,6 @@
 // End-to-end flow tests of the Google Calendar integration with an IN-MEMORY store and a MOCKED Google.
 // These prove our logic (state, PKCE, token handling, refresh, revocation, disconnect, import).
-// They are NOT a test against real Google: that needs real OAuth credentials (see docs/UPDATE-0019-GOOGLE-CALENDAR.md).
+// They are not a test against real Google: that needs real OAuth credentials (see docs/UPDATE-0019-GOOGLE-CALENDAR.md).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -13,7 +13,7 @@ const CFG = { clientId: 'cid', clientSecret: 'csecret', redirectUri: 'http://loc
 const SCOPE = 'openid email https://www.googleapis.com/auth/calendar.events.readonly'
 const P = 'google_calendar'
 
-// ---------------------------------------------------------------- in-memory store
+// in-memory store
 class MemStore implements Store {
   tx = new Map<string, { user: string; verifier: string; expires: number }>()
   conn = new Map<string, TokenRow & { subject: string; detail?: string }>()
@@ -52,7 +52,7 @@ class MemStore implements Store {
   }
 }
 
-// ---------------------------------------------------------------- mocked Google
+// mocked Google
 interface Mock { f: typeof fetch; log: { url: string; body: string; auth: string | null }[]; set(h: Handler): void }
 type Handler = (url: URL, body: URLSearchParams | null) => { status: number; json: unknown } | undefined
 function google(overrides: Handler[] = []): Mock {
@@ -83,7 +83,7 @@ async function connect(d: Deps, user: string) {
   return { url, state, r }
 }
 
-// ================================================================ OAuth
+// OAuth
 test('OAUTH success: state + PKCE bound to the person, code exchanged on the server, tokens stored ENCRYPTED, account shown', async () => {
   const s = new MemStore(), g = google(), d = deps(s, g)
   const { url, state, r } = await connect(d, 'u1')
@@ -170,7 +170,7 @@ test('TWO EMPLOYEES: separate connections, tokens and account e-mails; neither c
   assert.equal(ga.log.find((l) => l.url.includes('/events'))!.auth, 'Bearer AT-1')
 })
 
-// ================================================================ tokens
+// tokens
 test('TOKENS a valid access token is used as is; no call to Google', async () => {
   const s = new MemStore(), g = google(), d = deps(s, g); await connect(d, 'u1')
   const before = g.log.length
@@ -228,7 +228,7 @@ test('NO CONNECTION: asking for suggestions fails cleanly (the manual timesheet 
   assert.equal(explainError(new Error('x')).reconnect, false)
 })
 
-// ================================================================ disconnect
+// disconnect
 test('DISCONNECT revokes at Google and deletes the stored credentials', async () => {
   const s = new MemStore(), g = google(), d = deps(s, g); await connect(d, 'u1')
   const r = await disconnect(d, 'u1')
@@ -246,7 +246,7 @@ test('DISCONNECT still deletes everything when Google cannot be reached', async 
   assert.deepEqual(await disconnect(d, 'u1'), { removed: false, revokedAtGoogle: false }) // nothing left: harmless
 })
 
-// ================================================================ import
+// import
 const COLOMBO = 'Asia/Colombo'
 const PROJECTS = [{ id: 'p-pay', code: 'PAY', name: 'Payments Platform' }]
 const ev = (id: string, summary: string, s: string, e: string, extra: object = {}) => ({ id, status: 'confirmed', summary, start: { dateTime: `2026-12-17T${s}:00+05:30` }, end: { dateTime: `2026-12-17T${e}:00+05:30` }, attendees: [{ self: true, responseStatus: 'accepted' }, {}], ...extra })
