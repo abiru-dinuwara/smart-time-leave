@@ -95,6 +95,52 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
   return (
     <div className={`shell${collapsed ? ' collapsed' : ''}${drawer ? ' drawer-open' : ''}`}>
       <a href="#main" className="skip" tabIndex={drawer ? -1 : undefined}>Skip to main content</a>
+        <header className="top" inert={drawer || undefined}>
+          <button type="button" className="icon-btn hamb" ref={drawerButton} onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer} aria-controls="workspace-navigation">
+            <Icon name="menu" />
+          </button>
+          <button type="button" className="icon-btn desktop-collapse" onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} aria-expanded={!collapsed} aria-controls="workspace-navigation" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            <Icon name="panel" />
+          </button>
+          <div className="top-brand">
+            <span className="logo"><Icon name="logo" size={18} /></span>
+            <span className="top-brand-name"><b>Smart Time &amp; Leave</b><span>{orgName}</span></span>
+          </div>
+          <div className="sp" />
+          <Link href="/notifications" className="icon-btn" aria-label={`Notifications${counts.notifications ? `, ${counts.notifications} unread` : ''}`}>
+            <Icon name="bell" />
+            {counts.notifications > 0 && <span className="dot" aria-hidden="true">{counts.notifications > 99 ? '99+' : counts.notifications}</span>}
+          </Link>
+          <div
+            className="profile"
+            ref={menuRef}
+            onBlur={(e) => {
+              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setMenu(false)
+            }}
+          >
+            <button type="button" className="pbtn" ref={profileButton} onClick={() => setMenu((m) => !m)} aria-label={`${userName} ${roleLabel}, account options`} aria-expanded={menu} aria-controls="account-details">
+              <span className="account-icon" aria-hidden="true">{userName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0]).join('').toUpperCase() || <Icon name="user" size={17}/>}</span>
+              <span className="pmeta">
+                <span className="pname">{userName}</span>
+                {' '}
+                <span className="prole">{roleLabel}</span>
+              </span>
+              <Icon name="right" size={14} />
+            </button>
+            <div className="menu" id="account-details" hidden={!menu}>
+              <div className="menu-head">
+                <b>{userName}</b>
+                <div className="muted xs">{userEmail}</div>
+                <div className="muted xs">{roleLabel}</div>
+              </div>
+              <hr />
+              <Link href="/profile" className="menu-link"><Icon name="idcard" /> My profile</Link>
+              <form action="/auth/signout" method="post" className="signout">
+                <button type="submit"><Icon name="lock" /> Sign out</button>
+              </form>
+            </div>
+          </div>
+        </header>
       <aside
         id="workspace-navigation"
         className="side"
@@ -112,6 +158,10 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
           <button type="button" className="icon-btn drawer-close" ref={closeButton} onClick={closeDrawer} aria-label="Close menu">
             <Icon name="xmark" />
           </button>
+        </div>
+        <div className="side-workspace lbl">
+          <span className="side-workspace-icon"><Icon name="user" size={17} /></span>
+          <div className="grow"><b>{roleLabel}</b><span>{orgName}</span></div>
         </div>
         <nav className="nav" aria-label="Workspace">
           {nav.filter(g => g.items.length > 0).map((g) => (
@@ -153,57 +203,18 @@ export default function AppShell({ nav, counts, orgName, userName, userEmail, ro
             </div>
           ))}
         </nav>
-        <button type="button" className="collapse-btn" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} aria-pressed={collapsed}>
-          <Icon name="panel" />
-          <span className="lbl">Collapse menu</span>
-        </button>
+
       </aside>
       <div className="overlay" onClick={closeDrawer} aria-hidden="true" />
       <div className="mainwrap" inert={drawer || undefined}>
-        <header className="top">
-          <button type="button" className="icon-btn hamb" ref={drawerButton} onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer} aria-controls="workspace-navigation">
-            <Icon name="menu" />
-          </button>
+
+        <main id="main" tabIndex={-1}>
           <div className="crumbs">
-            <span>{orgName}</span>
+            <span>{roleLabel}</span>
             {active && <><Icon name="right" size={14} /><b>{active.label}</b></>}
           </div>
-          <div className="sp" />
-          <Link href="/notifications" className="icon-btn" aria-label={`Notifications${counts.notifications ? `, ${counts.notifications} unread` : ''}`}>
-            <Icon name="bell" />
-            {counts.notifications > 0 && <span className="dot" aria-hidden="true">{counts.notifications > 99 ? '99+' : counts.notifications}</span>}
-          </Link>
-          <div
-            className="profile"
-            ref={menuRef}
-            onBlur={(e) => {
-              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setMenu(false)
-            }}
-          >
-            <button type="button" className="pbtn" ref={profileButton} onClick={() => setMenu((m) => !m)} aria-label={`${userName} ${roleLabel}, account options`} aria-expanded={menu} aria-controls="account-details">
-              <span className="account-icon" aria-hidden="true">{userName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0]).join('').toUpperCase() || <Icon name="user" size={17}/>}</span>
-              <span className="pmeta">
-                <span className="pname">{userName}</span>
-                {' '}
-                <span className="prole">{roleLabel}</span>
-              </span>
-              <Icon name="right" size={14} />
-            </button>
-            <div className="menu" id="account-details" hidden={!menu}>
-              <div className="menu-head">
-                <b>{userName}</b>
-                <div className="muted xs">{userEmail}</div>
-                <div className="muted xs">{roleLabel}</div>
-              </div>
-              <hr />
-              <Link href="/profile" className="menu-link"><Icon name="idcard" /> My profile</Link>
-              <form action="/auth/signout" method="post" className="signout">
-                <button type="submit"><Icon name="lock" /> Sign out</button>
-              </form>
-            </div>
-          </div>
-        </header>
-        <main id="main" tabIndex={-1}>{children}</main>
+          {children}
+        </main>
       </div>
     </div>
   )

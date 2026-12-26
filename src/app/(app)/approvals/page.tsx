@@ -1,15 +1,14 @@
 import { ApprovalNav } from './ApprovalNav'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 import { requireApprover } from '@/lib/auth'
 import { fetchApprovalRecords } from '@/lib/approval-records'
 import { TableScroll, Badge, Empty, Flash, KV, Notice, PageHead, Person, Tabs, Tag, one, type SP } from '@/components/ui'
-import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import { entryMinutes, fmtDateLong, fmtDateTime, fmtMinutes, fmtRange, fmtTime, hhmm, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, roleLabel, rolesApprovedBy, ROUTE_LABEL, type ApprovalRecord, type AppRole, type LeaveType, type StoredRole, type StoredRoute, type TimeEntry } from '@/lib/types'
 import { decideCancellation, decideLeave, decideTimesheet, resolveConflict } from './actions'
 import DecisionControls from './DecisionControls'
+import ApprovalInbox from './ApprovalInbox'
 
 export const metadata = { title: 'Approvals' }
 
@@ -71,18 +70,6 @@ function sub(role: AppRole) {
     : role === 'chro'
       ? 'Requests from the Managers and HR staff assigned to you. Your own requests go to your assigned CEO.'
       : 'Requests from the Employees, Team Leaders and Project Managers assigned to you. Your own requests go to your assigned CHRO.'
-}
-
-function QueueItem({ label, open, summary, children }: { label: string; open: boolean; summary: ReactNode; children: ReactNode }) {
-  return (
-    <details className="appr" open={open} aria-label={label}>
-      <summary className="appr-head">
-        <span className="appr-heading">{summary}</span>
-        <Icon name="right" size={16} />
-      </summary>
-      <div className="appr-body">{children}</div>
-    </details>
-  )
 }
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: SP }) {
@@ -262,27 +249,19 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
         (leave.length === 0 ? (
           <section className="card"><Empty title="You're all caught up" icon="check">New leave requests that need your decision will appear here.</Empty></section>
         ) : (
-          <div className="card flush approval-queue">
-            {leave.map((r) => {
+          <ApprovalInbox key="leave" items={leave.map((r) => {
               const cur = leaveRev.get(r.request_id)
               const type = cur?.type ?? r.leave_type
               const half = cur?.half ?? r.half
               return (
-                <QueueItem
-                  key={r.request_id}
-                  label={`Leave request from ${r.owner_name}`}
-                  open={leave.length === 1}
-                  summary={
-                    <>
+                { id: r.request_id, label: `Leave request from ${r.owner_name}`, summary: <>
                       <Person name={r.owner_name} sub={[r.owner_position ?? roleLabel(r.owner_role), r.owner_department].filter(Boolean).join(' · ')} />
                       <span className="appr-request-facts">
                         <strong>{type ? LEAVE_LABEL[type] : '—'}</strong>
                         <span className="muted xs">{fmtRange((cur?.start_date ?? r.start_date) as string, (cur?.end_date ?? r.end_date) as string)}{half && half !== 'none' ? ` (${half === 'AM' ? 'morning' : 'afternoon'})` : ''}</span>
                       </span>
                       <span className="row appr-status"><RouteTag r={r} /><Badge label="Pending" tone="amber" /></span>
-                    </>
-                  }
-                >
+                    </>, content: <> 
                   <KV
                     items={[
                       ['Working days', <>{n1(Number(cur?.days ?? r.days ?? 0))} <span className="muted xs">(the requester&apos;s working schedule and holidays)</span></>],
@@ -303,37 +282,29 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                   ) : (
                     <Notice kind="info">This request changed while the page was loading. Refresh to review the current version.</Notice>
                   )}
-                </QueueItem>
+                 </> }
               )
             })}
-          </div>
+          />
         ))}
 
       {tab === 'timesheets' &&
         (sheets.length === 0 ? (
           <section className="card"><Empty title="No timesheets waiting" icon="check">Submitted daily timesheets that need your review will appear here.</Empty></section>
         ) : (
-          <div className="card flush approval-queue">
-            {sheets.map((r) => {
+          <ApprovalInbox key="sheets" items={sheets.map((r) => {
               const list = entriesOf(r)
               const total = list.reduce((s, e) => s + entryMinutes(e), 0)
               const stillEditable = !!r.edit_until && new Date(r.edit_until).getTime() > now
               return (
-                <QueueItem
-                  key={r.request_id}
-                  label={`Timesheet from ${r.owner_name} for ${r.work_date}`}
-                  open={sheets.length === 1}
-                  summary={
-                    <>
+                { id: r.request_id, label: `Timesheet from ${r.owner_name} for ${r.work_date}`, summary: <>
                       <Person name={r.owner_name} sub={fmtDateLong(r.work_date as string)} />
                       <span className="hours">{fmtMinutes(total)}</span>
                       <span className="row appr-status">
                         <RouteTag r={r} />
                         <Badge label={r.resubmissions > 0 ? 'Resubmitted' : 'Pending'} tone="amber" />
                       </span>
-                    </>
-                  }
-                >
+                    </>, content: <> 
                   <p className="muted sm">
                     Submitted {r.submitted_at ? fmtDateTime(r.submitted_at, org.timezone) : '—'}
                     {r.resubmissions > 0 && r.last_submitted_at ? ` · resubmitted ${fmtDateTime(r.last_submitted_at, org.timezone)}` : ''}
@@ -370,32 +341,24 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                   ) : (
                     <Notice kind="info">The current version of this timesheet could not be loaded. Refresh to review it.</Notice>
                   )}
-                </QueueItem>
+                 </> }
               )
             })}
-          </div>
+          />
         ))}
 
       {tab === 'cancellations' &&
         (cancellations.length === 0 ? (
           <section className="card"><Empty title="No cancellation requests" icon="check">Requests to cancel already-approved leave will appear here.</Empty></section>
         ) : (
-          <div className="card flush approval-queue">
-            {cancellations.map((c) => (
-              <QueueItem
-                key={c.id}
-                label={`Cancellation request from ${c.requester?.full_name ?? 'employee'}`}
-                open={cancellations.length === 1}
-                summary={
-                  <>
+          <ApprovalInbox key="cancellations" items={cancellations.map((c) => (
+              { id: c.id, label: `Cancellation request from ${c.requester?.full_name ?? 'employee'}`, summary: <>
                     <Person name={c.requester?.full_name ?? '—'} sub={[c.requester?.position ?? (c.requester ? roleLabel(c.requester.role) : ''), c.requester?.department].filter(Boolean).join(' · ')} />
                     <span className="appr-request-facts">
                       {c.leave ? <><strong>{LEAVE_LABEL[c.leave.type]}</strong><span className="muted xs">{fmtRange(c.leave.start_date, c.leave.end_date)}{c.leave.half !== 'none' ? ` (${c.leave.half === 'AM' ? 'morning' : 'afternoon'})` : ''}</span></> : '—'}
                     </span>
                     <span className="appr-status"><Badge label="Cancellation requested" tone="amber" /></span>
-                  </>
-                }
-              >
+                  </>, content: <> 
                 <KV
                   items={[
                     ['Reason for cancelling', c.request_reason || <span className="muted">—</span>],
@@ -414,29 +377,21 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                     <ConfirmButton name="decision" value="rejected" className="btn danger" confirmClassName="btn danger-solid" title="Refuse this cancellation?" message={<p>The leave stays approved. Your comment is sent to {c.requester?.full_name ?? 'the employee'}.</p>} confirmLabel="Refuse" requireField="note" requireMessage="Add a comment explaining why.">Refuse</ConfirmButton>
                   </div>
                 </form>
-              </QueueItem>
+               </> }
             ))}
-          </div>
+          />
         ))}
 
       {tab === 'conflicts' &&
         (conflicts.length === 0 ? (
           <section className="card"><Empty title="No open conflicts" icon="check">When someone has logged work on a day they also have approved leave, it appears here for you to resolve.</Empty></section>
         ) : (
-          <div className="card flush approval-queue">
-            {conflicts.map((c) => (
-              <QueueItem
-                key={c.id}
-                label={`Conflict for ${c.owner?.full_name ?? 'employee'} on ${c.work_date}`}
-                open={conflicts.length === 1}
-                summary={
-                  <>
+          <ApprovalInbox key="conflicts" items={conflicts.map((c) => (
+              { id: c.id, label: `Conflict for ${c.owner?.full_name ?? 'employee'} on ${c.work_date}`, summary: <>
                     <Person name={c.owner?.full_name ?? '—'} sub={[c.owner?.position ?? (c.owner ? roleLabel(c.owner.role) : ''), c.owner?.department].filter(Boolean).join(' · ')} />
                     <span className="appr-request-facts">{fmtDateLong(c.work_date)}</span>
                     <span className="appr-status"><Badge label="Work/leave conflict" tone="red" /></span>
-                  </>
-                }
-              >
+                  </>, content: <> 
                 <KV
                   items={[
                     ['Approved leave', c.leave ? <>{LEAVE_LABEL[c.leave.type]} · {fmtRange(c.leave.start_date, c.leave.end_date)}</> : '—'],
@@ -461,9 +416,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: SP
                     <ConfirmButton name="_" value="go" className="btn success" title="Mark this conflict resolved?" message={<p>This records how the conflict was handled and notifies {c.owner?.full_name ?? 'the employee'}. It does not delete any time entry or leave.</p>} confirmLabel="Mark resolved" requireField="note" requireMessage="Add a resolution note first.">Mark resolved</ConfirmButton>
                   </div>
                 </form>
-              </QueueItem>
+               </> }
             ))}
-          </div>
+          />
         ))}
     </>
   )

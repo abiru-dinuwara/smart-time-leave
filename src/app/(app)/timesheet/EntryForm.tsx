@@ -61,7 +61,7 @@ export default function EntryForm({
   // once the browser has checked the form, keep its errors in sync with what is typed
   const [checked, setChecked] = useState(false)
   const errors: FieldErrors = checked ? clientErrors : state.errors
-  const v = state.values ?? entry ?? { project_id: '', task: '', description: '', start_time: '', end_time: '', break_min: '0' }
+  const v = state.values ?? entry ?? { project_id: projects.length === 1 ? projects[0].id : '', task: '', description: '', start_time: '', end_time: '', break_min: '0' }
   const uid = entry?.id ?? 'new'
   // BUG-005: the explanation box appears when the server warns that the date is outside the
   // project's planned dates, or when the entry already has an explanation.

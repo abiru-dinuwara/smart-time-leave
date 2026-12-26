@@ -169,6 +169,13 @@ function Inner({
             {(Object.keys(LEAVE_LABEL) as LeaveType[]).map((t) => <option key={t} value={t}>{LEAVE_LABEL[t]}</option>)}
           </select>
         </Field>
+        <Field label="Duration" required error={errors.half} htmlFor={`lh-${uid}`}>
+          <select id={`lh-${uid}`} name="half" value={half} onChange={(e: ChangeEvent<HTMLSelectElement>) => changeHalf(e.target.value)} required aria-invalid={Boolean(errors.half)}>
+            <option value="none">Full day(s)</option>
+            <option value="AM">Morning only</option>
+            <option value="PM">Afternoon only</option>
+          </select>
+        </Field>
         <Field label="First day" required error={errors.start_date} hint="Today or later" htmlFor={`ls-${uid}`}>
           <input
             id={`ls-${uid}`}
@@ -194,13 +201,7 @@ function Inner({
             aria-invalid={Boolean(errors.end_date)}
           />
         </Field>
-        <Field label="Half day?" required error={errors.half} htmlFor={`lh-${uid}`}>
-          <select id={`lh-${uid}`} name="half" value={half} onChange={(e: ChangeEvent<HTMLSelectElement>) => changeHalf(e.target.value)} required aria-invalid={Boolean(errors.half)}>
-            <option value="none">Full day(s)</option>
-            <option value="AM">Morning only</option>
-            <option value="PM">Afternoon only</option>
-          </select>
-        </Field>
+
       </div>
       <Field label="Reason for leave" required error={errors.reason} htmlFor={`lr-${uid}`}>
         <LimitedText id={`lr-${uid}`} name="reason" defaultValue={v.reason} max={REASON_MAX} required aria-invalid={Boolean(errors.reason)} />

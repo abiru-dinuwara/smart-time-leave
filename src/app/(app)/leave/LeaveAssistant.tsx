@@ -41,7 +41,7 @@ export default function LeaveAssistant({ onUse }: { onUse: (draft: LeaveDraft) =
         else setShown({ snapshot, key: r.key, answers, result: r })
       } catch {
         if (mine !== seq.current) return
-        setError('Could not check that right now. You can still fill in the form below.')
+        setError('Could not check that right now. Open Enter leave details manually below.')
         setShown(null)
       }
     })
@@ -63,7 +63,7 @@ export default function LeaveAssistant({ onUse }: { onUse: (draft: LeaveDraft) =
     <div style={{ marginBottom: 18 }}>
       <form onSubmit={onSubmit} className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
         <div className="grow" style={{ flex: 1, minWidth: 220 }}>
-          <label htmlFor="leave-assist" className="sm"><b>Describe your leave</b> <span className="muted">(optional)</span></label>
+          <label htmlFor="leave-assist" className="sm"><b>Describe your leave</b></label>
           <input
             id="leave-assist"
             value={text}
@@ -75,11 +75,11 @@ export default function LeaveAssistant({ onUse }: { onUse: (draft: LeaveDraft) =
               setError(null)
               setUsed(false)
             }}
-            placeholder='e.g. "annual leave next Friday" or "2 days after the PAY deadline"'
+            placeholder='e.g. "off next Friday afternoon"'
             style={{ width: '100%' }}
           />
         </div>
-        <button className="btn" type="submit" disabled={!text.trim() || pending}>{pending ? 'Checking…' : 'Check dates'}</button>
+        <button className="btn primary" type="submit" disabled={!text.trim() || pending}>{pending ? 'Checking…' : 'Check dates'}</button>
       </form>
 
       {error && <div style={{ marginTop: 10 }}><Notice kind="bad">{error} The leave form below still works.</Notice></div>}

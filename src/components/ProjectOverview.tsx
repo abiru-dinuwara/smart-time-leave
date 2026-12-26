@@ -27,10 +27,10 @@ export type OverviewProject = {
   id: string; code: string; name: string; deadline: string | null; planned_hours: number; prior_hours: number
   description?: string; status?: string
 }
-export function ProjectOverview({ project: p, today, teamCount, confirmed, rows, effortError, manager, showTeam, allAllocated, canManage = true }: {
+export function ProjectOverview({ project: p, today, teamCount, confirmed, rows, effortError, manager, showTeam, allAllocated, canManage = true, showAvailability = false }: {
   project: OverviewProject; today: string; teamCount: number | null
   confirmed: { approved_hours: number; pending_hours: number } | null
-  allAllocated?: number | null; rows?: ProjectEffortRow[]; effortError?: string | null; manager?: string | null; showTeam?: boolean; canManage?: boolean
+  allAllocated?: number | null; rows?: ProjectEffortRow[]; effortError?: string | null; manager?: string | null; showTeam?: boolean; canManage?: boolean; showAvailability?: boolean
 }) {
   const archived = p.status === 'archived'
   const late = !archived && !!p.deadline && p.deadline < today
@@ -70,7 +70,7 @@ export function ProjectOverview({ project: p, today, teamCount, confirmed, rows,
     </div>}
     <footer className="project-card-actions">
       <Link className="btn s" href={`/projects/${p.id}?tab=team`}><Icon name="users" size={15}/> {canManage && !archived ? 'Manage team' : 'View team'}</Link>
-      <Link className="btn s" href={`/projects/${p.id}?tab=plan`}><Icon name="calendar" size={15}/> {canManage && !archived ? 'Plan hours' : 'View plans'}</Link>
+      <Link className="btn s" href={`/projects/${p.id}?tab=plan`}><Icon name="calendar" size={15}/> {canManage && !archived ? showAvailability ? 'Plan & availability' : 'Plan hours' : 'View plans'}</Link>
       {!archived && <Link className="btn s ghost" href={`/reports?report=project_effort&project=${p.id}`}><Icon name="chart" size={15}/> Effort report</Link>}
     </footer>
   </article>

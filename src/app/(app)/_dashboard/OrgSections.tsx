@@ -4,8 +4,25 @@ import { fetchApprovalRecords } from '@/lib/approval-records'
 import ApprovalTable from '@/components/ApprovalTable'
 import { TableScroll, Badge, Bar, Card, Empty, Notice, Person, Stat } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { addDays, fmtDate, fmtRange, n1 } from '@/lib/dates'
+import { addDays, fmtDate, fmtRange, fmtMinutes, n1 } from '@/lib/dates'
 import { LEAVE_LABEL, roleLabel, type AppRole, type LeaveType } from '@/lib/types'
+import { fetchOverview, kpisOf } from '@/lib/utilisation'
+import { pct as formatPct } from '@/lib/capacity-plan'
+
+/** The same approved-work and available-hours measure used by the full insights page. */
+export async function UtilisationSection({ ctx }: {ctx: AppContext}) {
+  const { supabase, profile, today } = ctx
+  if (profile.role !== 'ceo' && profile.role !== 'chro') return null
+  const { data, error } = await fetchOverview(supabase, today.slice(0,8)+'01', today, 'week')
+  return <section className="dashboard-section" aria-labelledby="leadership-utilisation">
+    <div className="pm-section-heading"><div><h2 id="leadership-utilisation">Workforce utilisation</h2><p className="muted sm">Month to date · organisation totals</p></div><Link className="btn s" href="/insights">View trends <Icon name="right" size={14}/></Link></div>
+    {error || !data ? <Notice kind="bad">Utilisation could not be loaded. Open Utilisation to try again.</Notice> : <div className="stats">
+      <Stat label="Utilisation" value={formatPct(kpisOf(data).utilisation)} sub="Approved worked time / available working time" icon="trend" href="/insights"/>
+      <Stat label="Available working time" value={fmtMinutes(data.available_minutes)} sub="Scheduled time less approved leave" icon="calendar"/>
+      <Stat label="Approved worked time" value={fmtMinutes(data.worked_minutes)} sub="Approved timesheets only" icon="clock"/>
+    </div>}
+  </section>
+}
 
 /** Shape returned by public.org_overview() (migration 0005). Totals only — no reasons or entry details. */
 export interface OrgOverview {

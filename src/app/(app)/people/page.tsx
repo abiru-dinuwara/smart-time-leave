@@ -59,7 +59,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
       <PageHead
         title={isAdmin ? 'People Management' : 'People Directory'}
         sub={isAdmin ? 'Create accounts, assign roles and approvers, and activate or deactivate access.' : 'Read-only staff directory. Accounts, roles and approvers are managed by the System Administrator.'}
-      />
+      >
+        {isAdmin && canCreate && <Link href="/people?create=1#account-create" className="btn primary"><Icon name="userplus" size={16}/> Create account</Link>}
+      </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
       {isAdmin && <PeopleTabs current="people" />}
 
@@ -104,9 +106,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: SP })
       </form>
 
       {isAdmin && (
-        <section className="card" style={{ marginBottom: 16 }}>
+        <section className="card" id="account-create" style={{ marginBottom: 16 }}>
           {canCreate ? (
-            <details className="form" open={Boolean(one(sp.error)) && one(sp.create) === '1'}>
+            <details className="form" open={one(sp.create) === '1'}>
               <summary className="btn primary"><Icon name="userplus" size={15} /> Create account</summary>
               <p className="hint-line" style={{ margin: '10px 0' }}>
                 Creates a real Supabase Authentication account with the role and approver you choose. Sign-up metadata never sets a role.

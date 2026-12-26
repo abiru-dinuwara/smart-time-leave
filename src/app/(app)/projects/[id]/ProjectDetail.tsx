@@ -13,6 +13,7 @@ import { MILESTONE_KINDS, MILESTONE_KIND_LABEL, MILESTONE_NAME_MAX, type Milesto
 import { addAllocation, updateProject, addJiraMapping, addMilestone, assignMember, deleteMilestone, rebuildProjectPlan, removeJiraMapping, setProjectStatus, unassignMember, updateMilestone } from '../actions'
 import { fetchProjectEffort, effortTotals, budgetSummary, fetchAllocationTotals, allocationTotals, planReconciliation } from '@/lib/project-effort'
 import { EffortTable } from '@/components/ProjectOverview'
+import ProjectAvailability from './ProjectAvailability'
 import { projectTab, projectTabHref, type ProjectTab } from '@/lib/project-workspace'
 import { jiraConfigStatus } from '@/lib/integrations/jira/config'
 
@@ -158,6 +159,10 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   const weekTotal = counts.approved + counts.pending + counts.draft
   const qs = `?${new URLSearchParams({tab:'team', ...(q && { q }), ...(dept && { department: dept }), ...(roleFilter && { role: roleFilter }) }).toString()}`
 
+  // Resolve the scoped data before rendering the plan so both server and static test renders are stable.
+  const nextWeekAvailability = activeTab === 'plan' && role === 'pm' && project.status === 'active'
+    ? await ProjectAvailability({ctx, project}) : null
+
   return (
     <>
       <PageHead
@@ -235,7 +240,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
 
       <div className="pm-week-strip mb"><div><span>Weekly approved</span><b>{weekRes.error ? '—' : fmtMinutes(counts.approved)}</b></div><div><span>Weekly pending</span><b>{weekRes.error ? '—' : fmtMinutes(counts.pending)}</b></div><div><span>Draft / changes</span><b>{weekRes.error ? '—' : fmtMinutes(counts.draft)}</b></div><div><span>Total recorded this week</span><b>{weekRes.error ? '—' : fmtMinutes(weekTotal)}</b></div></div>
       <section className="card flush mb">
-        <div className="ch"><div><h2>Weekly effort by person</h2><p className="muted sm">{fmtDate(weekStart)} – {fmtDate(weekEnd)}</p></div><div className="row">{role !== "pm" && project.status === "active" && <Link className="btn s" href={`/capacity?project=${id}&scope=project&view=plan&anchor=${weekStart}`}>View capacity</Link>}<Link className="btn s" href={`/reports?report=project_effort&project=${id}`}>Effort report</Link></div></div>
+        <div className="ch"><div><h2>Weekly effort by person</h2><p className="muted sm">{fmtDate(weekStart)} – {fmtDate(weekEnd)}</p></div><div className="row">{role === "pm" && project.status === "active" && <Link className="btn s" href={`${tabHref("plan")}#next-week-availability`}>Next-week availability</Link>}{role !== "pm" && project.status === "active" && <Link className="btn s" href={`/capacity?project=${id}&scope=project&view=plan&anchor=${weekStart}`}>View capacity</Link>}<Link className="btn s" href={`/reports?report=project_effort&project=${id}`}>Effort report</Link></div></div>
         {!isIsoDate(requestedWeek)&&weekStart!==currentWeek&&<p className="muted sm" style={{padding:"0 12px"}}>Showing the next planned week. Select This week to see the current week.</p>}
         <form method="get" className="row tight mb" style={{padding:12,flexWrap:"wrap"}}><input type="hidden" name="tab" value="overview"/><label htmlFor="effort-week">Choose week</label><input id="effort-week" name="week" type="date" defaultValue={weekStart} required/><button className="btn s" type="submit">Show week</button><Link className="btn s" href={planWeekLink(addDays(weekStart,-7))}>Previous week</Link><Link className="btn s" href={planWeekLink(today)}>This week</Link><Link className="btn s" href={planWeekLink(addDays(weekStart,7))}>Next week</Link><b>Planned this week: {weekRes.error ? "—" : fmtMinutes(counts.planned)}</b></form><EffortTable rows={weekRes.rows} error={weekRes.error}/>
       </section>
@@ -462,6 +467,7 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
           <Stat label="Fixed effort budget" value={planned ? `${n1(planned)}h` : "Not set"} sub="Shared by the entire project"/>
           <Stat label="Remaining actual budget" value={hoursRes.error || budget.remaining===null ? "—" : n1(budget.remaining)+"h"} sub="After prior and approved hours"/>
         </div>
+        {nextWeekAvailability}
         {canManage && project.status === 'active' && <section className="card mb">
           <div className="ch"><div><h2>Automatic planning</h2><p className="muted sm">Plans stop when the budget is used or the deadline is reached. Refresh after schedule or leave changes.</p></div>
             <form action={rebuildProjectPlan}><input type="hidden" name="project" value={id}/><SubmitButton pendingLabel="Refreshing…">Refresh plan</SubmitButton></form>

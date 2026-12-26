@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import { withWorkspaceView } from '@/lib/priority-tasks'
 import { requirePersonalWorkflow } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
-import { TableScroll, Badge, Empty, Flash, Notice, PageHead, Stat, Tabs, Tag, one, type SP } from '@/components/ui'
+import { Badge, Empty, Flash, Notice, PageHead, Stat, Tabs, Tag, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import ConfirmButton from '@/components/ConfirmButton'
 import SubmitButton from '@/components/SubmitButton'
@@ -95,6 +96,9 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   const date = correcting ? (correctParam as string) : backdating ? (dateParam as string) : today
   const selfPath = correcting ? `/timesheet?correct=${date}` : backdating ? `/timesheet?date=${date}` : '/timesheet'
   const editId = one(sp.edit)
+  const addEntryHref = withWorkspaceView(selfPath, 'new', 'entry-form')
+  const manualRequested = one(sp.new) === '1'
+  const suggestionsHref = withWorkspaceView(selfPath, 'suggestions', 'suggestions')
 
   const [sheetRes, entriesRes, reviewsRes, holRes, leaveRes, openRes, confRes, schedRes] = await Promise.all([
     supabase.from('daily_timesheets').select('id, user_id, work_date, status, submitted_at, last_submitted_at, edit_until, resubmissions, reviewed_by, reviewed_at, review_note, approval_route, created_at, reviewer:profiles!reviewed_by(full_name)').eq('user_id', profile.id).eq('work_date', date).maybeSingle(),
@@ -125,6 +129,8 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
     : backdating
       ? (status === 'draft' && dateOpen) || status === 'changes' || windowOpen
       : status === 'draft' || status === 'changes' || windowOpen
+  // Suggestions are the default for an editable day; the manual shortcut opens the entry form instead.
+  const showSuggestions = one(sp.suggestions) === '1' || one(sp.meetings) === '1' || (editable && !manualRequested)
   // A day needs at least one entry and a usable approval route before the submit control is enabled.
   const canSubmit = entries.length > 0 && !approver.blocked && ((status === 'draft' && (date === today || (backdating && dateOpen))) || status === 'changes')
   const approverName = approver.approverName ?? (approver.level ? `your ${approver.level}` : 'your approver')
@@ -177,16 +183,20 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
   return (
     <>
       <PageHead
+        className="priority-page-head"
         title="My Timesheet"
         sub={correcting
           ? `Your approver asked for changes to this day. Correct it and resubmit.`
           : backdating
-            ? 'Logging a recent working day your organisation allows for back-dating.'
-            : `Log today's work, then submit it once for approval. ${approver.sentence}`}
+            ? 'Review or enter work for a recent working day your organisation allows for back-dating.'
+            : `Review suggested work or add any missing time, then submit once for approval. ${approver.sentence}`}
       >
         {(correcting || backdating) && <Link className="btn" href="/timesheet">← Back to today</Link>}
-        <a className="btn" href="#entries-heading"><Icon name="list" size={15}/> Entries</a>
-        <a className="btn" href="#submission-heading"><Icon name="check" size={15}/> Review day</a>
+        {editable && !editId && <>
+          <Link className="btn primary" href={suggestionsHref}><Icon name="calendar" size={16}/> Review suggestions</Link>
+          <Link className="btn" href={addEntryHref}><Icon name="plus" size={16}/> Add time manually</Link>
+        </>}
+        <a className="btn" href="#submission-heading"><Icon name="check" size={15}/> {status === 'draft' || status === 'changes' ? 'Review & submit' : 'Review status'}</a>
       </PageHead>
 
       <Flash ok={one(sp.ok)} error={one(sp.error)} />
@@ -224,7 +234,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
         </Notice>
       )}
 
-      <div className="stats">
+      <div className="stats timesheet-stats">
         <Stat label="Hours worked" icon="clock" value={fmtMinutes(total)} sub={`Daily target ${n1(target / 60)}h`} />
         <Stat label="Entries" icon="list" value={entries.length} sub={entries.length === 1 ? 'project / task' : 'projects / tasks'} />
         <Stat
@@ -246,19 +256,6 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           }
         />
       </div>
-
-      {!correcting && !backdating && org.timesheet_backdate_days > 0 && (
-        <form className="card backdate-form mb" method="get" aria-label="Log a recent working day">
-          <div className="grow">
-            <label className="lab" htmlFor="bd-date">Log a recent working day</label>
-            <p id="bd-hint" className="hint-line">Your organisation allows back-dating up to {org.timesheet_backdate_days} working day{org.timesheet_backdate_days === 1 ? '' : 's'}. Weekends, holidays and reviewed days cannot be chosen.</p>
-          </div>
-          <div className="row">
-            <div className="fld"><input id="bd-date" type="date" name="date" min={addDays(today, -(org.timesheet_backdate_days * 2 + 3))} max={addDays(today, -1)} required aria-describedby="bd-hint" /></div>
-            <button className="btn" type="submit">Open day</button>
-          </div>
-        </form>
-      )}
 
       {!correcting && corrections.length > 0 && (
         <Notice kind="warn">
@@ -315,11 +312,22 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
         </Notice>
       )}
 
-      <section className="card flush entries mb" aria-labelledby="entries-heading">
+      <div className="timesheet-workspace priority-timesheet-workspace">
+      {!editId && <details className="card priority-disclosure time-side" id="suggestions" open={showSuggestions}>
+        <summary><span><b>Review suggested work</b><small>Confirm or correct calendar meetings and Jira activity</small></span><Icon name="right" size={17}/></summary>
+        <div className="disclosure-content suggestion-content">
+        <SuggestionsPanel ctx={ctx} date={date} selfPath={selfPath} editable={editable} sheetStatus={sheet?.status} projects={projects} entries={entries.map((e) => ({ start_time: e.start_time, end_time: e.end_time }))} />
+
+      {meetingsPanel}
+      </div>
+      </details>}
+      <div className="timesheet-flow">
+      <section className="card flush entries mb" id="entry-form" aria-labelledby="entries-heading">
         <div className="ch">
           <h2 id="entries-heading">{correcting || backdating ? `Entries for ${fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}` : "Today's entries"}</h2>
           <span className="muted sm">{fmtMinutes(total)} of {n1(target / 60)}h</span>
         </div>
+        {one(sp.new) === '1' && !editable && <div className="p"><Notice kind="info">This day is locked. You can review your recorded entries and approval status below.</Notice></div>}
         {editingEntry && (
           <div className="entry-compose entry-edit">
             <h3 className="mb">Edit entry</h3>
@@ -334,30 +342,33 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
             />
           </div>
         )}
+        {editable && !editId && (
+          <div className="entry-compose entry-priority-compose">
+            <details className="form" open={manualRequested}>
+              <summary className="btn"><Icon name="plus" size={16} /> Add missing time manually</summary>
+              {projects.length === 0 ? (
+                <Notice kind="warn" title="You are not assigned to any active project">Ask a project manager to add you to their project team. Only projects you are assigned to can be used in your timesheet.</Notice>
+              ) : (
+                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} others={entries} jira={jiraOn} />
+              )}
+            </details>
+          </div>
+        )}
         {entries.length === 0 ? (
-          <Empty title="Nothing logged yet">Add an entry for each project or task you worked on.</Empty>
+          <Empty title="Nothing logged yet">Review your suggested work above or add time manually.</Empty>
         ) : (
-          <TableScroll label="Daily time entries">
-            <table>
-              <thead>
-                <tr>
-                  <th>Project</th>
-                  <th>Task &amp; description</th>
-                  <th>Start – End</th>
-                  <th className="num">Break</th>
-                  <th className="num">Hours</th>
-                  <th scope="col"><span className="sr">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <tr key={e.id} className={e.id === editingEntry?.id ? 'entry-edit' : undefined}>
-                    <td><Tag>{e.project?.code}</Tag><div className="muted sm">{e.project?.name}</div></td>
-                    <td className="entry-description"><span className="t">{e.task || <span className="muted">—</span>}</span><div className="muted sm">{e.description}</div>{e.outside_dates_note && <div className="sm"><Badge label="Outside project dates" tone="amber" icon={false} /> <span className="muted">{e.outside_dates_note}</span></div>}</td>
-                    <td className="nowrap">{hhmm(e.start_time)}–{hhmm(e.end_time)}</td>
-                    <td className="num nowrap">{e.break_min} min</td>
-                    <td className="num nowrap">{fmtMinutes(entryMinutes(e))}</td>
-                    <td className="right nowrap">
+          <ul className="time-ledger" aria-label="Daily time entries">
+            {entries.map((e) => (
+              <li key={e.id} className={`time-record${e.id === editingEntry?.id ? ' entry-edit' : ''}`}>
+                <div className="time-record-clock"><b><span className="sr">Start: </span>{hhmm(e.start_time)}</b><span aria-hidden="true" className="time-record-line" /><span><span className="sr">End: </span>{hhmm(e.end_time)}</span></div>
+                <div className="time-record-description">
+                  <div className="row"><Tag>{e.project?.code}</Tag><span className="muted xs">{e.project?.name}</span></div>
+                  <div className="t">{e.task || <span className="muted">—</span>}</div>
+                  <div className="muted sm">{e.description}</div>
+                  {e.outside_dates_note && <div className="sm"><Badge label="Outside project dates" tone="amber" icon={false} /> <span className="muted">{e.outside_dates_note}</span></div>}
+                </div>
+                <div className="time-record-amount"><strong>{fmtMinutes(entryMinutes(e))}</strong><span className="muted xs">{e.break_min} min break</span></div>
+                <div className="time-record-actions">
                       {editable && e.id !== editingEntry?.id && (
                         <>
                           <Link className="btn s" href={`${selfPath}${selfPath.includes('?') ? '&' : '?'}edit=${e.id}`}>Edit</Link>
@@ -375,32 +386,13 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
                           </form>
                         </>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        )}
-        {editable && !editId && (
-          <div className="entry-compose">
-            <details className="form" open={entries.length === 0}>
-              <summary className="btn primary"><Icon name="plus" size={16} /> Add entry</summary>
-              {projects.length === 0 ? (
-                <Notice kind="warn" title="You are not assigned to any active project">Ask a project manager to add you to their project team. Only projects you are assigned to can be used in your timesheet.</Notice>
-              ) : (
-                <EntryForm projects={projects} dateLabel={dateLabel} sheetDate={date !== today ? date : undefined} others={entries} jira={jiraOn} />
-              )}
-            </details>
-          </div>
+
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
-
-      {!editId && (
-        <SuggestionsPanel ctx={ctx} date={date} selfPath={selfPath} editable={editable} sheetStatus={sheet?.status} projects={projects} entries={entries.map((e) => ({ start_time: e.start_time, end_time: e.end_time }))} />
-      )}
-
-      {meetingsPanel}
 
       <section className="card work-summary" aria-labelledby="submission-heading">
         <div className="row between">
@@ -426,7 +418,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
         {(status === 'draft' || status === 'changes') && (
           <p className="hint-line" style={{ marginTop: 8 }}>
             {entries.length === 0
-              ? 'Add at least one entry before submitting.'
+              ? 'Confirm a suggestion or add at least one manual entry before submitting.'
               : approver.blocked
                 ? approver.sentence
                 : `You can submit once per day. It goes to ${approverName}. After submitting you have ${TIMESHEET_EDIT_WINDOW_MIN} minutes to make corrections.`}
@@ -448,6 +440,20 @@ export default async function TimesheetPage({ searchParams }: { searchParams: SP
           </div>
         )}
       </section>
+      </div>
+      </div>
+      {!correcting && !backdating && org.timesheet_backdate_days > 0 && (
+        <details className="card priority-disclosure"><summary><span><b>Log a previous working day</b><small>Backdate within your organisation’s rules</small></span><Icon name="right" size={16}/></summary><div className="disclosure-content"><form className="backdate-form" method="get" aria-label="Log a recent working day">
+          <div className="grow">
+            <label className="lab" htmlFor="bd-date">Log a recent working day</label>
+            <p id="bd-hint" className="hint-line">Your organisation allows back-dating up to {org.timesheet_backdate_days} working day{org.timesheet_backdate_days === 1 ? '' : 's'}. Weekends, holidays and reviewed days cannot be chosen.</p>
+          </div>
+          <div className="row">
+            <div className="fld"><input id="bd-date" type="date" name="date" min={addDays(today, -(org.timesheet_backdate_days * 2 + 3))} max={addDays(today, -1)} required aria-describedby="bd-hint" /></div>
+            <button className="btn" type="submit">Open day</button>
+          </div>
+        </form></div></details>
+      )}
     </>
   )
 }

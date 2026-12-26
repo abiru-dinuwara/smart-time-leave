@@ -139,6 +139,17 @@ export function Bar({ value, tone, label }: { value: number; tone?: 'g' | 'r' | 
   )
 }
 
+/** Visual daily progress; unavailable targets never look like zero progress. */
+export function ProgressRing({ value, label }: { value: number | null; label: string }) {
+  const pct = value !== null && Number.isFinite(value) ? Math.round(Math.max(0, Math.min(1, value)) * 100) : null
+  return (
+    <div className="progress-ring" style={{ backgroundImage: `conic-gradient(var(--primary) ${pct ?? 0}%, var(--primary-soft) 0)` }}
+      role={pct === null ? 'img' : 'progressbar'} aria-label={pct === null ? `${label}: no target available` : label} aria-valuenow={pct ?? undefined} aria-valuemin={pct === null ? undefined : 0} aria-valuemax={pct === null ? undefined : 100}>
+      <div className="progress-ring-center"><strong>{pct === null ? '—' : `${pct}%`}</strong><span>{pct === null ? 'No target' : 'Daily target'}</span></div>
+    </div>
+  )
+}
+
 export function Card({ title, action, children, flush, className }: { title?: ReactNode; action?: ReactNode; children: ReactNode; flush?: boolean; className?: string }) {
   return (
     <section className={`card${flush ? ' flush' : ''}${className ? ` ${className}` : ''}`}>

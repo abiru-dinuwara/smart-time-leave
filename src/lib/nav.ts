@@ -29,7 +29,10 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
   const projects = item('/projects','Projects','folder')
   const capacity = item('/capacity','Capacity','trend')
   const utilisation = item('/insights','Utilisation','chart')
-  const hr = [item('/people','People Directory','idcard'),item('/settings','Policies & Holidays','settings'),item('/team','Employee Overview','users'),reports,history]
+  const policy = item('/settings','Policies & Holidays','settings')
+  const payroll = item('/reports','Payroll & Reports','download')
+  const people = item('/people','People Directory','idcard')
+  const hr = [policy,payroll,people,item('/team','Employee Overview','users'),history]
   const group = (label: string, items: NavItem[]): NavGroup => ({label,items})
   const myWork = group('My work',personal)
   const myAccount = group('Account',account)
@@ -44,9 +47,9 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
     case 'hr':
       return [group('HR operations',[dashboard,...hr]),group('Planning & insights',[projects,capacity,utilisation]),myWork,myAccount]
     case 'chro':
-      return [group('HR leadership',[dashboard,approval,...hr]),group('Planning & insights',[projects,capacity,utilisation]),myWork,myAccount]
+      return [group('HR leadership',[dashboard,utilisation,approval,...hr]),group('Planning & insights',[projects,capacity]),myWork,myAccount]
     case 'ceo':
-      return [group('Leadership',[dashboard,utilisation,item('/projects','Project Summaries','folder'),item('/reports','Executive Reports','download')]),group('CHRO review',[approval]),myAccount]
+      return [group('Leadership',[dashboard,utilisation,item('/projects','Project Summaries','folder'),item('/reports','Executive Reports','download')]),group('Assigned approvals',[approval]),myAccount]
     case 'admin':
       return [group('Overview',[dashboard]),group('User management',[item('/people','People Management','idcard'),item('/people/roles','Roles & Permissions','shield'),item('/people/hierarchy','Reporting Hierarchy','users')]),group('System management',[item('/settings','System Settings','settings'),item('/audit','Audit Logs & Export','history')]),group('Account',[...account,{href:'/auth/signout',label:'Sign Out',icon:'lock',action:'signout'}])]
   }

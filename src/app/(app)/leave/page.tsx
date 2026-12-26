@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { REQUEST_LEAVE } from '@/lib/priority-tasks'
 import { requirePersonalWorkflow } from '@/lib/auth'
 import { approverInfo } from '@/lib/routing'
 import { TableScroll, Badge, Bar, Card, Empty, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
@@ -116,14 +117,16 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
   const editMode: LeaveFormMode | undefined = editing ? (editing.status === 'pending' ? 'pending' : editing.status === 'changes' ? 'changes' : 'draft') : undefined
 
   const toForm = (r: Req) => ({ id: r.id, type: r.type, start_date: r.start_date, end_date: r.end_date, half: r.half, reason: r.reason })
+  const formRequested = one(sp.new) === '1' || Boolean(one(sp.error))
   const needsChanges = requests.filter((r) => r.status === 'changes')
   // Pending requests always follow the CURRENT assigned approver (re-routed when it changes).
   const waitingFor = () => approver.approverName ?? (approver.level ? `your ${approver.level}` : 'your approver')
 
   return (
     <>
-      <PageHead title="My Leave" sub={`Request time off and track your balance. ${approver.sentence}`}>
-        {!editing && <Link className="btn primary" href="/leave?new=1"><Icon name="plus" size={16}/> Request leave</Link>}
+      <PageHead className="priority-page-head" title={editing ? 'Edit leave request' : formRequested ? 'Request leave' : 'My Leave'} sub={approver.sentence}>
+        {!editing && !formRequested && <Link className="btn primary" href={REQUEST_LEAVE}><Icon name="plus" size={16}/> Request leave</Link>}
+        {(editing || formRequested) && <Link className="btn" href="/leave">Back to leave overview</Link>}
         <Link className="btn" href="/leave?tab=history">View full history</Link>
       </PageHead>
       <Flash ok={one(sp.ok)} error={one(sp.error) ?? editRefused ?? undefined} />
@@ -132,7 +135,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
         <Notice kind="bad">Some information could not be loaded ({loadErrors.join(', ')}). What is shown below may be incomplete — refresh to try again.</Notice>
       )}
 
-      <div className="stats leave-balances" aria-label="Leave balances">
+      <div className="stats leave-balances priority-leave-balances" aria-label="Leave balances">
         {[...balances.map((b) => ({ ...b, y: year })), ...balancesNext.map((b) => ({ ...b, y: year + 1 }))].filter((b) => b.allocated != null || b.used + b.pending > 0).map((b) => (
           <div className="stat" key={`${b.type}-${b.y}`}>
             <div className="stat-top">
@@ -150,8 +153,9 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
         <Notice kind="warn" title="A request needs your changes">Use <b>Edit &amp; resubmit</b> below.</Notice>
       )}
 
-      <div className={`grid leave-workspace mb${clash ? ' with-team-leave' : ''}`}>
-        <section className="card leave-compose" aria-label="Leave request form">
+      <div className={`leave-dashboard-grid mb${editing || formRequested ? ' leave-form-first' : ''}`}>
+        <div className="leave-context-column">
+        <section className="card leave-compose" id="leave-form" aria-label="Leave request form">
           {editing ? (
             <>
               <div className="ch"><h2>{editMode === 'pending' ? 'Edit pending request' : 'Edit request'}</h2></div>
@@ -159,8 +163,13 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
               {editing.decision_note && editMode !== 'pending' && <Notice kind="info">{editing.decider?.full_name ?? 'Your approver'} said: “{editing.decision_note}”</Notice>}
               <LeaveForm today={today} req={toForm(editing)} approver={approver} mode={editMode} editUntil={editing.edit_until} />
             </>
+          ) : formRequested ? (
+            <>
+              <div className="ch"><h2>New leave request</h2></div>
+              <NewLeave today={today} approver={approver} />
+            </>
           ) : (
-            <details className="form" open={Boolean(one(sp.error)) || one(sp.new) === '1'}>
+            <details className="form">
               <summary className="btn primary"><Icon name="plus" size={16} /> New leave request</summary>
               {/* Optional plain-language assistant ("off next Friday afternoon") that pre-fills the normal form. */}
               <NewLeave today={today} approver={approver} />
@@ -168,7 +177,9 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
           )}
         </section>
         {clash && (
-          <Card title="Team leave" className="team-leave" action={<span className="muted sm">next 45 days</span>}>
+          <details className="card priority-disclosure team-leave">
+            <summary><span><b>Team leave</b><small>Next 45 days{clash.affected > 0 ? ` · ${clash.affected} affected` : ''}</small></span><Icon name="right" size={17}/></summary>
+            <div className="disclosure-content">
             {clash.affected === 0 ? (
               <p className="muted sm">No one on your team has booked or requested leave in the next 45 days. Check here before you request time off.</p>
             ) : (
@@ -189,11 +200,11 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
                 </ul>
               </>
             )}
-          </Card>
+          </div></details>
         )}
-      </div>
+        </div>
 
-      <section className="card flush">
+      <section className="card flush leave-request-list">
         <div className="ch">
           <h2>Active &amp; upcoming requests</h2>
           <Link className="btn s ghost" href="/leave?tab=history">All history →</Link>
@@ -272,6 +283,7 @@ export default async function LeavePage({ searchParams }: { searchParams: SP }) 
           </TableScroll>
         )}
       </section>
+      </div>
 
       <CalendarFeedCard ctx={ctx} />
     </>

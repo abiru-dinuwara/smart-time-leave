@@ -227,7 +227,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             <li><b>Used:</b> the title, start and end time of meetings in your primary calendar that have already finished, for the day you choose, and whether you declined them. Only to suggest timesheet entries.</li>
             <li><b>Not used:</b> e-mail, other attendees’ names or addresses, meeting descriptions, locations, links, files, other calendars, or anything outside the calendar. Location, browsing, screenshots and keyboard activity are never collected.</li>
             <li><b>You decide:</b> nothing is added to your timesheet until you accept a suggestion, and nothing is submitted for approval automatically. You can edit or dismiss every suggestion.</li>
-            <li><b>Private:</b> your managers, HR and administrators cannot see your calendar, your connection or your suggestions. They only see the timesheet entries you submit.</li>
+            <li><b>Private:</b> your calendar, connection and unaccepted suggestions are private. Assigned approvers and authorised HR can see saved time entries (including drafts) within their permitted scope. Project managers may see saved entries for projects they manage. System administrators do not have business timesheet access.</li>
             <li><b>Your control:</b> you sign in on Google’s own page (this app never sees your Google password). Disconnecting revokes access at Google and deletes the stored credentials.</li>
           </ul>
         </details>
@@ -323,7 +323,7 @@ export default async function ConnectedAccounts({ ctx }: { ctx: AppContext }) {
             <li><b>Not used:</b> comments, descriptions, attachments, other people’s worklogs or changes, or anything else in Jira. Location, browsing, screenshots and keyboard activity are never collected.</li>
             <li><b>No invented hours:</b> a worklog suggests its logged start and duration. A status change has no duration in Jira, so you must enter the hours yourself.</li>
             <li><b>You decide:</b> nothing is added to your timesheet until you accept a suggestion, and nothing is submitted for approval automatically.</li>
-            <li><b>Private:</b> your managers, HR and administrators cannot see your Jira connection or suggestions. They only see the timesheet entries you submit.</li>
+            <li><b>Private:</b> your Jira connection and unaccepted suggestions are private. Assigned approvers and authorised HR can see saved time entries (including drafts) within their permitted scope. Project managers may see saved entries for projects they manage. System administrators do not have business timesheet access.</li>
             <li><b>Your control:</b> you sign in on Atlassian’s own page (this app never sees your Atlassian password and no API token is needed). Disconnecting deletes the stored credentials.</li>
           </ul>
         </details>
