@@ -1,8 +1,8 @@
 // Capacity forecast: scheduled time minus approved leave, per person per ISO week,
 // from public.capacity_forecast() (update 0015). The database decides who is visible:
 //   team    — an approver's validly assigned people (Manager, CHRO)
-//   org     — everyone with a personal workflow (HR, CHRO)
-//   project — a project's active team and its PM (HR, CHRO)
+//   org and project are retired public workspace scopes (migration 0034).
+//   PM availability is embedded in the PM's project via a separate scoped RPC.
 // Pending leave is shown separately: it may still be rejected, so it is a risk, not a loss.
 
 import type { AppContext } from '@/lib/auth'

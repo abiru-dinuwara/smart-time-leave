@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { PROJECT_SUMMARY_ROLES } from '@/lib/permissions'
 import type { AppContext } from '@/lib/auth'
 import { TableScroll, Badge, Bar, Empty, Field, Flash, Notice, PageHead, Tabs, Tag, one, type SP } from '@/components/ui'
 import { Icon } from '@/components/Icon'
@@ -14,10 +16,11 @@ type Row = Pick<Project, 'id' | 'code' | 'name' | 'description' | 'pm_id' | 'dea
 export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<SP>}) {
   const {supabase,profile,today}=ctx
   const role = profile.role
+  if (!PROJECT_SUMMARY_ROLES.includes(role)) redirect('/')
   const canCreate = role === 'pm'
   const view = one(sp.view) === 'archived' ? 'archived' : one(sp.view) === 'all' ? 'all' : 'active'
 
-  // Project managers see the projects they manage; HR, the CHRO and the CEO see all.
+  // Project managers see only their own projects; CEO sees aggregate summaries.
   let pq = role === 'ceo' ? supabase.rpc('executive_project_catalog').order('code') : supabase.from('projects').select('id, code, name, description, pm_id, deadline, planned_hours, prior_hours, status').order('code')
   if (role === 'pm') pq = pq.eq('pm_id', profile.id)
   if (view !== 'all') pq = pq.eq('status', view)
@@ -45,7 +48,7 @@ export default async function ProjectsView({ctx,sp}:{ctx:AppContext;sp:Awaited<S
     role === 'pm'
       ? 'Projects you manage. Assign the employees who can log time on each project.'
       : role === 'ceo'
-        ? 'Overview of all projects. Team changes are made by each project manager, HR or the CHRO.'
+        ? 'Aggregate overview of all projects. Team changes are made by the owning project manager.'
         : 'All projects. Approved timesheet hours count toward each project’s effort.'
 
   return (

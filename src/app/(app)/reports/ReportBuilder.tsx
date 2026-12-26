@@ -22,14 +22,19 @@ export default async function ReportBuilder({
   const chosen = reportById(one(sp.report) ?? '') ?? (reports.length === 1 ? reports[0] : null)
   const def = chosen && reports.some((r) => r.id === chosen.id) ? chosen : null
 
-  // Filter choices: only what this person may already see elsewhere in the application.
-  let projectQuery = profile.role === 'ceo' ? supabase.rpc('executive_project_catalog').order('code') : supabase.from('projects').select('id, code, name, status').order('code')
-  if (profile.role === 'pm') projectQuery = projectQuery.eq('pm_id', profile.id)
-  if (def?.id !== 'project_effort' && def?.id !== 'executive_project_effort') projectQuery = projectQuery.eq('status', 'active')
+  // HR/CHRO need only project labels for timesheet report filters, never project-management records.
+  const projectOptions = () => {
+    let projectQuery = profile.role === 'ceo' ? supabase.rpc('executive_project_catalog').order('code')
+      : profile.role === 'hr' || profile.role === 'chro' ? supabase.rpc('hr_project_report_options').order('code')
+      : supabase.from('projects').select('id, code, name, status').order('code')
+    if (profile.role === 'pm') projectQuery = projectQuery.eq('pm_id', profile.id)
+    if (def?.id !== 'project_effort' && def?.id !== 'executive_project_effort') projectQuery = projectQuery.eq('status', 'active')
+    return projectQuery
+  }
   const [deptRes, projRes, peopleRes] = await Promise.all([
     def?.filters.includes('department') ? supabase.rpc('report_departments') : Promise.resolve({ data: null }),
     def?.filters.includes('project')
-      ? projectQuery
+      ? projectOptions()
       : Promise.resolve({ data: null }),
     def?.filters.includes('employee')
       ? supabase.from('profiles').select('id, full_name, emp_no').eq('active', true).order('full_name').limit(500)

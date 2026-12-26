@@ -31,7 +31,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   const prev = previousMonth(today)
   const mtd = monthToDate(today)
   const hr = role === 'hr' || role === 'chro'
-  const projects = role === 'pm' || role === 'hr' || role === 'chro'
   const capacity = scopesFor(role).length > 0
 
   if (role === 'pm') return <>
@@ -88,12 +87,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
         {hr && (
           <ExportCard icon="leave" title="Leave balances" action="/exports/leave-balances" text="Allowance, used, pending and remaining days for every active employee and leave type.">
             <YearFld id="lb-year" year={year} />
-          </ExportCard>
-        )}
-        {projects && (
-          <ExportCard icon="folder" title="Project effort" action="/exports/project-effort" text="Planned vs actual hours on every project, per person.">
-            <DateFld id="pe-from" name="from" label="From" value={mtd.from} />
-            <DateFld id="pe-to" name="to" label="To" value={mtd.to} />
           </ExportCard>
         )}
         {capacity && (

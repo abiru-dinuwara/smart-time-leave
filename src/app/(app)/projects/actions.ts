@@ -103,12 +103,11 @@ export async function setProjectStatus(formData: FormData) {
 }
 
 /**
- * Assign / unassign a team member. Permission (own project for PMs; any project for
- * HR and the CHRO), duplicates, inactive people and archived projects are all
+ * Assign / unassign a team member. PM ownership, duplicate assignments, inactive people and archived projects are all
  * checked by the database functions — the browser's values are never trusted.
  */
 export async function assignMember(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
   const filters = new URLSearchParams(text(formData, 'qs'))
@@ -127,7 +126,7 @@ export async function assignMember(formData: FormData) {
 }
 
 export async function unassignMember(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
   const ret = projectTabHref(project, "team")
@@ -217,7 +216,7 @@ function mappingMessage(message: string): string {
 
 /** Map a Jira project (of one Jira site) to an internal project the signed-in person manages. */
 export async function addJiraMapping(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const site = text(formData, 'site_id')
   const key = text(formData, 'jira_key').toUpperCase()
@@ -232,7 +231,7 @@ export async function addJiraMapping(formData: FormData) {
 }
 
 export async function removeJiraMapping(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const id = text(formData, 'id')
   const ret = projectTabHref(project, "jira")
@@ -245,7 +244,7 @@ export async function removeJiraMapping(formData: FormData) {
 
 /** Optional limit for the automatic fixed-budget scheduler; assignment itself needs no hours. */
 export async function addAllocation(formData: FormData) {
-  const { supabase } = await requireRole('pm', 'hr', 'chro')
+  const { supabase } = await requireRole('pm')
   const project = text(formData, 'project')
   const employee = text(formData, 'employee')
   const from = text(formData, 'from')
@@ -268,7 +267,7 @@ export async function addAllocation(formData: FormData) {
 }
 
 export async function rebuildProjectPlan(formData: FormData) {
-  const {supabase} = await requireRole('pm','hr','chro')
+  const {supabase} = await requireRole('pm')
   const project = text(formData,'project')
   if (!UUID_RE.test(project)) back('/projects','error','Invalid project.')
   const ret=projectTabHref(project,'plan')

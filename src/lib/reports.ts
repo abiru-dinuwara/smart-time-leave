@@ -181,11 +181,11 @@ export const REPORTS: ReportDef[] = [
     title: 'Project effort: planned vs actual',
     description: 'Per project and person in the selected dates: planned hours against approved, awaiting and draft hours, including assigned people with no time logged.',
     notes: [
-      'Project Managers see their own projects; HR and the CHRO see every project.',
+      'Project Managers see only the projects they own.',
       'Planned hours here are dated employee allocations, not the lifetime project budget. Earlier hours outside this app are not included.',
       'Only approved hours count as actual effort. Assignment status is current; historical time is retained.',
     ],
-    roles: ['pm', 'hr', 'chro'],
+    roles: ['pm'],
     rpc: 'project_effort_detail',
     filters: ['range', 'project'],
     maxDays: 400,

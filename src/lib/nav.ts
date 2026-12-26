@@ -45,9 +45,9 @@ export function navFor(role: AppRole, tracksTime: boolean): NavGroup[] {
     case 'manager':
       return [group('Team management',[dashboard,approval,item('/team','Team Availability','users'),capacity,reports]),myWork,myAccount]
     case 'hr':
-      return [group('HR operations',[dashboard,...hr]),group('Planning & insights',[projects,capacity,utilisation]),myWork,myAccount]
+      return [group('HR operations',[dashboard,...hr]),myWork,myAccount]
     case 'chro':
-      return [group('HR leadership',[dashboard,utilisation,approval,...hr]),group('Planning & insights',[projects,capacity]),myWork,myAccount]
+      return [group('HR leadership',[dashboard,utilisation]),group('Assigned approvals',[approval,item('/capacity','My Team Capacity','trend')]),group('HR operations',hr),myWork,myAccount]
     case 'ceo':
       return [group('Leadership',[dashboard,utilisation,item('/projects','Project Summaries','folder'),item('/reports','Executive Reports','download')]),group('Assigned approvals',[approval]),myAccount]
     case 'admin':

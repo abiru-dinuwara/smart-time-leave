@@ -126,13 +126,12 @@ test('archived projects cannot add new plan or assignments but history and react
  assert.match(settingsHtml,/Reactivate/)
  assert.doesNotMatch(settingsHtml,/Save project details/)
 })
-test('CEO cannot open personal project plans; HR can manage team and plans but cannot edit owner-only settings',async()=>{
- const ceo=detailContext('ceo')
- await assert.rejects(ProjectDetail({ctx:ceo.ctx,id,sp:{tab:'plan'}}))
- const hr=detailContext('hr')
- const hrHtml=renderToStaticMarkup(await ProjectDetail({ctx:hr.ctx,id,sp:{tab:'plan'}}))
- assert.match(hrHtml,/Save weekly limit/)
- assert.doesNotMatch(hrHtml,/tab=settings/)
+test('only a PM can open project detail; all other roles are blocked before a database query',async()=>{
+ for(const role of ['employee','leader','manager','hr','chro','ceo','admin']) {
+  const {ctx,calls}=detailContext(role)
+  await assert.rejects(ProjectDetail({ctx,id,sp:{tab:'plan'}}))
+  assert.equal(calls.length,0)
+ }
 })
 test('project card roster shows named zero-time workers and missing data stays unavailable',()=>{
  const html=renderToStaticMarkup(createElement(ProjectOverview,{project:sampleProject,today:'2026-12-20',teamCount:2,confirmed:{approved_hours:20,pending_hours:1.5},rows:[fixture,bob],showTeam:true}))
@@ -189,20 +188,23 @@ test('project list filters active/archive and searches projects, retaining roste
  assert.match(archived,/Archived example/)
  assert.doesNotMatch(archived,/Payroll portal/)
 })
-test('capacity view shows project selector and validated monthly navigation and matching export',async()=>{
- const {ctx,calls}=listContext('hr')
- const html=renderToStaticMarkup(await CapacityView({ctx,sp:{scope:'project',project:id,unit:'month',span:'3',offset:'1'}}))
- for(const label of ['Workload plan','Leave forecast','Weekly','Monthly','Plan hours','Download CSV','unit=month','span=3','offset=1','Alice QA','Bob QA'])assert.ok(html.includes(label),label)
- assert.doesNotMatch(html,/Week by week/)
- assert.deepEqual(calls.find(c=>c.name==='capacity_plan')?.args,{p_from:'2027-01-01',p_to:'2027-03-31',p_project:id,p_scope:'project',p_unit:'month'})
- const summary=renderToStaticMarkup(await CapacityView({ctx,sp:{scope:'project',project:id,view:'summary'}}))
- assert.match(summary,/Week by week/)
- assert.doesNotMatch(summary,/Resource allocation matrix/)
- const invalid=renderToStaticMarkup(await CapacityView({ctx,sp:{scope:'project',project:'not-available'}}))
- assert.match(invalid,/That project is not available/)
- assert.doesNotMatch(invalid,/Download CSV/)
+test('only Manager and CHRO see assigned-team capacity; organisation/project scopes never query data',async()=>{
+ for(const role of ['manager','chro']){
+  const {ctx,calls}=listContext(role)
+  const html=renderToStaticMarkup(await CapacityView({ctx,sp:{scope:'team',unit:'month',span:'3',offset:'1'}}))
+  for(const label of ['Workload plan','Leave forecast','Weekly','Monthly','Download CSV','unit=month','span=3','offset=1','Alice QA','Bob QA'])assert.ok(html.includes(label),label)
+  assert.doesNotMatch(html,/Week by week|id="c-project"|id="c-scope"|Plan hours/)
+  assert.deepEqual(calls.find(c=>c.name==='capacity_plan')?.args,{p_from:'2027-01-01',p_to:'2027-03-31',p_project:null,p_scope:'team',p_unit:'month'})
+  const summary=renderToStaticMarkup(await CapacityView({ctx,sp:{scope:'team',view:'summary'}}))
+  assert.match(summary,/Week by week/)
+  for(const scope of ['project','org']){
+   const denied=renderToStaticMarkup(await CapacityView({ctx,sp:{scope,project:id}}))
+   assert.match(denied,/Your role cannot view the requested capacity scope/)
+   assert.doesNotMatch(denied,/id="c-project"|Selected project in this period/)
+  }
+  assert.ok(calls.filter(c=>['capacity_plan','capacity_forecast','capacity_allocation_breakdown'].includes(c.name)).every(c=>(c.args as {p_scope:string,p_project:string|null}).p_scope==='team'&&(c.args as {p_project:string|null}).p_project===null))
+ }
 })
-
 
 test('CEO project list and executive report contain only aggregate project information',async()=>{
  const {ctx,calls}=listContext('ceo')
@@ -218,8 +220,8 @@ test('CEO project list and executive report contain only aggregate project infor
  assert.match(report,/Download CSV/)
  assert.doesNotMatch(report,/Employee<|Alice QA|Bob QA|Project manager/)
 })
-test('PM and CEO capacity page rejects direct access before any query',async()=>{
- for(const role of ['pm','ceo']){
+test('all other roles reject direct capacity access before any query',async()=>{
+ for(const role of ['employee','leader','pm','hr','ceo','admin']){
   const {ctx,calls}=listContext(role)
   await assert.rejects(CapacityView({ctx,sp:{scope:'project',project:id}}))
   assert.equal(calls.length,0)
@@ -239,13 +241,13 @@ if (process.env.STLA_UI_PREVIEW_DIR) test('generate visual fixtures for local br
  const css=await fs.readFile('src/app/globals.css','utf8')
  const {ctx}=detailContext()
  const header=(title:string,sub:string)=>createElement(PageHead,{title,sub})
- const shellFor=(role: 'pm'|'hr'|'ceo',pathname:string,...children:React.ReactNode[])=>createElement(PathnameContext.Provider,{value:pathname},createElement(AppShell,{nav:navFor(role,true),counts:{approvals:0,notifications:2},orgName:'Demo company',userName:'QA '+role.toUpperCase(),userEmail:'qa@example.test',roleLabel:role==='pm'?'Project Manager':role.toUpperCase(),children:createElement(Fragment,null,...children)}))
+ const shellFor=(role: 'pm'|'manager'|'ceo',pathname:string,...children:React.ReactNode[])=>createElement(PathnameContext.Provider,{value:pathname},createElement(AppShell,{nav:navFor(role,true),counts:{approvals:0,notifications:2},orgName:'Demo company',userName:'QA '+role.toUpperCase(),userEmail:'qa@example.test',roleLabel:role==='pm'?'Project Manager':role.toUpperCase(),children:createElement(Fragment,null,...children)}))
  const shell=(pathname:string,...children:React.ReactNode[])=>shellFor('pm',pathname,...children)
  const pages:Record<string,React.ReactNode>={
   dashboard:shell('/',createElement(PageHead,{title:'Good morning, QA',sub:'Sunday, 20 December 2026 · Project Manager',className:'dashboard-head',children:createElement(Fragment,null,createElement('a',{href:'/reports',className:'btn'},'Effort report'),createElement('a',{href:'/projects?new=1',className:'btn primary'},'New project'))}),await PmSection({ctx:context().ctx})),
   projects:shell('/projects',await ProjectsView({ctx:listContext().ctx,sp:{}})),
-  capacityView:shellFor('hr','/capacity',await CapacityView({ctx:listContext('hr').ctx,sp:{scope:'project',project:id}})),
-  leaveForecast:shellFor('hr','/capacity',await CapacityView({ctx:listContext('hr').ctx,sp:{scope:'project',project:id,view:'summary'}})),
+  capacityView:shellFor('manager','/capacity',await CapacityView({ctx:listContext('manager').ctx,sp:{scope:'team'}})),
+  leaveForecast:shellFor('manager','/capacity',await CapacityView({ctx:listContext('manager').ctx,sp:{scope:'team',view:'summary'}})),
   overview:shell('/projects/'+id,await ProjectDetail({ctx,id,sp:{}})),
   team:shell('/projects/'+id,await ProjectDetail({ctx,id,sp:{tab:'team'}})),
   plan:shell('/projects/'+id,await ProjectDetail({ctx,id,sp:{tab:'plan'}})),
@@ -253,7 +255,7 @@ if (process.env.STLA_UI_PREVIEW_DIR) test('generate visual fixtures for local br
   jira:shell('/projects/'+id,await ProjectDetail({ctx,id,sp:{tab:'jira'}})),
   history:shell('/projects/'+id,await ProjectDetail({ctx,id,sp:{tab:'history'}})),
   settings:shell('/projects/'+id,await ProjectDetail({ctx,id,sp:{tab:'settings'}})),
-  capacity:shellFor('hr','/capacity',header('Capacity planning','Payroll portal · Weekly workload'),createElement(PlanMatrix,{unit:'week',rows:[plan(),plan({user_id:'b',full_name:'Bob QA',allocated_minutes:1200,pending_minutes:1500}),plan({bucket_start:'2026-12-28',allocated_minutes:1200}),plan({user_id:'b',full_name:'Bob QA',bucket_start:'2026-12-28',allocated_minutes:0})],breakdown:[{user_id:'a',project_id:id,code:'PAY',project_name:'Payroll',allocated_minutes:2700},{user_id:'a',project_id:null,code:'OTHER',project_name:'Other project commitments',allocated_minutes:1200},{user_id:'b',project_id:id,code:'PAY',project_name:'Payroll',allocated_minutes:1200}],error:null,projectId:id})),
+  capacity:shellFor('manager','/capacity',header('Capacity planning','My team · Weekly workload'),createElement(PlanMatrix,{unit:'week',rows:[plan(),plan({user_id:'b',full_name:'Bob QA',allocated_minutes:1200,pending_minutes:1500}),plan({bucket_start:'2026-12-28',allocated_minutes:1200}),plan({user_id:'b',full_name:'Bob QA',bucket_start:'2026-12-28',allocated_minutes:0})],breakdown:[{user_id:'a',project_id:id,code:'PAY',project_name:'Payroll',allocated_minutes:2700},{user_id:'a',project_id:null,code:'OTHER',project_name:'Other project commitments',allocated_minutes:1200},{user_id:'b',project_id:id,code:'PAY',project_name:'Payroll',allocated_minutes:1200}],error:null,projectId:id})),
   executiveProjects:shellFor('ceo','/projects',await ProjectsView({ctx:listContext('ceo').ctx,sp:{}})),
   executiveReport:shellFor('ceo','/reports',await ReportBuilder({ctx:listContext('ceo').ctx,reports:reportsFor('ceo'),sp:{report:'executive_project_effort',from:'2026-12-14',to:'2026-12-20',project:id,preview:'1'}})),
   report:shell('/reports',header('Reports & Exports','Review project hours, then download your report.'),await ReportBuilder({ctx:context().ctx,reports:reportsFor('pm'),sp:{report:'project_effort',from:'2026-12-14',to:'2026-12-20',project:id,preview:'1'}}))
@@ -265,7 +267,7 @@ if (process.env.STLA_UI_PREVIEW_DIR) test('generate visual fixtures for local br
  }
 })
 
-test('allocation total and fixed budget reconcile across overview, plan and capacity',async()=>{
+test('allocation total and fixed budget reconcile across own-project overview and plan',async()=>{
  const {ctx,calls}=detailContext()
  const overview=renderToStaticMarkup(await ProjectDetail({ctx,id,sp:{week:'2027-01-04'}}))
  for(const label of ['Fixed effort budget','Remaining actual budget','100h','25h','2027-01-11']) assert.ok(overview.includes(label),label)
@@ -275,9 +277,8 @@ test('allocation total and fixed budget reconcile across overview, plan and capa
  assert.doesNotMatch(overview,/Total allocated hours|Allocated \(all dates\)|Budget not yet allocated/)
  assert.doesNotMatch(planHtml,/Total allocated|Budget not yet allocated/)
  const hr=listContext('hr')
- const html=renderToStaticMarkup(await CapacityView({ctx:hr.ctx,sp:{project:id,anchor:'2027-01-04'}}))
- for(const label of ['Selected project in this period','45h','80h','Budget not yet allocated','10h','anchor=2027-01-04','Period starting']) assert.ok(html.includes(label),label)
- assert.ok(hr.calls.some(c=>c.name==='capacity_plan' && (c.args as {p_from:string,p_scope:string}).p_from==='2027-01-04' && (c.args as {p_scope:string}).p_scope==='project'))
+ await assert.rejects(CapacityView({ctx:hr.ctx,sp:{project:id,anchor:'2027-01-04'}}))
+ assert.equal(hr.calls.length,0)
 })
 
 test('overview selects the first future planned week if the current week has no plan',async()=>{

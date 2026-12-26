@@ -8,11 +8,11 @@ import { reportById, reportRows, type Row } from '@/lib/reports'
 export const dynamic = 'force-dynamic'
 
 /**
- * Planned vs actual effort per project and person (PM: own projects; HR, CHRO, CEO: all).
+ * Planned vs actual effort per project and person (PM: own projects only).
  * Default range: this month so far.
  */
 export async function GET(req: NextRequest) {
-  const g = await exportGuard(['pm', 'hr', 'chro'])
+  const g = await exportGuard(['pm'])
   if ('res' in g) return g.res
   const { supabase, today } = g.ctx
   const r = rangeParam(req.nextUrl.searchParams, monthToDate(today), 400)

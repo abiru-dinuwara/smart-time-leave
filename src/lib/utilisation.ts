@@ -80,7 +80,7 @@ export async function fetchOverview(
     if (/could not find the function|does not exist|PGRST202/i.test(m)) {
       return { data: null, error: 'The utilisation dashboard needs database update 0023. Ask whoever manages the database to apply it.' }
     }
-    if (/Only HR and leadership|Not allowed/i.test(m)) return { data: null, error: 'Your role cannot see the utilisation dashboard.' }
+    if (/Only HR and leadership|Only leadership|Not allowed/i.test(m)) return { data: null, error: 'Your role cannot see the utilisation dashboard.' }
     return { data: null, error: 'The dashboard could not be loaded. Refresh to try again.' }
   }
   return { data: res.data as Overview, error: null }

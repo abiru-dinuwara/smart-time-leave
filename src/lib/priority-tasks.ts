@@ -54,9 +54,9 @@ export function priorityTasks(role: AppRole, tracksTime: boolean, counts?: Appro
       task('People', 'idcard', 'Find staff and review employee information.', 'People directory', '/people', [{ label: 'Employee overview', href: '/team' }]),
     ]
     case 'chro': return [
-      task('Workforce utilisation', 'chart', 'Review organisation-wide utilisation and available working hours.', 'View utilisation', '/insights', [{ label: 'Capacity', href: '/capacity' }]),
+      task('Workforce utilisation', 'chart', 'Review organisation-wide utilisation and available working hours.', 'View utilisation', '/insights'),
       task('HR operations', 'settings', 'Oversee policies, holidays, payroll and people.', 'Policies & holidays', '/settings', [{ label: 'Payroll reports', href: '/reports?report=payroll' }, { label: 'Employee overview', href: '/team' }]),
-      approvals,
+      {...approvals, secondary: [{label: 'My team capacity',href: '/capacity'}]},
     ]
     case 'ceo': return [
       task('Workforce utilisation', 'chart', 'Review organisation-wide utilisation and available working hours.', 'View utilisation', '/insights'),

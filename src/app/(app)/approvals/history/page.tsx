@@ -25,7 +25,7 @@ export default async function ApprovalHistoryPage({ searchParams }: { searchPara
   // History rows (scope enforced in the database) + options for the filter dropdowns, in parallel.
   const [result, projRes, peopleRes] = await Promise.all([
     fetchApprovalRecords(supabase, f, { limit: HISTORY_PAGE_SIZE, offset: (f.page - 1) * HISTORY_PAGE_SIZE }),
-    supabase.from('projects').select('id, code, name').order('code'),
+    orgWide ? supabase.rpc('hr_project_report_options').order('code') : supabase.from('projects').select('id, code, name').order('code'),
     fullFilters
       ? supabase.from('profiles').select('id, full_name, role, department').eq('active', true).order('full_name')
       : Promise.resolve({ data: [] }),

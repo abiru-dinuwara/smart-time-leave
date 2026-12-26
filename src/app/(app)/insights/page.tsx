@@ -38,7 +38,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: SP 
         title="Workforce utilisation"
         sub={`How much of the available working time was actually worked, ${fmtDate(from, { day: 'numeric', month: 'short' })} – ${fmtDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}.`}
       >
-        {profile.role !== "ceo" && <Link className="btn" href="/capacity"><Icon name="trend" size={15} /> Capacity plan</Link>}
+        {profile.role !== "ceo" && <Link className="btn" href="/capacity"><Icon name="trend" size={15} /> My team capacity</Link>}
         <Link className="btn" href="/reports"><Icon name="download" size={15} /> Reports</Link>
       </PageHead>
 
@@ -77,7 +77,7 @@ function Body({ o, unit, executive }: { o: NonNullable<Awaited<ReturnType<typeof
           tone={o.timesheets_waiting ? 'warn' : undefined} icon="users" href={executive ? undefined : "/approvals/history?status=pending"} />
         <Stat label="Overallocated people" value={o.overallocated_people}
           sub={o.overallocated_people ? `${H(o.overallocated_minutes)} more planned than available` : 'nobody is over capacity'}
-          tone={o.overallocated_people ? 'bad' : undefined} icon="alert" href={executive ? undefined : "/capacity"} />
+          tone={o.overallocated_people ? 'bad' : undefined} icon="alert" />
       </div>
 
       <div className="grid g2">

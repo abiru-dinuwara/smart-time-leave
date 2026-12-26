@@ -47,9 +47,9 @@ export default async function ProjectDetail({ ctx, id, sp }: {ctx: AppContext; i
   if (!project) notFound()
   const role = profile.role
   // Project managers work only with their own projects.
-  if (role === 'pm' && project.pm_id !== profile.id) redirect('/projects?error=' + encodeURIComponent('You can only open projects you manage.'))
-  // Mirrors public.can_manage_project() (update 0008): HR and the CHRO any project, PMs their own. CEO uses the aggregate workspace only.
-  const canManage = role === 'hr' || role === 'chro' || (role === 'pm' && project.pm_id === profile.id)
+  if (project.pm_id !== profile.id) redirect('/projects?error=' + encodeURIComponent('You can only open projects you manage.'))
+  // Migration 0034: only the current PM who owns the project can manage it.
+  const canManage = role === 'pm' && project.pm_id === profile.id
   const canArchive = role === 'pm' && project.pm_id === profile.id
   // Milestones (update 0018): only the project's own PM writes them (database policy can_edit_project_plan); others read.
   const canEditPlan = canArchive && project.status === 'active'

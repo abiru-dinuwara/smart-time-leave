@@ -71,13 +71,16 @@ test('new-entry and suggestions links keep previous-day and correction routes in
   assert.equal(withWorkspaceView('/timesheet?date=2026-12-23','suggestions','suggestions'), '/timesheet?date=2026-12-23&suggestions=1#suggestions')
 })
 
-test('HR and leadership navigation prioritise required scenario tasks without removing additional approved workspaces', () => {
+test('HR and leadership navigation keep only scenario-aligned role workspaces', () => {
   const links = (role: AppRole) => navFor(role,true).flatMap(g => g.items.map(i => i.href))
   assert.deepEqual(links('hr').slice(0,4), ['/', '/settings', '/reports', '/people'])
   assert.deepEqual(links('chro').slice(0,3), ['/', '/insights', '/approvals'])
   assert.deepEqual(links('ceo').slice(0,5), ['/', '/insights', '/projects', '/reports', '/approvals'])
   assert.ok(!links('pm').includes('/capacity'))
-  for (const role of ['hr','chro'] as const) for (const href of ['/projects','/team','/capacity','/insights','/timesheet','/leave']) assert.ok(links(role).includes(href))
+  for (const role of ['hr','chro'] as const) for (const href of ['/team','/settings','/people','/reports','/timesheet','/leave']) assert.ok(links(role).includes(href))
+  for (const href of ['/projects','/capacity','/insights','/approvals']) assert.ok(!links('hr').includes(href))
+  assert.ok(!links('chro').includes('/projects'))
+  assert.ok(links('chro').includes('/capacity'))
   for (const role of ['employee','leader','pm','hr','admin'] as const) assert.ok(!links(role).includes('/approvals'))
 })
 test('personal dashboard does not fetch or show personal work for exempt roles', async () => {
